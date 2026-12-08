@@ -592,7 +592,7 @@ void IK_Layer_TerrainMapping(IKState *ikState)
         ikState->lastTerrainMappingPelvisZ = ikState->lastTerrainMappingPelvisZ + changeZ;
         zOfs = zOfs * layerLerp;
 
-        (*ikState->matArrayPostIK)[7][2] = (*ikState->matArrayPostIK)[7][2] + zOfs;
+        ikState->matArrayPostIK[IKBONE_PELVIS][3][2] = ikState->matArrayPostIK[IKBONE_PELVIS][3][2] + zOfs;
 
         if (!IK_GetStatus(ikState, IKSTATUS_MOUNTED_TURRET))
         {
@@ -1705,7 +1705,7 @@ void IK_Layer_PlayerPitch(IKState *ikState, bool preControllers)
 
         // Apply ofsVec to pelvis translation (matArrayPostIK bone 7 = pelvis row 3)
         {
-            float *pelvisTranslation = (*ikState->matArrayPostIK)[7];
+            float *pelvisTranslation = ikState->matArrayPostIK[IKBONE_PELVIS][3];
             pelvisTranslation[0] = pelvisTranslation[0] + ofsVec[0];
             pelvisTranslation[1] = pelvisTranslation[1] + ofsVec[1];
             pelvisTranslation[2] = pelvisTranslation[2] + ofsVec[2];
@@ -2087,7 +2087,7 @@ void    IK_Layer_PreventHeadClip(IKState *ikState)
     float shiftX = shift * torsoFromLegsMat[0][0];
     float shiftY = shift * torsoFromLegsMat[0][1];
 
-    float *pelvis = (*ikState->matArrayPostIK)[7];
+    float *pelvis = ikState->matArrayPostIK[IKBONE_PELVIS][3];
     pelvis[0] += shiftX;
     pelvis[1] += shiftY;
 

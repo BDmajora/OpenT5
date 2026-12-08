@@ -453,7 +453,6 @@ LABEL_60:
                 result = 0;
                 break;
             case 0x10u:
-                Sys_SetQuitRequested(); // L5: seen by the lost-device loop even when the main thread cannot run "quit"
                 Cbuf_AddText(0, "quit\n");
                 result = 0;
                 break;

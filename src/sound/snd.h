@@ -60,6 +60,7 @@ enum SndFileLoadingState : __int32
          SND_ASSET_FORMAT_MP3         = 0x5,
          SND_ASSET_FORMAT_MSADPCM = 0x6,
          SND_ASSET_FORMAT_WMA         = 0x7,
+         SND_ASSET_FORMAT_WMA_IMPORTED = 0x8,
  };
 
  enum snd_asset_flags : __int32
@@ -91,7 +92,12 @@ struct snd_asset // sizeof=0x38
         unsigned int channel_count;
         unsigned int header_size;
         unsigned int block_size;
-        unsigned int buffer_size;
+        union
+        {
+            unsigned int buffer_size;
+            // Imported loaded WMA stores its original WAVEFORMATEX byte rate here.
+            unsigned int wma_average_bytes_per_second;
+        };
         snd_asset_format format;
         snd_asset_channel channel_flags;
         snd_asset_flags flags;
@@ -360,7 +366,7 @@ struct snd_curve // sizeof=0x64
         unsigned int id;
         float points[8][2];
 };
-static_assert(sizeof(snd_curve) == 100);
+LAYOUT32_ASSERT(sizeof(snd_curve) == 100);
 
 struct __declspec(align(4)) snd_game_state // sizeof=0x10
 {                                                                             // XREF: snd_local_t/r
@@ -395,7 +401,7 @@ struct snd_group // sizeof=0x50
         unsigned __int16 attenuationSp;
         unsigned __int16 attenuationMp;
 };
-static_assert(sizeof(snd_group) == 80);
+LAYOUT32_ASSERT(sizeof(snd_group) == 80);
 
 struct snd_pan // sizeof=0x3C
 {
@@ -408,13 +414,13 @@ struct snd_pan // sizeof=0x3C
         float left;
         float right;
 };
-static_assert(sizeof(snd_pan) == 60);
+LAYOUT32_ASSERT(sizeof(snd_pan) == 60);
 
 struct snd_snapshot_group // sizeof=0x20
 {
         char name[32];
 };
-static_assert(sizeof(snd_snapshot_group) == 32);
+LAYOUT32_ASSERT(sizeof(snd_snapshot_group) == 32);
 
 struct snd_context // sizeof=0x28
 {
@@ -422,7 +428,7 @@ struct snd_context // sizeof=0x28
         unsigned int valueCount;
         unsigned int values[8];
 };
-static_assert(sizeof(snd_context) == 40);
+LAYOUT32_ASSERT(sizeof(snd_context) == 40);
 
 struct snd_master // sizeof=0xB0
 {
@@ -464,7 +470,7 @@ struct snd_master // sizeof=0xB0
         float limitTA;
         float limitTR;
 };
-static_assert(sizeof(snd_master) == 176);
+LAYOUT32_ASSERT(sizeof(snd_master) == 176);
 
 struct SndDriverGlobals // sizeof=0x34
 {                                                                             // XREF: XAssetPoolEntry<SndDriverGlobals>/r
@@ -482,7 +488,7 @@ struct SndDriverGlobals // sizeof=0x34
     unsigned int masterCount;
     snd_master * masters;
 };
-static_assert(sizeof(SndDriverGlobals) == 52);
+LAYOUT32_ASSERT(sizeof(SndDriverGlobals) == 52);
 
 struct __declspec(align(4)) snd_enveffect // sizeof=0x20
 {                                                                             // XREF: snd_local_t/r
@@ -549,7 +555,7 @@ struct snd_snapshot // sizeof=0x15C
     unsigned int fadeOutCurve;
     float attenuation[64];
 };
-static_assert(sizeof(snd_snapshot) == 348);
+LAYOUT32_ASSERT(sizeof(snd_snapshot) == 348);
 
 struct snd_snapshot_category // sizeof=0x60C
 {                                                                             // XREF: snd_local_t/r

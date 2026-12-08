@@ -22,6 +22,8 @@
 #include <cgame/cg_drawtools.h>
 #include <universal/com_files.h>
 #include <cgame_mp/cg_predict_mp.h>
+#include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 
 static const float vehicleGunnerADSLerpTimeMS = 300.0f;
 static const float vehicleADSLerpTimeMS = 500.0f;
@@ -243,13 +245,9 @@ unsigned int __cdecl BG_GetViewmodelWeaponIndex(const playerState_s *ps)
             __debugbreak();
         }
     }
-    else if ( (ps->weaponstate == 17 || ps->weaponstate == 18 || ps->weaponstate == 19)
-                 && !BG_IsUseAsMeleeWeapon(ps->weapon) )
+    else if ( ps->weaponstate == WEAPON_MELEE_INIT || ps->weaponstate == WEAPON_MELEE_FIRE )
     {
-        if ( ps->weaponstate == 19 )
-            return ps->weapon;
-        else
-            return ps->meleeWeapon;
+        return BG_GetMeleeWeaponIndex(ps->weapon, ps->meleeWeapon);
     }
     else
     {
@@ -342,6 +340,16 @@ bool __cdecl BG_IsUseAsMeleeWeapon(unsigned int weapIndex)
 
     weapDef = BG_GetWeaponDef(weapIndex);
     return weapDef->bHasBayonet || weapDef->bUseAsMelee;
+}
+
+unsigned int BG_GetMeleeWeaponIndex(unsigned int heldWeapon, unsigned int equippedMelee)
+{
+    if (BG_IsUseAsMeleeWeapon(heldWeapon))
+        return heldWeapon;
+    if (!equippedMelee && heldWeapon && T4_ScriptCompatActive()
+        && BG_GetWeaponDef(heldWeapon)->iMeleeDamage && *BG_GetWeaponVariantDef(heldWeapon)->szXAnims[7])
+        return heldWeapon;
+    return equippedMelee;
 }
 
 int __cdecl BG_TakePlayerWeapon(playerState_s *ps, unsigned int weaponIndex)
@@ -2386,7 +2394,8 @@ void __cdecl PM_Weapon_CheckForReload(pmove_t *pm)
     weapVarDef = BG_GetWeaponVariantDef(weaponIndex);
     if ( !weapDef->bDualWield )
         ps->weapFlags &= ~0x10000u;
-    if ( *weaponState == 19 && PM_WeaponClipEmpty(ps) && !BG_IsUseAsMeleeWeapon(weaponIndex) )
+    if ( *weaponState == 19 && PM_WeaponClipEmpty(ps)
+        && BG_GetMeleeWeaponIndex(weaponIndex, ps->meleeWeapon) != weaponIndex )
     {
         *weaponState = (*weaponState == 5) + 1;
         *weaponTime = weapDef->iEmptyRaiseTime;
@@ -3759,10 +3768,7 @@ void __cdecl PM_Weapon_MeleeEnd(playerState_s *ps)
 
 const WeaponDef *__cdecl PM_Weapon_GetMeleeWeapDef(playerState_s *ps)
 {
-    if ( BG_IsUseAsMeleeWeapon(ps->weapon) )
-        return BG_GetWeaponDef(ps->weapon);
-    else
-        return BG_GetWeaponDef(ps->meleeWeapon);
+    return BG_GetWeaponDef(BG_GetMeleeWeaponIndex(ps->weapon, ps->meleeWeapon));
 }
 
 void __cdecl PM_Weapon_MeleeFire(playerState_s *ps)
@@ -3791,16 +3797,9 @@ void __cdecl PM_Weapon_CheckForMelee(pmove_t *pm, pml_t *pml, int delayedAction)
     if ( (ps->pm_flags & 8) == 0 && (ps->pm_flags & 0x2000) == 0 && (ps->weapFlags & 0x80) == 0 )
     {
         primaryWeapDef = BG_GetWeaponDef(ps->weapon);
-        if ( BG_IsUseAsMeleeWeapon(ps->weapon) )
-        {
-            weapVariantDef = BG_GetWeaponVariantDef(ps->weapon);
-            weapDef = BG_GetWeaponDef(ps->weapon);
-        }
-        else
-        {
-            weapVariantDef = BG_GetWeaponVariantDef(ps->meleeWeapon);
-            weapDef = BG_GetWeaponDef(ps->meleeWeapon);
-        }
+        const unsigned int meleeWeapon = BG_GetMeleeWeaponIndex(ps->weapon, ps->meleeWeapon);
+        weapVariantDef = BG_GetWeaponVariantDef(meleeWeapon);
+        weapDef = BG_GetWeaponDef(meleeWeapon);
         if ( ps->weaponstate != 17
             && ps->weaponstate != 18
             && ps->weaponstate != 19
@@ -3824,7 +3823,7 @@ void __cdecl PM_Weapon_CheckForMelee(pmove_t *pm, pml_t *pml, int delayedAction)
             && !pm->oldcmd.button_bits.testBit(2u)
             && (ps->fWeaponPosFrac <= 0.0 || primaryWeapDef->overlayReticle == WEAPOVERLAYRETICLE_NONE) )
         {
-            if ( **((_BYTE **)weapVariantDef->szXAnims + 7) )
+            if ( *weapVariantDef->szXAnims[7] )
             {
                 if ( (ps->eFlags2 & 0x10000000) == 0 )
                 {
@@ -5312,10 +5311,25 @@ void __cdecl BG_CalcVehicleTurretWeaponPosOffset(float positionFrac, const Weapo
 
 WeaponVariantDef *__cdecl BG_LoadWeaponVariantDef(const char *name)
 {
-    bool v2; // [esp+4h] [ebp-8h]
-
-    v2 = BG_WeaponDefsFromRawFiles(); // zombies: MP 'fs_game set || !useFastFile'; SP 0x00605580 'useFastFile' only
-    if ( v2 )
+    const bool loadFromRawFiles = BG_WeaponDefsFromRawFiles();
+    if (T4_ScriptCompatActive() && *name)
+    {
+        if (const auto *entry = DB_FindXAssetEntry(ASSET_TYPE_WEAPON, name); entry && entry->entry.zoneIndex)
+            return BG_LoadWeaponVariantDef_FastFile(name);
+        // A legacy mod can supply a loose weapon definition alongside its
+        // fastfiles. Use it when neither the map nor its base zone defines it.
+        char path[64];
+        if (Com_sprintf(path, sizeof(path), "weapons/sp/%s", name) >= 0 && FS_TouchFile(path))
+        {
+            if (auto *weapon = BG_LoadWeaponVariantDefInternal("sp", const_cast<char *>(name)))
+            {
+                BG_TrackLegacyRawWeapon(&weapon->weapVariantDef);
+                return &weapon->weapVariantDef;
+            }
+        }
+        return nullptr;
+    }
+    if (loadFromRawFiles)
         return BG_LoadWeaponVariantDef_LoadObj((char*)name);
     else
         return BG_LoadWeaponVariantDef_FastFile(name);

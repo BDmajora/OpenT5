@@ -13,6 +13,11 @@ struct FxSystemContainer // sizeof=0xBA0
 // = index * 12, so 4096 elems (max handle 49140) still fit the uint16 handles and their 0xFFFF sentinel.
 extern int fx_elemLimit; // FX_ELEM_POOL_MAX: fxprimitives.h
 
+// Effect handles are the byte offset into FxSystemBuffers::effects divided by this scale (FxElem, FxTrail and FxTrailElem
+// carry the same HANDLE_SCALE for their pools). 1024 * sizeof(FxEffectContainer) / scale must stay below 0xFFFF.
+constexpr size_t FX_EFFECT_HANDLE_SCALE = 4;
+static_assert(1024 * sizeof(FxEffectContainer) / FX_EFFECT_HANDLE_SCALE <= 0xFFFF, "effect handles must fit 16 bits");
+
 struct FxSystemBuffers // sizeof=0x62480 retail (elems[2048]); larger with FX_ELEM_POOL_MAX
 {
     FxEffectContainer effects[1024];

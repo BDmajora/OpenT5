@@ -4,6 +4,5 @@
 
 void    R_DepthPrepass(
                 GfxRenderTargetId renderTargetId,
-                const GfxViewInfo *viewInfo,
-                GfxCmdBuf *cmdBuf);
+                const GfxViewInfo *viewInfo);
 void __cdecl R_DepthPrepassCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);

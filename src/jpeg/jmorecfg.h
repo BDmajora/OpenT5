@@ -157,7 +157,7 @@ typedef short INT16;
 
 /* INT32 must hold at least signed 32-bit values. */
 
-#ifndef XMD_H			/* X11/xmd.h correctly defines INT32 */
+#if !defined(XMD_H) && !defined(PCOMPAT_WIN_TYPES)	/* X11/xmd.h correctly defines INT32; so does pcompat's win_types.h */
 typedef long INT32;
 #endif
 

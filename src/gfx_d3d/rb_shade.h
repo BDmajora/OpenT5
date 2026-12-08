@@ -4,9 +4,9 @@
 #include "rb_tess.h"
 
 void __cdecl RB_ClearPixelShader();
-void __cdecl R_HW_SetPixelShader(IDirect3DDevice9 *device, const MaterialPixelShader *mtlShader);
+void __cdecl R_HW_SetPixelShader(const MaterialPixelShader *mtlShader);
 void __cdecl RB_ClearVertexShader();
-void __cdecl R_HW_SetVertexShader(IDirect3DDevice9 *device, const MaterialVertexShader *mtlShader);
+void __cdecl R_HW_SetVertexShader(const MaterialVertexShader *mtlShader);
 void __cdecl RB_ClearVertexDecl();
 void __cdecl R_SetVertexDecl(GfxCmdBufPrimState *primState, const MaterialVertexDeclaration *vertexDecl);
 void __cdecl R_BeginPixMaterial(GfxCmdBufState *state);
@@ -25,7 +25,7 @@ void __cdecl R_DrawTessTechnique(GfxCmdBufContext context, const GfxDrawPrimArgs
 void __cdecl R_CheckVertexDataOverflow(int dataSize);
 void __cdecl R_SetStreamSource(
                 GfxCmdBufPrimState *primState,
-                IDirect3DVertexBuffer9 *vb,
+                GfxBufferObj *vb,
                 unsigned int vertexOffset,
                 unsigned int vertexStride);
 void __cdecl RB_TessOverflow();

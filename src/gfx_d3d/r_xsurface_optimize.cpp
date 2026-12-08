@@ -94,11 +94,6 @@ LABEL_10:
 
 void __cdecl XSurfaceOptimizeRigid(XModel *model, XSurface *surface)
 {
-    IDirect3DVertexBuffer9 *vb; // [esp+0h] [ebp-10h] BYREF
-    HRESULT hr; // [esp+4h] [ebp-Ch]
-    void *vertexBuffer; // [esp+8h] [ebp-8h] BYREF
-    int vertexBytes; // [esp+Ch] [ebp-4h]
-
     if ( (surface->flags & 0x80) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_xsurface_optimize.cpp",
@@ -111,29 +106,8 @@ void __cdecl XSurfaceOptimizeRigid(XModel *model, XSurface *surface)
     }
     if ( !surface->vb0 )
     {
-        vertexBytes = 32 * surface->vertCount;
-        hr = dx.device->CreateVertexBuffer(vertexBytes, 8u, 0, D3DPOOL_DEFAULT, &vb, 0);
-        if ( hr >= 0 )
-        {
-            //hr = ((int (__thiscall *)(IDirect3DVertexBuffer9 *, IDirect3DVertexBuffer9 *, unsigned int, unsigned int, void **, unsigned int))vb->Lock)(
-            //             vb,
-            //             vb,
-            //             0,
-            //             0,
-            //             &vertexBuffer,
-            //             0);
-            hr = vb->Lock(0, 0, &vertexBuffer, 0);
-            if ( hr >= 0 )
-            {
-                surface->vb0 = vb;
-                memcpy((unsigned __int8 *)vertexBuffer, (unsigned __int8 *)surface->verts0, vertexBytes);
-                R_FinishStaticVertexBuffer(vb);
-            }
-            else
-            {
-                vb->Release();
-            }
-        }
+        const int vertexBytes = 32 * surface->vertCount;
+        surface->vb0 = Gfx_CreateVertexBuffer(vertexBytes, 0, surface->verts0);
     }
 }
 

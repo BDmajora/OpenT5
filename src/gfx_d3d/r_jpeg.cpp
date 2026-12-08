@@ -2,6 +2,9 @@
 #include <universal/com_memory.h>
 #include <qcommon/common.h>
 #include <universal/com_files.h>
+extern "C" {
+#include <jpeg/jerror.h>
+}
 
 int hackSize;
 int s_hunk_mark;
@@ -18,7 +21,7 @@ void __cdecl Z_FreeJpeg(void *ptr)
     Z_Free((char*)ptr, 11);
 }
 
-void __cdecl R_SaveJpg(
+bool __cdecl R_SaveJpg(
                 char *filename,
                 int quality,
                 unsigned int image_width,
@@ -33,16 +36,16 @@ void __cdecl R_SaveJpg(
 
     cinfo.err = jpeg_std_error(&jerr, Jpeg_Error, Jpeg_Print);
     jpeg_set_jpeg_alloc(Z_MallocJpeg, Z_FreeJpeg);
-    jpeg_CreateCompress(&cinfo, 62, 0x170u);
+    jpeg_create_compress(&cinfo);
     if ( output_buffer )
     {
         out = output_buffer;
-        jpegDest((jpeg_common_struct *)&cinfo, output_buffer, 3 * image_height * image_width);
+        jpegDest(&cinfo, output_buffer, 3 * image_height * image_width);
     }
     else
     {
         out = (unsigned __int8 *)Hunk_AllocateTempMemory(3 * image_height * image_width, "SaveJPG");
-        jpegDest((jpeg_common_struct *)&cinfo, out, 3 * image_height * image_width);
+        jpegDest(&cinfo, out, 3 * image_height * image_width);
     }
     cinfo.image_width = image_width;
     cinfo.image_height = image_height;
@@ -57,25 +60,31 @@ void __cdecl R_SaveJpg(
         jpeg_write_scanlines(&cinfo, row_pointer, 1u);
     }
     jpeg_finish_compress(&cinfo);
-    FS_WriteFile(filename, (char *)out, hackSize);
+    const bool written = FS_WriteFile(filename, reinterpret_cast<char *>(out), hackSize) != 0;
     if ( !output_buffer )
         Hunk_FreeTempMemory((char *)out);
     //jpeg_destroy_decompress(&cinfo); // bug?
     jpeg_destroy_compress(&cinfo);
     jpeg_set_jpeg_alloc(0, 0);
+    return written;
 }
 
-void __cdecl jpegDest(jpeg_common_struct *cinfo, unsigned __int8 *outfile, int size)
+static jpeg_boolean Jpeg_OutputBufferFull(jpeg_compress_struct *cinfo)
 {
-    my_destination_mgr *dest; // [esp+0h] [ebp-4h]
+    ERREXIT(cinfo, JERR_BUFFER_SIZE);
+    return FALSE;
+}
 
-    if ( !cinfo[1].err )
-        cinfo[1].err = (jpeg_error_mgr *)cinfo->mem->alloc_small(cinfo, 0, 28);
-    dest = (my_destination_mgr *)cinfo[1].err;
+void __cdecl jpegDest(jpeg_compress_struct *cinfo, unsigned __int8 *out, int size)
+{
+    if (!cinfo->dest)
+        cinfo->dest = static_cast<jpeg_destination_mgr *>(
+            cinfo->mem->alloc_small(reinterpret_cast<j_common_ptr>(cinfo), JPOOL_PERMANENT, sizeof(my_destination_mgr)));
+    auto *dest = reinterpret_cast<my_destination_mgr *>(cinfo->dest);
     dest->pub.init_destination = init_destination;
-    dest->pub.empty_output_buffer = (jpeg_boolean (__cdecl *)(jpeg_compress_struct *))Flame_GetLocalClientSourceRange;
+    dest->pub.empty_output_buffer = Jpeg_OutputBufferFull;
     dest->pub.term_destination = term_destination;
-    dest->outfile = (FILE*)outfile;
+    dest->buffer = out;
     dest->size = size;
 }
 
@@ -84,13 +93,14 @@ void __cdecl init_destination(jpeg_compress_struct *cinfo)
     my_destination_mgr *dest; // [esp+0h] [ebp-4h]
 
     dest = (my_destination_mgr *)cinfo->dest;
-    dest->pub.next_output_byte = (JOCTET*)dest->outfile;
+    dest->pub.next_output_byte = dest->buffer;
     dest->pub.free_in_buffer = dest->size;
 }
 
 void __cdecl term_destination(jpeg_compress_struct *cinfo)
 {
-    hackSize = cinfo->dest[1].free_in_buffer - cinfo->dest->free_in_buffer;
+    const auto *dest = reinterpret_cast<const my_destination_mgr *>(cinfo->dest);
+    hackSize = dest->size - dest->pub.free_in_buffer;
 }
 
 void __cdecl Jpeg_Print(char *message)
@@ -103,14 +113,14 @@ jpeg_decompress_struct *__cdecl R_ReadJpgSetup(
                 unsigned int dataLen,
                 int *width,
                 int *height,
-                _D3DFORMAT *imageFormat)
+                GfxFormat *imageFormat)
 {
     iassert(s_hunk_mark == 0);
 
     s_read_cinfo.err = jpeg_std_error(&s_read_jerr, Jpeg_Error, Jpeg_Print);
     jpeg_set_jpeg_alloc(Jpeg_HunkAlloc, BLOPS_NULLSUB);
     s_hunk_mark = Hunk_SetMark();
-    jpeg_CreateDecompress(&s_read_cinfo, 62, 0x1B8u);
+    jpeg_create_decompress(&s_read_cinfo);
     jpeg_memory_src(&s_read_cinfo, data, dataLen);
     jpeg_read_header(&s_read_cinfo, 1u);
     jpeg_start_decompress(&s_read_cinfo);
@@ -118,7 +128,7 @@ jpeg_decompress_struct *__cdecl R_ReadJpgSetup(
     {
         *width = s_read_cinfo.output_width;
         *height = s_read_cinfo.output_height;
-        *imageFormat = D3DFMT_A8R8G8B8;
+        *imageFormat = GFX_FORMAT_A8R8G8B8;
         return &s_read_cinfo;
     }
     else

@@ -14,6 +14,9 @@
 #include <win32/win_net.h>
 #include "rb_state.h"
 #include "r_material_load_obj.h"
+#if !defined(_WIN32)
+#include <binklib/bink_dynamic.h>
+#endif
 
 struct CinematicGlob // sizeof=0x980
 {                                       // XREF: .data:cinematicGlob/r
@@ -95,12 +98,16 @@ struct CinematicGlob // sizeof=0x980
     int gptr;
 } cinematicGlob;
 
+#if defined(_WIN32)
 LPDIRECTSOUND8 g_cinematicDS;
+#else
+void *g_cinematicDS; // no DirectSound: the open Bink decoder (src/video) mixes cinematic audio through the sound driver
+#endif
 
 int activeTexture;
 bool g_cinematicInitialized;
 
-volatile unsigned int cineThreadBlock;
+volatile LONG cineThreadBlock;
 int r_cinematic_disabled;
 
 volatile unsigned int _UpdateFrameLimit = 1;
@@ -117,6 +124,10 @@ void __cdecl R_CinematicInitSound(const _GUID *guid)
 {
     if ( Sys_IsHeadless() ) // zombies: a headless client opens no sound device (cinematics play silently)
         return;
+#if !defined(_WIN32)
+    // Off Windows, cinematic audio goes through the sound driver, not a DirectSound device of Bink's own.
+    (void)guid;
+#else
     if ( g_cinematicDS )
         g_cinematicDS->Release();
     if ( DirectSoundCreate8(guid, &g_cinematicDS, 0) )
@@ -133,102 +144,54 @@ void __cdecl R_CinematicInitSound(const _GUID *guid)
     {
         Com_PrintError(16, "R_Cinematic_Init: Unable to initialize sound\n");
     }
+#endif
 }
 
-void __cdecl Unlock_Bink_textures2(IDirect3DDevice9 *d3d_device, BINKTEXTURESET *set_textures)
+// Copies one decoded plane into its draw texture.
+static void R_Cinematic_UploadPlane(GfxTextureObj *texture, const void *plane, int width, int height)
 {
-    signed int m; // [esp+0h] [ebp-30h]
-    signed int k; // [esp+4h] [ebp-2Ch]
-    signed int j; // [esp+8h] [ebp-28h]
-    int i; // [esp+Ch] [ebp-24h]
-    unsigned __int8 *srcBits; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsa; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsb; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsc; // [esp+14h] [ebp-1Ch]
-    char *dstBits; // [esp+18h] [ebp-18h]
-    char *dstBitsa; // [esp+18h] [ebp-18h]
-    char *dstBitsb; // [esp+18h] [ebp-18h]
-    char *dstBitsc; // [esp+18h] [ebp-18h]
-    int srcWidth; // [esp+1Ch] [ebp-14h]
-    int srcWidtha; // [esp+1Ch] [ebp-14h]
-    int srcWidthb; // [esp+1Ch] [ebp-14h]
-    int srcWidthc; // [esp+1Ch] [ebp-14h]
-    signed int srcHeight; // [esp+20h] [ebp-10h]
-    signed int srcHeighta; // [esp+20h] [ebp-10h]
-    signed int srcHeightb; // [esp+20h] [ebp-10h]
-    signed int srcHeightc; // [esp+20h] [ebp-10h]
-    BINKFRAMEPLANESET *bp_src; // [esp+24h] [ebp-Ch]
-    _D3DLOCKED_RECT lr; // [esp+28h] [ebp-8h] BYREF
+    uint32_t pitch;
+    unsigned __int8 *dst = (unsigned __int8 *)Gfx_LockTexture(texture, 0, 0, &pitch);
+    if ( !dst )
+        return;
+    for ( int row = 0; row < height; ++row )
+        memcpy(dst + (size_t)pitch * row, (const unsigned __int8 *)plane + (size_t)width * row, width);
+    Gfx_UnlockTexture(texture, 0, 0);
+}
 
-    bp_src = &set_textures->bink_buffers.Frames[set_textures->bink_buffers.FrameNum];
-    set_textures->tex_draw.Ytexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidth = set_textures->bink_buffers.YABufferWidth;
-    srcHeight = set_textures->bink_buffers.YABufferHeight;
-    srcBits = (unsigned __int8 *)bp_src->YPlane.Buffer;
-    dstBits = (char *)lr.pBits;
-    if (lr.Pitch == srcWidth)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBits, srcHeight * srcWidth);
-    }
-    else
-    {
-        for (i = 0; i < srcHeight; ++i)
-            memcpy((unsigned __int8 *)&dstBits[lr.Pitch * i], &srcBits[srcWidth * i], srcWidth);
-    }
-    set_textures->tex_draw.Ytexture->UnlockRect(0);
-    set_textures->tex_draw.cRtexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidtha = set_textures->bink_buffers.cRcBBufferWidth;
-    srcHeighta = set_textures->bink_buffers.cRcBBufferHeight;
-    srcBitsa = (unsigned __int8 *)bp_src->cRPlane.Buffer;
-    dstBitsa = (char *)lr.pBits;
-    if (lr.Pitch == srcWidtha)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBitsa, srcHeighta * srcWidtha);
-    }
-    else
-    {
-        for (j = 0; j < srcHeighta; ++j)
-            memcpy((unsigned __int8 *)&dstBitsa[lr.Pitch * j], &srcBitsa[srcWidtha * j], srcWidtha);
-    }
-    set_textures->tex_draw.cRtexture->UnlockRect(0);
-    set_textures->tex_draw.cBtexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidthb = set_textures->bink_buffers.cRcBBufferWidth;
-    srcHeightb = set_textures->bink_buffers.cRcBBufferHeight;
-    srcBitsb = (unsigned __int8 *)bp_src->cBPlane.Buffer;
-    dstBitsb = (char *)lr.pBits;
-    if (lr.Pitch == srcWidthb)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBitsb, srcHeightb * srcWidthb);
-    }
-    else
-    {
-        for (k = 0; k < srcHeightb; ++k)
-            memcpy((unsigned __int8 *)&dstBitsb[lr.Pitch * k], &srcBitsb[srcWidthb * k], srcWidthb);
-    }
-    set_textures->tex_draw.cBtexture->UnlockRect(0);
-    if (set_textures->tex_draw.Atexture)
-    {
-        set_textures->tex_draw.Atexture->LockRect(0, &lr, 0, 0x2000u);
-        srcWidthc = set_textures->bink_buffers.YABufferWidth;
-        srcHeightc = set_textures->bink_buffers.YABufferHeight;
-        srcBitsc = (unsigned __int8 *)bp_src->APlane.Buffer;
-        dstBitsc = (char *)lr.pBits;
-        if (lr.Pitch == srcWidthc)
-        {
-            memcpy((unsigned __int8 *)lr.pBits, srcBitsc, srcHeightc * srcWidthc);
-        }
-        else
-        {
-            for (m = 0; m < srcHeightc; ++m)
-                memcpy((unsigned __int8 *)&dstBitsc[lr.Pitch * m], &srcBitsc[srcWidthc * m], srcWidthc);
-        }
-        set_textures->tex_draw.Atexture->UnlockRect(0);
-    }
+void __cdecl Unlock_Bink_textures2(BINKTEXTURESET *set_textures)
+{
+    const BINKFRAMEBUFFERS &buffers = set_textures->bink_buffers;
+    const BINKFRAMEPLANESET *planes = &buffers.Frames[buffers.FrameNum];
+
+    R_Cinematic_UploadPlane(set_textures->tex_draw.Ytexture, planes->YPlane.Buffer, buffers.YABufferWidth,
+                            buffers.YABufferHeight);
+    R_Cinematic_UploadPlane(set_textures->tex_draw.cRtexture, planes->cRPlane.Buffer, buffers.cRcBBufferWidth,
+                            buffers.cRcBBufferHeight);
+    R_Cinematic_UploadPlane(set_textures->tex_draw.cBtexture, planes->cBPlane.Buffer, buffers.cRcBBufferWidth,
+                            buffers.cRcBBufferHeight);
+    if ( set_textures->tex_draw.Atexture )
+        R_Cinematic_UploadPlane(set_textures->tex_draw.Atexture, planes->APlane.Buffer, buffers.YABufferWidth,
+                                buffers.YABufferHeight);
 }
 
 void __cdecl Unlock_Bink_textures_Callback()
 {
-    Unlock_Bink_textures2(dx.device, &cinematicGlob.binkTextureSet);
+    Unlock_Bink_textures2(&cinematicGlob.binkTextureSet);
+}
+
+static void R_Cinematic_FlushFrameWorker()
+{
+    if (Sys_IsRenderThread())
+    {
+        // The frame worker may be waiting for the render thread to create or upload textures.
+        while (InterlockedCompareExchange(&cineThreadBlock, 0, 0))
+        {
+            Sys_WaitResourcesQueuedEvent(1);
+            RB_Resource_Update_Internal();
+        }
+    }
+    Sys_WaitWorkerCmdInternal(&_UpdateFrameWorkerCmd);
 }
 
 void __cdecl R_Cinematic_BeginLostDevice()
@@ -236,6 +199,7 @@ void __cdecl R_Cinematic_BeginLostDevice()
     unsigned int setIter; // [esp+4h] [ebp-8h]
     CinematicTextureSet *textureSet; // [esp+8h] [ebp-4h]
 
+    R_Cinematic_FlushFrameWorker();
     Sys_EnterCriticalSection(CRITSECT_CINEMATIC);
 
     if (cinematicGlob.fileIoState)
@@ -272,6 +236,10 @@ void R_Cinematic_RelinquishIO()
 
 const char *R_Cinematic_CheckBinkError()
 {
+#if !defined(_WIN32)
+    if (BinkUsingPortableDecoder())
+        return nullptr;
+#endif
     const char *result; // eax
     const char *v1; // eax
 
@@ -279,14 +247,14 @@ const char *R_Cinematic_CheckBinkError()
     if ( result && *result )
     {
         v1 = va("BinkGetError(): \"%s\"", result);
-        result = (const char *)Assert_MyHandler(
+        result = (const char *)(uintptr_t)Assert_MyHandler(
                                                          "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_cinematic.cpp",
                                                          504,
                                                          0,
                                                          "%s\n\t%s",
                                                          "!binkError || binkError[0] == '\\0'",
                                                          v1);
-        if ( !(_BYTE)result )
+        if ( !(_BYTE)(uintptr_t)result )
             __debugbreak();
     }
     return result;
@@ -358,7 +326,7 @@ void R_Cinematic_MakeBinkDrawTextures()
     }
 }
 
-IDirect3DTexture9 *__cdecl R_Cinematic_MakeBinkTexture_PC(
+GfxTextureObj *__cdecl R_Cinematic_MakeBinkTexture_PC(
                 GfxImage *image,
                 unsigned int width,
                 unsigned int height,
@@ -366,8 +334,8 @@ IDirect3DTexture9 *__cdecl R_Cinematic_MakeBinkTexture_PC(
 {
     if ( Sys_IsRenderThread() )
     {
-        Image_Setup(image, width, height, 1, baseImageFlags | 3, D3DFMT_L8);
-        return (IDirect3DTexture9 *)image->texture.basemap;
+        Image_Setup(image, width, height, 1, baseImageFlags | 3, GFX_FORMAT_L8);
+        return (GfxTextureObj *)image->texture.basemap;
     }
     else
     {
@@ -375,7 +343,7 @@ IDirect3DTexture9 *__cdecl R_Cinematic_MakeBinkTexture_PC(
         image->height = height;
         image->depth = 1;
         image->mapType = 3;
-        RB_Resource_CreateTexture(image, 0, 1, baseImageFlags | 3, D3DFMT_L8);
+        RB_Resource_CreateTexture(image, 0, 1, baseImageFlags | 3, GFX_FORMAT_L8);
         return 0;
     }
 }
@@ -412,34 +380,18 @@ void R_Cinematic_ClearBinkDrawTextures()
             0);
 }
 
-void __cdecl R_Cinematic_ClearTexture(IDirect3DTexture9 *texture, int width, int height, unsigned __int8 clearValue)
+void __cdecl R_Cinematic_ClearTexture(GfxTextureObj *texture, int width, int height, unsigned __int8 clearValue)
 {
-    const char *v4; // eax
-    int hr; // [esp+0h] [ebp-Ch]
-    _D3DLOCKED_RECT lockedRect; // [esp+4h] [ebp-8h] BYREF
-
-    hr = texture->LockRect(0, &lockedRect, 0, 0x2000u);
-    if ( hr >= 0 )
+    uint32_t pitch;
+    void *bits = Gfx_LockTexture(texture, 0, 0, &pitch);
+    if ( !bits )
     {
-        if ( lockedRect.Pitch < width
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_cinematic.cpp",
-                        2172,
-                        0,
-                        "lockedRect.Pitch >= width\n\t%i, %i",
-                        lockedRect.Pitch,
-                        width) )
-        {
-            __debugbreak();
-        }
-        memset((unsigned __int8 *)lockedRect.pBits, clearValue, lockedRect.Pitch * height);
-        texture->UnlockRect(0);
+        Com_PrintError(8, "Couldn't lock a video texture to clear it\n");
+        return;
     }
-    else
-    {
-        v4 = R_ErrorDescription(hr);
-        Com_PrintError(8, "LockRect failed with error 0x%08x - %s", hr, v4);
-    }
+    iassert(pitch >= (uint32_t)width);
+    memset(bits, clearValue, (size_t)pitch * height);
+    Gfx_UnlockTexture(texture, 0, 0);
 }
 
 void __cdecl R_Cinematic_Init()
@@ -447,7 +399,7 @@ void __cdecl R_Cinematic_Init()
     iassert(!cinematicGlob.memPool);
     iassert(!g_cinematicInitialized);
 
-    memset((unsigned __int8 *)&cinematicGlob, 0, 0x9F4u);
+    memset((unsigned __int8 *)&cinematicGlob, 0, sizeof(cinematicGlob));
     cinematicGlob.activeImageFrame = -1;
     R_Cinematic_ReserveMemory();
 
@@ -474,16 +426,20 @@ void __cdecl R_Cinematic_Shutdown()
 
     R_Cinematic_StopPlayback();
     g_cinematicInitialized = 0;
-    Sys_WaitWorkerCmdInternal(&_UpdateFrameWorkerCmd);
+    R_Cinematic_FlushFrameWorker();
+    if (cinematicGlob.bink)
+        R_Cinematic_StopPlayback_Now();
     for (setIter = 0; setIter != 2; ++setIter)
         R_Cinematic_ReleaseImages(&cinematicGlob.textureSets[setIter]);
     Z_Free((char*)cinematicGlob.memPool, 19);
     cinematicGlob.memPool = 0;
+#if defined(_WIN32)
     if (g_cinematicDS)
     {
         g_cinematicDS->Release();
         g_cinematicDS = 0;
     }
+#endif
 }
 
 void __cdecl R_Cinematic_ReleaseImages(CinematicTextureSet *textureSet)
@@ -720,6 +676,11 @@ void __cdecl CinematicHunk_Close(CinematicHunk *hunk)
 
 char __cdecl R_Cinematic_Advance(bool force_wait)
 {
+#if !defined(_WIN32)
+    const bool portable = BinkUsingPortableDecoder();
+#else
+    constexpr bool portable = false;
+#endif
     //jpeg_decompress_struct *v3; // [esp+0h] [ebp-E0h]
     bool v4; // [esp+20h] [ebp-C0h]
     bool v5; // [esp+24h] [ebp-BCh]
@@ -759,6 +720,13 @@ char __cdecl R_Cinematic_Advance(bool force_wait)
             cinematicGlob.startTimeMS = Sys_Milliseconds();
             cinematicGlob.frameNum = cinematicGlob.bink->FrameNum;
         }
+    }
+    if (portable && cinematicGlob.bink->LastFrameNum == cinematicGlob.bink->Frames && !(cinematicGlob.playbackFlags & 2))
+    {
+        if (targetPaused != CINEMATIC_NOT_PAUSED || BinkWait(cinematicGlob.bink))
+            return 1;
+        cinematicGlob.lastFrameNotify = 1;
+        return 0;
     }
     v5 = force_wait || (cinematicGlob.playbackFlags & 0x40) != 0 && (cinematicGlob.playbackFlags & 1) != 0;
     v4 = (cinematicGlob.playbackFlags & 0x40) != 0 && (cinematicGlob.playbackFlags & 1) != 0;
@@ -800,7 +768,7 @@ char __cdecl R_Cinematic_Advance(bool force_wait)
             {
                 PROF_SCOPED("R_Cinematic_Thread2");
                 BinkDoFrame(cinematicGlob.bink);
-                while (R_Cinematic_BinkShouldSkip(useCustomSkipLogic)
+                while (!cinematicGlob.bink->ReadError && R_Cinematic_BinkShouldSkip(useCustomSkipLogic)
                     && ((cinematicGlob.playbackFlags & 2) != 0 || cinematicGlob.bink->FrameNum != cinematicGlob.bink->Frames))
                 {
                     if (cinematicGlob.bink->FrameNum == 1)
@@ -812,10 +780,15 @@ char __cdecl R_Cinematic_Advance(bool force_wait)
                     BinkDoFrame(cinematicGlob.bink);
                 }
             }
+            if (portable && cinematicGlob.bink->ReadError)
+            {
+                Com_PrintWarning(8, "Could not decode another frame of '%s'.\n", cinematicGlob.currentCinematicName);
+                return 0;
+            }
             
             if (Sys_IsRenderThread())
             {
-                Unlock_Bink_textures2(dx.device, &cinematicGlob.binkTextureSet);
+                Unlock_Bink_textures2(&cinematicGlob.binkTextureSet);
             }
             else
             {
@@ -842,7 +815,7 @@ char __cdecl R_Cinematic_Advance(bool force_wait)
         }
     }
     R_Cinematic_CheckBinkError();
-    if ((cinematicGlob.playbackFlags & 2) != 0 || cinematicGlob.bink->FrameNum != cinematicGlob.bink->Frames)
+    if (portable || (cinematicGlob.playbackFlags & 2) != 0 || cinematicGlob.bink->FrameNum != cinematicGlob.bink->Frames)
     {
         if (!cinematicGlob.bink
             && !Assert_MyHandler(
@@ -986,7 +959,11 @@ void __cdecl R_Cinematic_UpdateTimeInMsec(const BINKREALTIME *binkRealtime)
 // cinematic worker (front end hang). Fixed for both.
 int __cdecl R_Cinematic_BinkShouldSkip(bool useCustomLogic)
 {
-    if ( !useCustomLogic )
+    if ( !useCustomLogic
+#if !defined(_WIN32)
+         || BinkUsingPortableDecoder()
+#endif
+       )
         return BinkShouldSkip(cinematicGlob.bink);
     return cinematicGlob.bink->FrameNum < (unsigned int)(__int64)((float)(Sys_Milliseconds() - cinematicGlob.startTimeMS)
                                                                   * cinematicGlob.framerateSpeedFactor * 0.001f
@@ -995,7 +972,11 @@ int __cdecl R_Cinematic_BinkShouldSkip(bool useCustomLogic)
 
 int __cdecl R_Cinematic_BinkShouldWait(bool useCustomLogic)
 {
-    if ( !useCustomLogic )
+    if ( !useCustomLogic
+#if !defined(_WIN32)
+         || BinkUsingPortableDecoder()
+#endif
+       )
         return BinkWait(cinematicGlob.bink);
     return (unsigned int)(__int64)((float)(Sys_Milliseconds() + 16 - cinematicGlob.startTimeMS)
                                    * cinematicGlob.framerateSpeedFactor * 0.001f
@@ -1030,6 +1011,19 @@ void __cdecl CinematicHunk_Reset(CinematicHunk *hunk)
 
 char __cdecl R_Cinematic_StartPlayback_Now(const char *filename, unsigned int playbackFlags)
 {
+#if !defined(_WIN32)
+    if ( !BinkRuntimeAvailable() )
+    {
+        static bool warned;
+        if ( !warned )
+        {
+            Com_PrintWarning(8, "%s. Skipping cinematic playback.\n", BinkGetError());
+            warned = true;
+        }
+        cinematicGlob.cinematicFinished = 1;
+        return 0;
+    }
+#endif
     unsigned int TrackIDsToPlay[5]; // [esp+1Ch] [ebp-9Ch] BYREF
     char errText[132]; // [esp+30h] [ebp-88h] BYREF
 
@@ -1076,8 +1070,10 @@ char __cdecl R_Cinematic_StartPlayback_Now(const char *filename, unsigned int pl
     R_Cinematic_CheckBinkError();
     BinkSetMemory(R_Cinematic_Bink_Alloc, R_Cinematic_Bink_Free);
     R_Cinematic_CheckBinkError();
+#if defined(_WIN32)
     if (g_cinematicDS)
         BinkSetSoundSystem(BinkOpenDirectSound, (unsigned int)g_cinematicDS);
+#endif
     R_Cinematic_CheckBinkError();
     R_Cinematic_CheckBinkError();
     if ( Sys_IsHeadless() ) // zombies: headless - no sound tracks, so Bink opens no sound device of its own
@@ -1114,7 +1110,7 @@ char __cdecl R_Cinematic_StartPlayback_Now(const char *filename, unsigned int pl
             __debugbreak();
         }
         R_Cinematic_InitBinkVolumes();
-        memset((unsigned __int8 *)&cinematicGlob.binkTextureSet, 0, 0xD8u);
+        memset((unsigned __int8 *)&cinematicGlob.binkTextureSet, 0, sizeof(cinematicGlob.binkTextureSet));
         BinkGetFrameBuffersInfo(cinematicGlob.bink, &cinematicGlob.binkTextureSet.bink_buffers);
         R_Cinematic_CheckBinkError();
         R_Cinematic_InitBinkTextures();
@@ -1138,6 +1134,7 @@ char __cdecl R_Cinematic_StartPlayback_Now(const char *filename, unsigned int pl
         }
         CinematicHunk_Reset(&cinematicGlob.binkHunk);
         R_Cinematic_BlackRendererImages();
+        SND_NotifyCinematicEnd();
         return 0;
     }
 }
@@ -1209,7 +1206,7 @@ void __cdecl R_Cinematic_HunksAllocate(int activeTexture, char playbackFlags)
     CinematicHunk_Open(&cinematicGlob.residentHunk, residentBufferBase, newResidentBufferSize);
 }
 
-int __cdecl CinematicHunk_Alloc(CinematicHunk *hunk, int size)
+void *__cdecl CinematicHunk_Alloc(CinematicHunk *hunk, int size)
 {
     const char *v2; // eax
     char *alloced; // [esp+0h] [ebp-4h]
@@ -1259,14 +1256,14 @@ int __cdecl CinematicHunk_Alloc(CinematicHunk *hunk, int size)
             __debugbreak();
         }
         hunk->lastAllocPtr = alloced;
-        return (int)alloced;
+        return alloced;
     }
     else
     {
-        v2 = va("CinematicHunk_Alloc failed: 0x%08x 0x%08x 0x%08x\n", hunk->atFront, size, hunk->atBack);
+        v2 = va("CinematicHunk_Alloc failed: front %p, size %d, back %p\n", hunk->atFront, size, hunk->atBack);
         if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_cinematic.cpp", 603, 0, v2) )
             __debugbreak();
-        return -1;
+        return nullptr;
     }
 }
 
@@ -1410,20 +1407,7 @@ void *__stdcall R_Cinematic_Bink_Alloc(unsigned int bytes)
 
 void __stdcall R_Cinematic_Bink_Free(void *ptr)
 {
-    char v1; // [esp+3h] [ebp-1h]
-
-    if (cinematicGlob.binkHunk.lastAllocPtr == ptr)
-    {
-        cinematicGlob.binkHunk.atFront = cinematicGlob.binkHunk.lastAllocPtr;
-        cinematicGlob.binkHunk.lastAllocPtr = 0;
-        v1 = 1;
-    }
-    else
-    {
-        v1 = 0;
-    }
-    if (!v1)
-        cinematicGlob.binkHunk.fragmented = 1;
+    free(ptr);
 }
 
 bool __cdecl R_Cinematic_BinkOpen(const char *filename, char playbackFlags, char *errText, unsigned int errTextSize)
@@ -1441,8 +1425,13 @@ bool __cdecl R_Cinematic_BinkOpen(const char *filename, char playbackFlags, char
     }
     else
     {
+#if defined(_WIN32)
         _snprintf(filepath[0], 0x100u, "%s\\main\\video\\%s.%s", cwd, filename, "bik");
         _snprintf(filepath[1], 0x100u, "%s\\raw\\video\\%s.%s", cwd, filename, "bik");
+#else
+        _snprintf(filepath[0], sizeof(filepath[0]), "%s/main/video/%s.bik", cwd, filename);
+        _snprintf(filepath[1], sizeof(filepath[1]), "%s/raw/video/%s.bik", cwd, filename);
+#endif
     }
     if ( R_Cinematic_BinkOpenPath(filepath[0], playbackFlags, errText, errTextSize) )
         return 1;
@@ -1468,7 +1457,11 @@ char __cdecl R_Cinematic_BinkOpenPath(
                 _snprintf(errText, errTextSize, "Couldn't find rawfile '%s' in db", filepath);
             return 0;
         }
-        cinematicGlob.bink = (BINK *)BinkOpen(rawfile->buffer, 68174848);
+#if defined(_WIN32)
+        cinematicGlob.bink = BinkOpen(rawfile->buffer, 68174848);
+#else
+        cinematicGlob.bink = rawfile->len > 0 ? BinkOpenMemory(rawfile->buffer, rawfile->len, 68174848) : nullptr;
+#endif
         if (!cinematicGlob.bink)
             CinematicHunk_Reset(&cinematicGlob.residentHunk);
     }
@@ -1493,7 +1486,11 @@ char __cdecl R_Cinematic_BinkOpenPath(
             Com_Printf(16, "BinkOpen failed on %s because: %s\n", filepath, Error);
         }
         cinematicGlob.isPreloaded = 0;
-        if (cinematicGlob.bink)
+        if (cinematicGlob.bink
+#if !defined(_WIN32)
+            && !BinkUsingPortableDecoder()
+#endif
+           )
         {
             cinematicGlob.fileIoState = CIN_IOSTATE_RELINQUISHED;
             BinkPause(cinematicGlob.bink, 1);
@@ -1637,7 +1634,7 @@ float __cdecl R_Cinematic_GetTimeRemaining()
         return 0.0f;
     if (cinematicGlob.targetPaused == CINEMATIC_SCRIPT_PAUSED)
         cinematicGlob.targetPaused = CINEMATIC_NOT_PAUSED;
-    return (float)((double)(bink->Frames - bink->FrameNum) / (double)(bink->FrameRate / bink->FrameRateDiv));
+    return static_cast<float>(double(bink->Frames - bink->FrameNum) * bink->FrameRateDiv / bink->FrameRate);
 }
 
 // zombies: SP 0x006D9F00, the start used by the client's start3dcinematic command ('<'): the target

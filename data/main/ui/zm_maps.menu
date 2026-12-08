@@ -1,0 +1,970 @@
+// Generated layout, edit freely: a mod folder (fs_game) can ship its own ui/zm_maps.menu to replace this page.
+// Same frame, fonts and row style as the retail map list (levels_zombie). Rows and text come from dvars that the
+// bo1_zm_* commands fill (src/ui/ui_zm_pages.cpp).
+{
+	menuDef
+	{
+		name "zm_maps"
+		rect 0 0 640 480 0 0
+		focuscolor 1 1 1 1
+		onOpen { setdvar ui_zombiemode 1; execnow "bo1_zm_maps"; setLocalVarInt ui_highlight 1; setLocalVarString ui_choicegroup "zmmaps"; setfocus zm_map0; play uin_navigation_menu_lg_open; }
+		onESC { play uin_navigation_menu_lg_close; close blackout_3d_tv; close self; }
+		itemDef
+		{
+			style 10
+			rect -294.415 -198.5 588.83 397 2 2
+			background "menu_zombie_lobby_frame_outer_ingame"
+			forecolor 1 1 1 1
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -284.415 -188.5 568.83 377 2 2
+			background "menu_zom_lobby_blood_big01"
+			forecolor 0.8 0 0 0.125
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -269.415 -186.5 200 20 2 2
+			textfont 6
+			textalign 4
+			textscale 0.5
+			forecolor 1 1 1 1
+			exp text( "SELECT MAP" )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -150 200 18 2 2
+			textfont 1
+			textalign 4
+			textalignx 4
+			textscale 0.3
+			forecolor 0.85 0.25 0.15 1
+			exp text( dvarString( "ui_zm_catname" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -125 200 60 2 2
+			textfont 1
+			textalign 4
+			textalignx 4
+			textscale 0.25
+			forecolor 1 1 1 0.7
+			autowrapped
+			exp text( dvarString( "ui_zm_empty" ) )
+			visible when( dvarString( "ui_zm_empty" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -125 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle0" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -125 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 1 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle0" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map0"
+			type 3
+			rect -270 -125 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle0" ) )
+			visible when( dvarString( "ui_zm_rowtitle0" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 1; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 0"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 0"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -125 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle0" ) )
+			visible when( localvarint( "ui_highlight" ) == 1 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle0" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -106 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle1" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -106 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 2 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle1" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map1"
+			type 3
+			rect -270 -106 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle1" ) )
+			visible when( dvarString( "ui_zm_rowtitle1" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 2; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 1"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 1"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -106 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle1" ) )
+			visible when( localvarint( "ui_highlight" ) == 2 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle1" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -87 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle2" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -87 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 3 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle2" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map2"
+			type 3
+			rect -270 -87 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle2" ) )
+			visible when( dvarString( "ui_zm_rowtitle2" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 3; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 2"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 2"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -87 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle2" ) )
+			visible when( localvarint( "ui_highlight" ) == 3 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle2" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -68 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle3" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -68 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 4 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle3" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map3"
+			type 3
+			rect -270 -68 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle3" ) )
+			visible when( dvarString( "ui_zm_rowtitle3" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 4; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 3"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 3"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -68 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle3" ) )
+			visible when( localvarint( "ui_highlight" ) == 4 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle3" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -49 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle4" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -49 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 5 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle4" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map4"
+			type 3
+			rect -270 -49 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle4" ) )
+			visible when( dvarString( "ui_zm_rowtitle4" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 5; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 4"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 4"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -49 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle4" ) )
+			visible when( localvarint( "ui_highlight" ) == 5 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle4" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -30 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle5" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -30 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 6 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle5" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map5"
+			type 3
+			rect -270 -30 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle5" ) )
+			visible when( dvarString( "ui_zm_rowtitle5" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 6; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 5"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 5"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -30 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle5" ) )
+			visible when( localvarint( "ui_highlight" ) == 6 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle5" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -11 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle6" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -11 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 7 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle6" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map6"
+			type 3
+			rect -270 -11 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle6" ) )
+			visible when( dvarString( "ui_zm_rowtitle6" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 7; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 6"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 6"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -11 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle6" ) )
+			visible when( localvarint( "ui_highlight" ) == 7 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle6" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 8 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle7" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 8 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 8 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle7" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map7"
+			type 3
+			rect -270 8 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle7" ) )
+			visible when( dvarString( "ui_zm_rowtitle7" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 8; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 7"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 7"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 8 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle7" ) )
+			visible when( localvarint( "ui_highlight" ) == 8 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle7" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 27 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle8" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 27 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 9 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle8" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map8"
+			type 3
+			rect -270 27 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle8" ) )
+			visible when( dvarString( "ui_zm_rowtitle8" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 9; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 8"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 8"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 27 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle8" ) )
+			visible when( localvarint( "ui_highlight" ) == 9 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle8" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 46 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle9" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 46 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 10 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle9" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map9"
+			type 3
+			rect -270 46 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle9" ) )
+			visible when( dvarString( "ui_zm_rowtitle9" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 10; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 9"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 9"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 46 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle9" ) )
+			visible when( localvarint( "ui_highlight" ) == 10 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle9" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 65 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle10" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 65 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 11 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle10" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map10"
+			type 3
+			rect -270 65 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle10" ) )
+			visible when( dvarString( "ui_zm_rowtitle10" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 11; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 10"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 10"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 65 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle10" ) )
+			visible when( localvarint( "ui_highlight" ) == 11 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle10" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 84 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarString( "ui_zm_rowtitle11" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 84 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 12 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle11" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_map11"
+			type 3
+			rect -270 84 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_rowtitle11" ) )
+			visible when( dvarString( "ui_zm_rowtitle11" ) != "" )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 12; setLocalVarString ui_choicegroup "zmmaps"; execnow "bo1_zm_focus 11"; }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_pick 11"; close self; open zm_lobby; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 84 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_rowtitle11" ) )
+			visible when( localvarint( "ui_highlight" ) == 12 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarString( "ui_zm_rowtitle11" ) != "" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 110 52 17 2 2
+			background "white"
+			forecolor 0.55 0.08 0.05 0.9
+			visible when( dvarInt( "ui_zm_cat" ) == 0 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 110 52 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 110 52 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 30 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_tab0"
+			type 3
+			rect -270 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 1 1 1 1
+			exp text( "WORLD AT WAR" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 30; setLocalVarString ui_choicegroup "zmmaps";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_cat 0"; setfocus zm_map0; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 0 0 0 1
+			exp text( "WORLD AT WAR" )
+			visible when( localvarint( "ui_highlight" ) == 30 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -216 110 52 17 2 2
+			background "white"
+			forecolor 0.55 0.08 0.05 0.9
+			visible when( dvarInt( "ui_zm_cat" ) == 1 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -216 110 52 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -216 110 52 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 31 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_tab1"
+			type 3
+			rect -216 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 1 1 1 1
+			exp text( "BLACK OPS" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 31; setLocalVarString ui_choicegroup "zmmaps";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_cat 1"; setfocus zm_map0; }
+		}
+		itemDef
+		{
+			type 1
+			rect -216 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 0 0 0 1
+			exp text( "BLACK OPS" )
+			visible when( localvarint( "ui_highlight" ) == 31 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -162 110 52 17 2 2
+			background "white"
+			forecolor 0.55 0.08 0.05 0.9
+			visible when( dvarInt( "ui_zm_cat" ) == 3 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -162 110 52 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -162 110 52 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 33 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_tab3"
+			type 3
+			rect -162 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 1 1 1 1
+			exp text( "BLACK OPS II" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 33; setLocalVarString ui_choicegroup "zmmaps";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_cat 3"; setfocus zm_map0; }
+		}
+		itemDef
+		{
+			type 1
+			rect -162 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 0 0 0 1
+			exp text( "BLACK OPS II" )
+			visible when( localvarint( "ui_highlight" ) == 33 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -108 110 52 17 2 2
+			background "white"
+			forecolor 0.55 0.08 0.05 0.9
+			visible when( dvarInt( "ui_zm_cat" ) == 2 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -108 110 52 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -108 110 52 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 32 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_tab2"
+			type 3
+			rect -108 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 1 1 1 1
+			exp text( "CUSTOM" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 32; setLocalVarString ui_choicegroup "zmmaps";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_cat 2"; setfocus zm_map0; }
+		}
+		itemDef
+		{
+			type 1
+			rect -108 110 52 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.2
+			forecolor 0 0 0 1
+			exp text( "CUSTOM" )
+			visible when( localvarint( "ui_highlight" ) == 32 && localvarstring( "ui_choicegroup" ) == "zmmaps" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 132 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarInt( "ui_zm_catpages" ) > 1 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 132 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 40 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarInt( "ui_zm_catpages" ) > 1 )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_more"
+			type 3
+			rect -270 132 200 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.3
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_page" ) )
+			visible when( dvarInt( "ui_zm_catpages" ) > 1 )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 40; setLocalVarString ui_choicegroup "zmmaps";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_page"; setfocus zm_map0; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 132 200 17 2 2
+			textfont 1
+			textalign 9
+			textalignx 0
+			textscale 0.3
+			forecolor 0 0 0 1
+			exp text( dvarString( "ui_zm_page" ) )
+			visible when( localvarint( "ui_highlight" ) == 40 && localvarstring( "ui_choicegroup" ) == "zmmaps" && dvarInt( "ui_zm_catpages" ) > 1 )
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -20 -125 278.884 30 2 2
+			textfont 6
+			textalign 5
+			textscale 0.5
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_sel_title" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 2
+			style 3
+			rect -20 -95 278.884 200 2 2
+			forecolor 1 1 1 0.9
+			exp material( dvarString( "ui_zm_sel_preview" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -18 104 273.884 14 2 2
+			textfont 1
+			textalign 5
+			textscale 0.25
+			forecolor 0.85 0.25 0.15 1
+			exp text( dvarString( "ui_zm_sel_source" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -18 120 273.884 65 2 2
+			textfont 1
+			textalign 5
+			textscale 0.275
+			forecolor 1 1 1 1
+			autowrapped
+			exp text( dvarString( "ui_zm_sel_desc" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 3
+			style 1
+			rect -270 166 80 18 2 2
+			backcolor 1 1 1 0
+			border 1
+			bordersize 1
+			bordercolor 1 1 1 0.5
+			textfont 1
+			textalign 9
+			textscale 0.315
+			forecolor 1 1 1 1
+			text "@PLATFORM_BACK"
+			visible 1
+			mouseEnter { play "uin_navigation_over"; }
+			action { play "uin_navigation_over"; play uin_navigation_menu_lg_close; close blackout_3d_tv; close self; }
+		}
+	}
+}

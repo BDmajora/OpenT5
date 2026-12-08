@@ -3,10 +3,10 @@
 #include "q_shared.h"
 #include <ctype.h>
 #include <ctime>
+#include <limits>
 
 char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
 {
-    const char *v3; // eax
     int v5; // esi
     int v6; // esi
     int v7; // esi
@@ -24,19 +24,15 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
             ++filter;
             i = 0;
             while ( *filter && *filter != 42 && *filter != 63 )
-                buf[i++] = *filter++;
-            buf[i] = 0;
-            if ( &buf[strlen(buf) + 1] != &buf[1] )
             {
-                if ( casesensitive )
-                {
-                    ptr = I_stristr(name, buf);
-                }
-                else
-                {
-                    v3 = strstr(name, buf);
-                    ptr = v3;
-                }
+                if ( i == sizeof(buf) - 1 )
+                    return 0;
+                buf[i++] = *filter++;
+            }
+            buf[i] = 0;
+            if ( i )
+            {
+                ptr = casesensitive ? strstr(name, buf) : I_stristr(name, buf);
                 if ( !ptr )
                     return 0;
                 name = (char *)&ptr[strlen(buf)];
@@ -44,15 +40,22 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
         }
         else if ( *filter == 63 )
         {
+            if ( !*name )
+                return 0;
             ++filter;
             ++name;
         }
         else if ( *filter == 91 && filter[1] == 91 )
         {
-            ++filter;
+            if ( *name != 91 )
+                return 0;
+            filter += 2;
+            ++name;
         }
         else if ( *filter == 91 )
         {
+            if ( !*name )
+                return 0;
             filtera = filter + 1;
             found = 0;
             while ( *filtera && !found && (*filtera != 93 || filtera[1] == 93) )
@@ -66,15 +69,15 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
                     }
                     else
                     {
-                        v5 = toupper(*name);
-                        if ( v5 >= toupper(*filtera) )
+                        v5 = toupper(static_cast<unsigned char>(*name));
+                        if ( v5 >= toupper(static_cast<unsigned char>(*filtera)) )
                         {
-                            v6 = toupper(*name);
-                            if ( v6 <= toupper(filtera[2]) )
+                            v6 = toupper(static_cast<unsigned char>(*name));
+                            if ( v6 <= toupper(static_cast<unsigned char>(filtera[2])) )
                                 found = 1;
                         }
                     }
-                    filtera += 3;
+                    filtera += filtera[2] == 93 ? 4 : 3;
                 }
                 else
                 {
@@ -85,8 +88,8 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
                     }
                     else
                     {
-                        v7 = toupper(*filtera);
-                        if ( v7 == toupper(*name) )
+                        v7 = toupper(static_cast<unsigned char>(*filtera));
+                        if ( v7 == toupper(static_cast<unsigned char>(*name)) )
                             found = 1;
                     }
                     ++filtera;
@@ -96,6 +99,8 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
                 return 0;
             while ( *filtera && (*filtera != 93 || filtera[1] == 93) )
                 ++filtera;
+            if ( !*filtera )
+                return 0;
             filter = filtera + 1;
             ++name;
         }
@@ -108,8 +113,8 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
             }
             else
             {
-                v8 = toupper(*filter);
-                if ( v8 != toupper(*name) )
+                v8 = toupper(static_cast<unsigned char>(*filter));
+                if ( v8 != toupper(static_cast<unsigned char>(*name)) )
                     return 0;
             }
             ++filter;
@@ -121,11 +126,13 @@ char __cdecl Com_Filter(const char *filter, char *name, int casesensitive)
 
 char __cdecl Com_FilterPath(const char *filter, const char *name, int casesensitive)
 {
-    char new_filter[64]; // [esp+0h] [ebp-88h] BYREF
-    char new_name[64]; // [esp+40h] [ebp-48h] BYREF
+    char new_filter[256];
+    char new_name[256];
     int i; // [esp+84h] [ebp-4h]
 
-    for ( i = 0; i < 63 && filter[i]; ++i )
+    if ( strlen(filter) >= sizeof(new_filter) || strlen(name) >= sizeof(new_name) )
+        return 0;
+    for ( i = 0; filter[i]; ++i )
     {
         if ( filter[i] == 92 || filter[i] == 58 )
             new_filter[i] = 47;
@@ -133,7 +140,7 @@ char __cdecl Com_FilterPath(const char *filter, const char *name, int casesensit
             new_filter[i] = filter[i];
     }
     new_filter[i] = 0;
-    for ( i = 0; i < 63 && name[i]; ++i )
+    for ( i = 0; name[i]; ++i )
     {
         if ( name[i] == 92 || name[i] == 58 )
             new_name[i] = 47;
@@ -157,92 +164,34 @@ int __cdecl Com_HashKey(const char *string, int maxlen)
     return (hash >> 20) ^ hash ^ (hash >> 10);
 }
 
-void __cdecl Com_GetQTime(int time, qtime_s *qtime, bool useLocalTime)
+void __cdecl Com_GetQTime(int64_t time, qtime_s *qtime, bool useLocalTime)
 {
-    __int64 t; // [esp+0h] [ebp-10h] BYREF
-    tm *tms; // [esp+Ch] [ebp-4h]
+    if (!qtime)
+        return;
 
-    if ( qtime )
-    {
-        tms = 0;
-        t = time;
-        if ( useLocalTime )
-            tms = _localtime64(&t);
-        else
-            tms = _gmtime64(&t);
-        if ( tms )
-        {
-            qtime->tm_sec = tms->tm_sec;
-            qtime->tm_min = tms->tm_min;
-            qtime->tm_hour = tms->tm_hour;
-            qtime->tm_mday = tms->tm_mday;
-            qtime->tm_mon = tms->tm_mon;
-            qtime->tm_year = tms->tm_year;
-            qtime->tm_wday = tms->tm_wday;
-            qtime->tm_yday = tms->tm_yday;
-            qtime->tm_isdst = tms->tm_isdst;
-        }
-    }
+    const __time64_t timestamp = time;
+    const tm *calendar = useLocalTime ? _localtime64(&timestamp) : _gmtime64(&timestamp);
+    if (!calendar)
+        return;
+
+    qtime->tm_sec = calendar->tm_sec;
+    qtime->tm_min = calendar->tm_min;
+    qtime->tm_hour = calendar->tm_hour;
+    qtime->tm_mday = calendar->tm_mday;
+    qtime->tm_mon = calendar->tm_mon;
+    qtime->tm_year = calendar->tm_year;
+    qtime->tm_wday = calendar->tm_wday;
+    qtime->tm_yday = calendar->tm_yday;
+    qtime->tm_isdst = calendar->tm_isdst;
 }
 
 int __cdecl Com_RealTime(qtime_s *qtime, bool useLocalTime)
 {
-    int t; // [esp+0h] [ebp-8h]
-
-    t = _time64(0);
-    if ( qtime )
+    const int64_t t = _time64(nullptr);
+    if (qtime)
         Com_GetQTime(t, qtime, useLocalTime);
-    return t;
-}
-
-void __cdecl _copyDWord(unsigned int *dest, unsigned int constant, unsigned int count)
-{
-    signed int v3; // ecx
-    bool v4; // cc
-    signed int v5; // ecx
-    unsigned int *v6; // edx
-
-    if ( (count & 0xFFFFFFF8) != 0 )
-    {
-        v3 = (count & 0xFFFFFFF8) - 8;
-        do
-        {
-            dest[v3] = constant;
-            dest[v3 + 1] = constant;
-            dest[v3 + 2] = constant;
-            dest[v3 + 3] = constant;
-            dest[v3 + 4] = constant;
-            dest[v3 + 5] = constant;
-            dest[v3 + 6] = constant;
-            dest[v3 + 7] = constant;
-            v4 = v3 < 8;
-            v3 -= 8;
-        }
-        while ( !v4 );
-    }
-    v5 = count & 7;
-    if ( (count & 7) != 0 )
-    {
-        v6 = &dest[count & 0xFFFFFFF8];
-        if ( (count & 7) >= 4 )
-        {
-            *v6 = constant;
-            v6[1] = constant;
-            v6[2] = constant;
-            v6[3] = constant;
-            v6 += 4;
-            v5 -= 4;
-        }
-        if ( v5 >= 2 )
-        {
-            *v6 = constant;
-            v6[1] = constant;
-            v6 += 2;
-            v5 -= 2;
-        }
-        if ( v5 >= 1 )
-            *v6 = constant;
-    }
+    // Some callers serialize the return value in a signed 32-bit timestamp.
+    return t >= 0 && t <= (std::numeric_limits<int>::max)() ? static_cast<int>(t) : -1;
 }
 
 void __cdecl Com_Memcpy(void *dest_p, const void *src_p, const size_t count)
@@ -338,60 +287,15 @@ void __cdecl Com_Memcpy(void *dest_p, const void *src_p, const size_t count)
         }
     }
 #else
-    memcpy(dest_p, src_p, count);
+    if (count)
+        memcpy(dest_p, src_p, count);
 #endif
 }
 
 
-void __cdecl Com_Memset(void *dest_p, const int val, const size_t count)
+void __cdecl Com_Memset(void *dest, const int val, const size_t count)
 {
-    unsigned int *dest = (unsigned int *)dest_p;
-
-    unsigned int *v3; // edx
-    int v4; // eax
-    int v5; // eax
-    int v6; // ecx
-    char *v7; // ebx
-
-    if (count >= 8)
-    {
-        _copyDWord(dest, val | (val << 8) | ((val | (val << 8)) << 16), count / 4);
-        if ((count & 3) != 0)
-        {
-            v7 = (char *)dest + (count & 0xFFFFFFFC);
-            if ((count & 3u) < 2)
-            {
-                if ((count & 3) != 0)
-                    *v7 = val;
-            }
-            else
-            {
-                *(_WORD *)v7 = val | ((_WORD)val << 8);
-                if ((count & 3) != 2)
-                    v7[2] = val;
-            }
-        }
-    }
-    else
-    {
-        v3 = dest;
-        v4 = val;
-        BYTE1(v4) = val;
-        v5 = (unsigned __int16)v4 + (v4 << 16);
-        v6 = count;
-        if (count >= 4)
-        {
-            *dest = v5;
-            v3 = dest + 1;
-            v6 = count - 4;
-        }
-        if (v6 >= 2)
-        {
-            *(_WORD *)v3 = v5;
-            v3 = (unsigned int *)((char *)v3 + 2);
-            v6 -= 2;
-        }
-        if (v6)
-            *(_BYTE *)v3 = v5;
-    }
+    iassert(dest || !count);
+    if (count)
+        memset(dest, val, count);
 }

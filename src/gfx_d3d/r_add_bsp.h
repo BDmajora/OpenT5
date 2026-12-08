@@ -2,7 +2,7 @@
 #include "r_material.h"
 #include "r_gfx.h"
 
-void __cdecl R_InitBspDrawSurf(GfxSModelDrawSurfLightingData *surfData);
+void __cdecl R_InitBspDrawSurf(GfxDelayedCmdBuf *delayedCmdBuf); // the first member of GfxBspDrawSurfData, GfxSModelDrawSurfData and GfxSModelDrawSurfLightingData
 void __cdecl R_AddBspDrawSurfs(
                 GfxDrawSurf drawSurf,
                 unsigned __int8 *list,

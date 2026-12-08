@@ -26,6 +26,9 @@
 #include <server_mp/sv_snapshot_mp.h>
 #include <universal/com_constantconfigstrings.h>
 #include <clientscript/cscr_stringlist.h>
+#include <clientscript/cscr_vm.h>
+#include <clientscript/scr_const.h>
+#include <database/t4/t4_convert.h>
 #include <qcommon/files.h>
 #include <win32/win_shared.h>
 #include <qcommon/dvar_cmds.h>
@@ -877,7 +880,7 @@ void __cdecl SV_DirectConnect(netadr_t from)
         svs.challenges[i].connected = 1;
         if (g_password)
         {
-            if (*(_BYTE *)g_password->current.integer)
+            if (*g_password->current.string)
             {
                 string = g_password->current.string;
                 if (I_strcmp(Info_ValueForKey(userinfo, "password"), string))
@@ -2924,7 +2927,8 @@ void __cdecl SV_UserMove(client_t *cl, msg_t *msg, int delta)
                         cl->header.vehicle.inVehicle = 0;
                     }
                 }
-                if ( cl->frames[cl->messageAcknowledge & 0x1F].messageAcked <= 0 )
+                const bool newSnapshotAck = cl->frames[cl->messageAcknowledge & 0x1F].messageAcked <= 0;
+                if (newSnapshotAck)
                     cl->frames[cl->messageAcknowledge & 0x1F].messageAcked = Sys_Milliseconds();
                 if ( cl->header.state == CS_CLIENTLOADING )
                     SV_ClientEnterWorld(cl, cmds);
@@ -2932,6 +2936,17 @@ void __cdecl SV_UserMove(client_t *cl, msg_t *msg, int delta)
                 {
                     if ( cl->header.state == CS_ACTIVE )
                     {
+                        const int ack = cl->messageAcknowledge;
+                        const int nextMessage = cl->header.netchan.outgoingSequence;
+                        if (newSnapshotAck && ack > cl->gamestateMessageNum && ack < nextMessage
+                            && nextMessage - ack <= static_cast<int>(ARRAY_COUNT(cl->frames))
+                            && T4_ScriptCompatActive() && gScrVarPub[SCRIPTINSTANCE_SERVER].levelId)
+                        {
+                            VariableValue noParams{};
+                            noParams.type = VAR_PRECODEPOS;
+                            VM_Notify(SCRIPTINSTANCE_SERVER, gScrVarPub[SCRIPTINSTANCE_SERVER].levelId,
+                                      scr_const.snapacknowledged, &noParams);
+                        }
                         for ( i = 0; i < cmdCount; ++i )
                         {
                             if ( cmds[i].serverTime <= cmds[cmdCount - 1].serverTime

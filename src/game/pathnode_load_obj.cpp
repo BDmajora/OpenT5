@@ -1,3 +1,4 @@
+#include <cstddef>
 #include "pathnode_load_obj.h"
 #include <universal/com_memory.h>
 #include "g_load_utils.h"
@@ -46,13 +47,13 @@ struct node_field_t_HACK // sizeof=0xC
 
 node_field_t_HACK fields_4[7] =
 {
-  { "targetname", 6, 5 },
-  { "target", 12, 5 },
-  { "animscript", 14, 5 },
-  { "script_noteworthy", 10, 5 },
-  { "script_linkname", 8, 5 },
-  { "origin", 20, 6 },
-  { "angles", 32, 15 }
+  { "targetname", offsetof(pathnode_t, constant.targetname), 5 },
+  { "target", offsetof(pathnode_t, constant.target), 5 },
+  { "animscript", offsetof(pathnode_t, constant.animscript), 5 },
+  { "script_noteworthy", offsetof(pathnode_t, constant.script_noteworthy), 5 },
+  { "script_linkname", offsetof(pathnode_t, constant.script_linkName), 5 },
+  { "origin", offsetof(pathnode_t, constant.vOrigin), 6 },
+  { "angles", offsetof(pathnode_t, constant.fAngle), 15 }
 };
 
 struct nodespawn_t // sizeof=0x8
@@ -97,8 +98,8 @@ void __cdecl Path_CreateNodes()
     pathstatic.pathLinks = 0;
     pathstatic.indirectNodes = 0;
     pathstatic.pathbuf = 0;
-    gameWorldCurrent->path.nodes = (pathnode_t *)Hunk_Alloc(0x100000u, "Path_CreateNodes", 6);
-    gameWorldCurrent->path.basenodes = (pathbasenode_t *)Hunk_Alloc(0x20000u, "Path_CreateNodes", 6);
+    gameWorldCurrent->path.nodes = (pathnode_t *)Hunk_Alloc(8192 * sizeof(pathnode_t), "Path_CreateNodes", 6);
+    gameWorldCurrent->path.basenodes = (pathbasenode_t *)Hunk_Alloc(8192 * sizeof(pathbasenode_t), "Path_CreateNodes", 6);
 }
 
 void __cdecl Path_InitStatic(int restart)
@@ -694,7 +695,7 @@ int __cdecl Path_LoadPathsInternal()
         pos = buf + 6;
         if ( gameWorldCurrent->path.nodeCount != *((unsigned __int16 *)buf + 2) )
             Com_Error(ERR_DROP, "Path node count mismatch in bsp file. Recompile the map to fix.");
-        linksBuffer = (pathlink_s *)Z_Malloc(0x600000, "Path_LoadPaths", 6);
+        linksBuffer = (pathlink_s *)Z_Malloc(524288 * sizeof(pathlink_s), "Path_LoadPaths", 6);
         totalLinkCount = 0;
         for ( i = 0; i < gameWorldCurrent->path.nodeCount; ++i )
         {
@@ -1000,7 +1001,7 @@ pathnode_tree_t *__cdecl Path_BuildNodeBsp_r(unsigned __int16 *nodes, int numNod
 pathnode_tree_t *__cdecl Path_AllocPathnodeTree()
 {
     ++gameWorldCurrent->path.nodeTreeCount;
-    return (pathnode_tree_t *)Hunk_AllocAlign(0x10u, 4, "Path_AllocPathnodeTree", 6);
+    return (pathnode_tree_t *)Hunk_AllocAlign(sizeof(pathnode_tree_t), alignof(pathnode_tree_t), "Path_AllocPathnodeTree", 6);
 }
 
 int __cdecl ExpandedNodeVisCacheEntry_0(int i, int j)
@@ -1044,7 +1045,7 @@ void __cdecl Path_BuildNodeVis(unsigned __int8 *visbuf, unsigned int iVisCacheSi
     totalCount = 2 * gameWorldCurrent->path.nodeCount;
     count = 0;
     prevPercent = 0;
-    nodeNums = (NodeNums *)Hunk_AllocateTempMemory(0x10000, "Path_BuildNodeVis");
+    nodeNums = (NodeNums *)Hunk_AllocateTempMemory(sizeof(NodeNums), "Path_BuildNodeVis");
     if ( !nodeNums
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\game\\pathnode_load_obj.cpp", 1529, 0, "%s", "nodeNums") )
     {
@@ -1595,7 +1596,7 @@ void __cdecl Path_ConnectPaths()
     }
     count = 0;
     prevPercent = 0;
-    linksBuffer = (pathlink_s *)Z_Malloc(0x600000, "Path_ConnectPaths", 6);
+    linksBuffer = (pathlink_s *)Z_Malloc(524288 * sizeof(pathlink_s), "Path_ConnectPaths", 6);
     totalLinkCount = 0;
     for ( ia = 0; ia < gameWorldCurrent->path.nodeCount; ++ia )
     {

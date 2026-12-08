@@ -130,25 +130,6 @@ unsigned int __cdecl R_GfxDrawSurf_GetFade(const GfxDrawSurf *drawSurf)
     return 0;
 }
 
-unsigned __int8 __cdecl R_Get_NvFloatZLitTech(const Material *material, unsigned __int8 originalTechType)
-{
-    unsigned __int8 newTechType; // [esp+Bh] [ebp-9h]
-    unsigned int index; // [esp+Ch] [ebp-8h]
-
-    if ( !material )
-        return originalTechType;
-    if ( (Material_GetTechniqueSet(material)->techsetFlags & 1) == 0 )
-        return originalTechType;
-    index = originalTechType - 10;
-    if ( index >= 0x46 )
-        return originalTechType;
-    newTechType = gNvFloatZTech_Intz[index];
-    if ( Material_GetTechnique(material, newTechType) )
-        return newTechType;
-    else
-        return originalTechType;
-}
-
 unsigned __int8 __cdecl R_GetTechType(
                 GfxCmdBufContext context,
                 const GfxDrawSurfListInfo *info,
@@ -168,15 +149,7 @@ unsigned __int8 __cdecl R_GetTechType(
     {
         case 5u:
         case 6u:
-            if ( !dx.supportsIntZ || context.state->renderTargetId == 22 )
-                goto LABEL_38;
-            if ( baseTechType == 5 )
-                return 7;
-            if ( baseTechType == 6 )
-                result = 8;
-            else
-LABEL_38:
-                result = baseTechType;
+            result = baseTechType;
             break;
         case 0xAu:
             // mod: mapkit-fix-4g - empty-base brush models take the retail lit technique again (8e50396's unlit
@@ -205,8 +178,6 @@ LABEL_38:
                     actualTechType += 7;
                 }
             }
-            if ( dx.supportsIntZ && context.state->renderTargetId != 22 )
-                actualTechType = R_Get_NvFloatZLitTech(rgp.sortedMaterials[drawSurf.fields.materialSortedIndex], actualTechType);
             result = actualTechType;
             break;
         case 0x73u:

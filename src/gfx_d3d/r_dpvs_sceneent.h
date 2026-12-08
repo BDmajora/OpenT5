@@ -10,4 +10,4 @@ struct DpvsEntityCmd // sizeof=0x10
     unsigned __int8 *entVisData;
 };
 
-void    R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data);
+void    R_AddCellSceneEntSurfacesInFrustumCmd(const struct DpvsDynamicCellCmd *data);

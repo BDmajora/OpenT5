@@ -29,6 +29,7 @@
 #include <cgame/cg_sp_client_ext.h>
 #include <cgame/cg_spawn.h>
 #include <qcommon/common.h>
+#include <database/t4/t4_convert.h>
 
 GfxFog cg_clientVolFog;
 
@@ -563,7 +564,7 @@ void __cdecl CScrCmd_IsBurning(scr_entref_t entref)
             CG_GetFakeEntity(entref.client, entref.entnum);
     }
     isBurning = 0;
-    if ( (pSelf->currentState.eFlags2 & 0x200000) != 0 || ((*((unsigned int *)pSelf + 201) >> 5) & 1) != 0 )
+    if ( (pSelf->currentState.eFlags2 & 0x200000) != 0 || ((pSelf->flagBits >> 5) & 1) != 0 )
         isBurning = 1;
     Scr_AddBool(isBurning, SCRIPTINSTANCE_CLIENT);
 }
@@ -936,7 +937,8 @@ void CScr_GetCurrentWeaponIncludingMelee()
             || cgameGlob->predictedPlayerState.weaponstate == 18
             || cgameGlob->predictedPlayerState.weaponstate == 19 )
         {
-            weapon = cgameGlob->predictedPlayerState.meleeWeapon;
+            weapon = BG_GetMeleeWeaponIndex(cgameGlob->predictedPlayerState.weapon,
+                cgameGlob->predictedPlayerState.meleeWeapon);
         }
         else
         {
@@ -1863,7 +1865,7 @@ void __cdecl CScr_GetStance(scr_entref_t entref)
         if ( EntNum_IsCsc(entref.entnum) )
             CG_GetFakeEntity(entref.client, entref.entnum);
     }
-    if ( ((*((unsigned int *)pSelf + 201) >> 1) & 1) == 0 )
+    if ( ((pSelf->flagBits >> 1) & 1) == 0 )
         Scr_Error("GetStance can not be used on a player that is not in the snapshot.", 0);
     if ( pSelf->nextState.eType == 1 || pSelf->nextState.eType == 5 )
     {
@@ -1918,7 +1920,7 @@ void __cdecl CScr_SetFlagAsAway(scr_entref_t entref)
         if ( EntNum_IsCsc(entref.entnum) )
             CG_GetFakeEntity(entref.client, entref.entnum);
     }
-    if ( ((*((unsigned int *)pSelf + 201) >> 1) & 1) != 0 )
+    if ( ((pSelf->flagBits >> 1) & 1) != 0 )
     {
         if ( (unsigned int)Scr_GetNumParam(SCRIPTINSTANCE_CLIENT) >= 2 )
         {
@@ -1982,6 +1984,7 @@ cscr_sp_data_t cg_scr_sp_data; // zombies
 // the 'clientscripts/mp/_callbacks' texts below are the exe's own and resolve against clientscripts/_callbacks.
 static void CScr_SetUniqueClientScripts_SP(ScriptFunctions *functions)
 {
+    const bool requireNewCallbacks = !T4_ScriptCompatActive();
     cg_scr_data.delete_ = CScr_SetScriptAndLabel(functions, "codescripts/delete", "main", 1);
     cg_scr_data.initstructs = CScr_SetScriptAndLabel(functions, "codescripts/struct", "initstructs", 1);
     cg_scr_data.createstruct = CScr_SetScriptAndLabel(functions, "codescripts/struct", "createstruct", 1);
@@ -1991,16 +1994,18 @@ static void CScr_SetUniqueClientScripts_SP(ScriptFunctions *functions)
     cg_scr_data.localclientconnect = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "localclientconnect", 1);
     cg_scr_data.localclientdisconnect = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "localclientdisconnect", 1);
     cg_scr_data.entityspawned = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "entityspawned", 1);
-    cg_scr_data.playerspawned = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "playerspawned", 1);
+    cg_scr_data.playerspawned = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "playerspawned", requireNewCallbacks);
     cg_scr_data.scriptmodelspawned = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "scriptmodelspawned", 1);
     cg_scr_data.clientFlagCB = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "client_flag_callback", 0);
     cg_scr_data.clientFlagAsValCB = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "client_flagasval_callback", 0);
     cg_scr_data.destructible_callback = CScr_SetScriptAndLabel(functions, "clientscripts/_destructible", "CodeCallback_DestructibleEvent", 0);
-    cg_scr_data.playerFootstep = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "CodeCallback_PlayerFootstep", 1);
-    cg_scr_data.playerJump = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "CodeCallback_PlayerJump", 1);
-    cg_scr_data.playerLand = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "CodeCallback_PlayerLand", 1);
-    cg_scr_data.playerFoliage = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "CodeCallback_PlayerFoliage", 1);
-    cg_scr_sp_data.playAIFootstep = CScr_SetScriptAndLabel(functions, "clientscripts/_footsteps", "playAIFootstep", 1);
+    cg_scr_data.playerFootstep = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayerFootstep", requireNewCallbacks);
+    cg_scr_data.playerJump = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayerJump", requireNewCallbacks);
+    cg_scr_data.playerLand = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayerLand", requireNewCallbacks);
+    cg_scr_data.playerFoliage = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayerFoliage", requireNewCallbacks);
+    cg_scr_sp_data.playAIFootstep = CScr_SetScriptAndLabel(functions, "clientscripts/_footsteps", "playAIFootstep", requireNewCallbacks);
+    cg_scr_sp_data.legacyAIFootstep = requireNewCallbacks ? 0
+        : CScr_SetScriptAndLabel(functions, "clientscripts/_footsteps", "playFootstep", 0);
     cg_scr_sp_data.activateExploder = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "callback_activate_exploder", 1);
     cg_scr_sp_data.deactivateExploder = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "callback_deactivate_exploder", 1);
     cg_scr_data.levelnotify = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "level_notify", 1);
@@ -2012,8 +2017,8 @@ static void CScr_SetUniqueClientScripts_SP(ScriptFunctions *functions)
         0);
     cg_scr_sp_data.weaponDeathEffects = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayWeaponDeathEffects", 0);
     cg_scr_sp_data.weaponDamageEffects = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_PlayWeaponDamageEffects", 0);
-    cg_scr_data.airsupport = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "airsupport", 1);
-    cg_scr_data.entityshutdownCB = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "entityshutdown_callback", 1);
+    cg_scr_data.airsupport = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "airsupport", requireNewCallbacks);
+    cg_scr_data.entityshutdownCB = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "entityshutdown_callback", requireNewCallbacks);
     cg_scr_data.glassSmash = CScr_SetScriptAndLabel(functions, "clientscripts/mp/_callbacks", "glass_smash", 0);
     cg_scr_data.gibEvent = CScr_SetScriptAndLabel(functions, "clientscripts/_callbacks", "CodeCallback_GibEvent", 0);
     // zombies: the two handles x4b's EV_PLAY_WEAPON_DEATH_EFFECTS / EV_GIB consumers read (cg_sp_servercmds.cpp)
@@ -2250,7 +2255,7 @@ void __cdecl CScr_PlayDogstepSound(int localClientNum, centity_s *cent, eFoot fo
         *(_QWORD *)end = *(_QWORD *)&footMatrix[3][0];
         end[2] = footMatrix[3][2] - footprintGroundTraceDown;
         surfType = (CM_TracePointDown(start, end, 2065, 0x3F00000, footMatrix[3], 0, 0) & 0x3F00000) >> 20;
-        if ( (cent->currentState.eFlags2 & 0x200000) != 0 || ((*((unsigned int *)cent + 201) >> 5) & 1) != 0 )
+        if ( (cent->currentState.eFlags2 & 0x200000) != 0 || ((cent->flagBits >> 5) & 1) != 0 )
             Scr_AddInt(1, SCRIPTINSTANCE_CLIENT);
         else
             Scr_AddInt(0, SCRIPTINSTANCE_CLIENT);

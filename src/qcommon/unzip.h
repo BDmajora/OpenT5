@@ -265,6 +265,9 @@ extern int unzReadCurrentFile (unzFile file, void* buf, unsigned len);
     (UNZ_ERRNO for IO error, or zLib error for uncompress error)
 */
 
+// Seek within an open member using SEEK_SET, SEEK_CUR or SEEK_END.
+extern int unzSeekCurrentFile(unzFile file, int offset, int origin);
+
 extern long unztell(unzFile file);
 
 /*

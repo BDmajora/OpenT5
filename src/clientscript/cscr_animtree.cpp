@@ -10,8 +10,17 @@
 #include <qcommon/common.h>
 #include <xanim/xanim.h>
 #include <universal/com_memory.h>
+#include <universal/com_files.h>
 #include <bgame/bg_local.h>
+#include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 #include <server_mp/sv_main_mp.h>
+
+#include <cstring>
+#include <limits>
+#include <string>
+#include <unordered_set>
+#include <vector>
 
 #undef GetObject
 
@@ -277,34 +286,53 @@ void __cdecl Scr_EmitAnimation(scriptInstance_t inst, char *pos, unsigned int an
         CompileError(inst, sourcePos, "#using_animtree was not specified");
 }
 
+namespace
+{
+
+struct AnimFixup
+{
+    char *destination;
+    unsigned int previous;
+};
+
+std::vector<AnimFixup> animFixups[SCRIPT_INSTANCE_MAX];
+
+} // namespace
+
+void Scr_ResetAnimFixups(scriptInstance_t inst)
+{
+    animFixups[inst].clear();
+}
+
 void __cdecl Scr_EmitAnimationInternal(scriptInstance_t inst, char *pos, unsigned int animName, unsigned int names)
 {
-    unsigned int NewVariable; // eax
-    VariableValueInternal_u *VariableValueAddress; // eax
-    unsigned int animId; // [esp+10h] [ebp-Ch]
-    VariableValue tempValue; // [esp+14h] [ebp-8h] BYREF
-
-    if ( !names
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_animtree.cpp", 1097, 0, "%s", "names") )
-    {
-        __debugbreak();
-    }
+    iassert(names);
     if ( inst == SCRIPTINSTANCE_CLIENT )
         ++iFoo_0;
-    animId = FindVariable(inst, names, animName);
-    if ( animId )
+
+    auto &fixups = animFixups[inst];
+    if ( fixups.size() >= (std::numeric_limits<unsigned int>::max)() )
     {
-        VariableValueAddress = GetVariableValueAddress(inst, animId);
-        *(unsigned int *)pos = VariableValueAddress->next;
-        VariableValueAddress->next = (unsigned int)pos;
+        Com_Error(ERR_DROP, "Too many animation references");
+        return;
+    }
+
+    const unsigned int animId = FindVariable(inst, names, animName);
+    auto *variable = animId ? GetVariableValueAddress(inst, animId) : nullptr;
+    fixups.push_back({pos, variable ? variable->next : 0});
+    const auto fixupId = static_cast<unsigned int>(fixups.size());
+    const uint32_t unresolved = 0;
+    std::memcpy(pos, &unresolved, sizeof(unresolved));
+    if ( variable )
+    {
+        variable->next = fixupId;
     }
     else
     {
-        NewVariable = GetNewVariable(inst, names, animName);
-        *(unsigned int *)pos = 0;
-        tempValue.type = 7;
-        tempValue.u.intValue = (int)pos;
-        SetVariableValue(inst, NewVariable, &tempValue);
+        VariableValue value{};
+        value.type = VAR_INTEGER;
+        value.u.intValue = fixupId;
+        SetVariableValue(inst, GetNewVariable(inst, names, animName), &value);
     }
 }
 
@@ -388,7 +416,7 @@ void __cdecl SetVariableValue(scriptInstance_t inst, unsigned int id, VariableVa
     RemoveRefToValue(inst, entryValue->w.status & 0x1F, entryValue->u.u);
     entryValue->w.status &= 0xFFFFFFE0;
     entryValue->w.status |= value->type;
-    entryValue->u.next = value->u.intValue;
+    entryValue->u.u = value->u;
 }
 
 // BO1TODO: move to scr_variable
@@ -885,6 +913,79 @@ void __cdecl Scr_ClientUsingTree(scriptInstance_t inst, const char *filename)
         gScrAnimPub[inst].animTreeNames = Scr_UsingTreeInternal(inst, filename, &gScrAnimPub[inst].animTreeIndex, 0);
 }
 
+static void Scr_CollectAnimTreeNodes(scriptInstance_t inst, unsigned int parent,
+                                    std::unordered_set<unsigned int> &nodes)
+{
+    for (unsigned int node = FindFirstSibling(inst, parent); node; node = FindNextSibling(inst, node))
+    {
+        const unsigned int name = GetVariableName(inst, node);
+        if (name >= SL_MAX_STRING_INDEX)
+            continue;
+        nodes.insert(name);
+        if (GetValueType(inst, node) == VAR_POINTER)
+        {
+            const unsigned int children = FindObject(inst, node);
+            const unsigned int flags = FindArrayVariable(inst, children, 1u);
+            if (flags && GetVariableValueAddress(inst, flags)->next)
+                Scr_CollectAnimTreeNodes(inst, children, nodes);
+        }
+    }
+}
+
+static void Scr_AddReferencedLegacyClips(scriptInstance_t inst, unsigned int parent, unsigned int names,
+                                        const char *treeName)
+{
+    std::unordered_set<unsigned int> nodes;
+    Scr_CollectAnimTreeNodes(inst, parent, nodes);
+    std::unordered_set<unsigned int> legacyNodes;
+    const std::string legacyPath = std::string("animtrees/") + treeName + ".atr";
+    void *loose = nullptr;
+    const char *text = nullptr;
+    if (!I_stricmp(treeName, "generic_human"))
+    {
+        // Load declarations from the mod's generic tree alongside the native one.
+        if (FS_ReadFile(legacyPath.c_str(), &loose) >= 0)
+            text = static_cast<const char *>(loose);
+        else if (const auto *entry = DB_FindXAssetEntry(ASSET_TYPE_RAWFILE, "t4compat/generic_human.atr"))
+            text = entry->entry.asset.header.rawfile->buffer;
+    }
+    if (!text)
+    {
+        int length;
+        text = T4_FindBaseRawFile(legacyPath.c_str(), length);
+    }
+    if (text)
+    {
+        // A legacy declaration can name a clip that lives in a separate zone.
+        const auto *oldSource = gScrParserPub[inst].sourceBuf;
+        const auto *oldFilename = gScrParserPub[inst].scriptfilename;
+        gScrParserPub[inst].sourceBuf = text;
+        gScrParserPub[inst].scriptfilename = legacyPath.c_str();
+        const unsigned int legacyTree = Scr_AllocArray(inst);
+        Scr_AnimTreeParse(inst, text, legacyTree, names);
+        const unsigned int root = SL_GetString_(inst, NODE_ROOT_NAME, 0, 4);
+        const unsigned int rootVar = FindVariable(inst, legacyTree, root);
+        if (rootVar)
+            Scr_CollectAnimTreeNodes(inst, GetArray(inst, rootVar), legacyNodes);
+        SL_RemoveRefToString(inst, root);
+        RemoveRefToObject(inst, legacyTree);
+        gScrParserPub[inst].sourceBuf = oldSource;
+        gScrParserPub[inst].scriptfilename = oldFilename;
+    }
+    if (loose)
+        FS_FreeFile(loose);
+    for (unsigned int ref = FindFirstSibling(inst, names); ref; ref = FindNextSibling(inst, ref))
+    {
+        const unsigned int name = GetVariableName(inst, ref);
+        if (name >= SL_MAX_STRING_INDEX || nodes.contains(name))
+            continue;
+        const char *clipName = SL_ConvertToString(name, inst);
+        const auto *clip = DB_FindXAssetEntry(ASSET_TYPE_XANIMPARTS, clipName);
+        if ((clip && clip->entry.zoneIndex) || legacyNodes.contains(name))
+            GetVariable(inst, parent, name);
+    }
+}
+
 void __cdecl Scr_LoadAnimTreeAtIndex(
     scriptInstance_t inst,
     unsigned int index,
@@ -939,7 +1040,7 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                 v7 = SL_ConvertToString(filenameId, SCRIPTINSTANCE_CLIENT);
                 gScrAnimPub[1].xanim_lookup[user][index] = CScr_RetrieveAnimTree(v7, names, filenameId, index);
                 insertValue.type = VAR_CODEPOS;
-                insertValue.u.intValue = (int)gScrAnimPub[1].xanim_lookup[user][index].anims;
+                insertValue.u.codePosValue = reinterpret_cast<const char *>(gScrAnimPub[1].xanim_lookup[user][index].anims);
                 Variable = GetVariable(SCRIPTINSTANCE_CLIENT, fileId, 1u);
                 SetVariableValue(SCRIPTINSTANCE_CLIENT, Variable, &insertValue);
             }
@@ -959,6 +1060,8 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                 rootName = SL_GetString_(inst, (char *)NODE_ROOT_NAME, 2u, 4);
                 nodeVariable = FindVariable(inst, gScrAnimPub[inst].animtree_node, rootName);
                 nodeData = GetArray(inst, nodeVariable);
+                if (T4_ScriptCompatActive())
+                    Scr_AddReferencedLegacyClips(inst, nodeData, names, SL_ConvertToString(filenameId, inst));
                 size = Scr_GetAnimTreeSize(inst, nodeData);
                 iassert(size);
 
@@ -998,7 +1101,7 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                 RemoveRefToObject(inst, gScrAnimPub[inst].animtree_node);
                 gScrAnimPub[inst].animtree_node = 0;
                 tempValue.type = 7;
-                tempValue.u.intValue = (int)animtree.anims;
+                tempValue.u.codePosValue = reinterpret_cast<const char *>(animtree.anims);
                 v13 = GetVariable(inst, fileId, 1u);
                 SetVariableValue(inst, v13, &tempValue);
                 XAnimSetupSyncNodes(animtree.anims);
@@ -1222,12 +1325,16 @@ void __cdecl ConnectScriptToAnim(
     char *v7; // [esp-4h] [ebp-20h]
     char *strName; // [esp+0h] [ebp-1Ch]
     scr_anim_s anim; // [esp+8h] [ebp-14h]
-    char *codePos; // [esp+Ch] [ebp-10h]
     unsigned int animId; // [esp+10h] [ebp-Ch]
     VariableValueInternal_u *value; // [esp+14h] [ebp-8h]
-    const char *nextCodePos; // [esp+18h] [ebp-4h]
 
     animId = FindVariable(inst, names, name);
+    if (inst == SCRIPTINSTANCE_SERVER && (animId
+        || (T4_ScriptCompatActive() && !I_stricmp(SL_ConvertToString(filename, inst), "player"))))
+    {
+        strName = SL_ConvertToString(name, inst);
+        I_strncpyz(g_pCurrClientData->pTreeNameMap[index].strName, strName, 80);
+    }
     if ( animId )
     {
         value = GetVariableValueAddress(inst, animId);
@@ -1237,17 +1344,14 @@ void __cdecl ConnectScriptToAnim(
             v6 = SL_ConvertToString(name, inst);
             Com_Error(ERR_DROP, "duplicate animation '%s' in 'animtrees/%s.atr'", v6, v7);
         }
-        if ( inst == SCRIPTINSTANCE_SERVER )
-        {
-            strName = SL_ConvertToString(name, SCRIPTINSTANCE_SERVER);
-            I_strncpyz(g_pCurrClientData->pTreeNameMap[index].strName, strName, 80);
-        }
         anim.index = index;
         anim.tree = treeIndex;
-        for ( codePos = (char *)value->next; codePos; codePos = (char *)nextCodePos )
+        const uint32_t packed = anim.Packed();
+        for ( unsigned int id = value->next; id; )
         {
-            nextCodePos = *(const char **)codePos;
-            *(scr_anim_s *)codePos = anim;
+            const auto &fixup = animFixups[inst][id - 1];
+            std::memcpy(fixup.destination, &packed, sizeof(packed));
+            id = fixup.previous;
         }
         value->next = 0;
     }
@@ -1281,8 +1385,9 @@ void __cdecl Scr_CheckAnimsDefined(scriptInstance_t inst, unsigned int names, un
             v4 = SL_ConvertToString(filename, inst);
             v3 = SL_ConvertToString(name, inst);
             msg = va("animation '%s' not defined in anim tree '%s'", v3, v4);
-            if ( Scr_IsInOpcodeMemory(inst, value->u.codePosValue) )
-                CompileError2(inst, (char *)value->next, "%s", msg);
+            char *position = animFixups[inst][value->next - 1].destination;
+            if ( Scr_IsInOpcodeMemory(inst, position) )
+                CompileError2(inst, position, "%s", msg);
             else
                 Com_Error(ERR_DROP, "%s", msg);
         }
@@ -1361,7 +1466,11 @@ bool __cdecl Scr_LoadAnimTreeInternal(
         return 0;
     oldFilename = gScrParserPub[inst].scriptfilename;
     gScrParserPub[inst].scriptfilename = extFilename;
+    const bool savedAnimCheck = gScrAnimGlob[inst].bAnimCheck;
+    if (T4_ScriptCompatActive() && !I_stricmp(filename, "player"))
+        SetAnimCheck(true, inst);
     Scr_AnimTreeParse(inst, sourceBuffer, parentNode, names);
+    SetAnimCheck(savedAnimCheck, inst);
     gScrParserPub[inst].scriptfilename = oldFilename;
     gScrParserPub[inst].sourceBuf = oldSourceBuf;
     Hunk_ClearTempMemoryHigh();
@@ -1988,7 +2097,7 @@ ParseValue __cdecl ParseBottomRankExpr(ScriptTokenizer *tokenizer, scriptInstanc
                 AnimTreeCompileError(inst, v6);
                 ret.scriptExprData = 0;
                 ret.exprType = NUMBER;
-                //return 0;
+                return ret;
         }
     }
 }
@@ -2742,7 +2851,7 @@ scr_animtree_t __cdecl CScr_RetrieveAnimTree(
             ConnectScriptToAnim(SCRIPTINSTANCE_CLIENT, names, iAnimIx, filename, name, iOurTreeIx);
         }
     }
-    return (scr_animtree_t)gGScrXAnimTreesForClient[iSource][iTreeIx].animTree.anims;
+    return gGScrXAnimTreesForClient[iSource][iTreeIx].animTree;
 }
 
 scr_animtree_t __cdecl Scr_FindAnimTree(scriptInstance_t inst, const char *filename)
@@ -2767,7 +2876,7 @@ scr_animtree_t __cdecl Scr_FindAnimTree(scriptInstance_t inst, const char *filen
     fileId = FindVariable(inst, gScrAnimPub[inst].animtrees, filenameId);
     SL_RemoveRefToString(inst, filenameId);
     if ( !fileId )
-        return 0;
+        return {};
     if ( GetVariableName(inst, fileId) >= 0x10000
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_animtree.cpp",
@@ -2787,7 +2896,7 @@ scr_animtree_t __cdecl Scr_FindAnimTree(scriptInstance_t inst, const char *filen
     }
     xanimId = FindVariable(inst, fileIda, 1u);
     if ( !xanimId )
-        return 0;
+        return {};
     tempValue = Scr_EvalVariable(inst, xanimId);
     if ( tempValue.type != 7
         && !Assert_MyHandler(
@@ -2799,7 +2908,7 @@ scr_animtree_t __cdecl Scr_FindAnimTree(scriptInstance_t inst, const char *filen
     {
         __debugbreak();
     }
-    return (scr_animtree_t)tempValue.u.intValue;
+    return {reinterpret_cast<XAnim_s *>(const_cast<char *>(tempValue.u.codePosValue))};
 }
 
 VariableValue __cdecl Scr_EvalVariable(scriptInstance_t inst, unsigned int id)
@@ -2820,7 +2929,7 @@ VariableValue __cdecl Scr_EvalVariable(scriptInstance_t inst, unsigned int id)
         __debugbreak();
     }
     value.type = entryValue->w.status & 0x1F;
-    value.u.intValue = entryValue->u.u.intValue;
+    value.u = entryValue->u.u;
     if ( value.type >= 0xDu
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\clientscript\\scr_variable.h",

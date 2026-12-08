@@ -152,7 +152,7 @@ void tlAtomicMutex::Unlock()
   if ( this->LockCount-- == 1 )
   {
       volatile int barrier = 0;
-      InterlockedExchange((volatile long *)&barrier, 0);
+      InterlockedExchange(&barrier, 0);
 
       ThreadId = 0;
   }
@@ -193,7 +193,7 @@ void tlSharedAtomicMutex::Unlock()
     tlSharedAtomicMutex *m = ThisPtr;
     const uint32_t tid = GetCurrentThreadId();
 
-    int newCount = InterlockedDecrement((volatile long *)&m->LockCount);
+    int newCount = InterlockedDecrement(&m->LockCount);
 
     if (newCount == 0)
     {
@@ -264,7 +264,7 @@ void tlSharedAtomicMutex::Lock()
 
     // weird compiler artifact from original code
     volatile int target = 0;
-    InterlockedExchange((volatile long *)&target, 0);
+    InterlockedExchange(&target, 0);
 
     m->LockCount = 1;
 #endif
@@ -497,7 +497,7 @@ LABEL_3:
 
         uint64_t mask = 1ULL << bitIndex;
 
-        volatile uint64_t *cell =
+        volatile unsigned __int64 *cell =
             &level->CellAvailable[cellIndex];
 
         while (true)
@@ -741,10 +741,7 @@ void __cdecl jqAttachQueueToWorkers(jqQueue *Queue, unsigned int ProcessorMask)
                 }
                 break; // L57: do not write Queues[8+] (retail would, over WorkTime); skip this worker
             }
-        } while (_InterlockedCompareExchange(
-            reinterpret_cast<volatile LONG *>(&worker->Queues[queueSlot]),
-            reinterpret_cast<LONG>(Queue),
-            0) != 0);
+        } while (InterlockedCompareExchangePointer(&worker->Queues[queueSlot], Queue, (jqQueue *)0) != 0);
         if (queueSlot >= 8)
             continue;
 
@@ -847,7 +844,7 @@ bool __cdecl jqPoll(jqBatchGroup *GroupID)
     p_group = GroupID;
     if (!GroupID)
         p_group = &jqPool.group;
-    if (((unsigned __int8)p_group & 7) != 0
+    if (((unsigned __int8)(uintptr_t)p_group & 7) != 0
         && _tlAssert(
             "c:\\projects_pc\\cod\\codsrc\\tl\\jobqueue\\jobqueue.cpp",
             390,
@@ -945,11 +942,11 @@ void __cdecl jqCheckDMALS(const void *addr)
 {
   if ( !addr )
     tlFatal("%s (LS) is NULL.", jqCheckContext);
-  if ( ((unsigned __int8)addr & 0xF) != 0 )
+  if ( ((unsigned __int8)(uintptr_t)addr & 0xF) != 0 )
     tlFatal("%s 0x%x (LS) not 16byte aligned.", jqCheckContext, addr);
-  if ( (unsigned int)addr > 0x40000 )
+  if ( (uintptr_t)addr > 0x40000 )
     tlFatal("%s 0x%x (LS) is > 256k.", jqCheckContext, addr);
-  if ( (unsigned int)addr < 0x4000 )
+  if ( (uintptr_t)addr < 0x4000 )
     tlFatal("%s 0x%x (LS) is in kernel memory.", jqCheckContext, addr);
 }
 
@@ -957,9 +954,9 @@ void __cdecl jqCheckDMAMain(const void *addr)
 {
   if ( !addr )
     tlFatal("%s (Main) is NULL.", jqCheckContext);
-  if ( ((unsigned __int8)addr & 0xF) != 0 )
+  if ( ((unsigned __int8)(uintptr_t)addr & 0xF) != 0 )
     tlFatal("%s 0x%x (Main) not 16byte aligned.", jqCheckContext, addr);
-  if ( (unsigned int)addr < 0x40000 )
+  if ( (uintptr_t)addr < 0x40000 )
     tlFatal("%s 0x%x (Main) is < 256k.", jqCheckContext, addr);
 }
 
@@ -1585,7 +1582,7 @@ void __cdecl jqWorkerLoop(jqWorker *Worker, jqBatchGroup *GroupID, bool BreakWhe
                     if (!freeList)
                     {
                         block = (jqAtomicQueue<jqBatch,32>::NodeType *)tlMemAlloc(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8, 4, 0);
-                        static_assert(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8 == 0x1008);
+                        LAYOUT32_ASSERT(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8 == 0x1008);
 
                         //v17 = block;
                         //v18 = 31;
@@ -1714,7 +1711,7 @@ void __cdecl jqTempWorkerLoop(jqWorker *Worker, jqBatchGroup *GroupID, bool (__c
   //v20 = v5;
   jqCurWorker = Worker;
   doHighPriority = 1;
-  memset(&CurBatch, 0, 28);
+  memset(&CurBatch, 0, sizeof(CurBatch));
 
   for ( ; !callback(context); doHighPriority = 1 )
   {
@@ -1748,7 +1745,7 @@ void __cdecl jqTempWorkerLoop(jqWorker *Worker, jqBatchGroup *GroupID, bool (__c
         {
 
           block = (jqAtomicQueue<jqBatch, 32>::NodeType *)tlMemAlloc(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8, 4u, 0);
-          static_assert(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8 == 0x1008);
+          LAYOUT32_ASSERT(sizeof(jqAtomicQueue<jqBatch, 32>::NodeType) * 32 + 8 == 0x1008);
 
           //v12 = block;
           //v13 = 31;
@@ -2176,8 +2173,8 @@ void __cdecl jqStart()
     {
         __debugbreak();
     }
-    jqTempWorkers = (jqWorker *)tlMemAlloc(0xA80u, 8u, 0);
-    memset((unsigned __int8 *)jqTempWorkers, 0, 0xA80u);
+    jqTempWorkers = (jqWorker *)tlMemAlloc(16 * sizeof(jqWorker), 8u, 0);
+    memset((unsigned __int8 *)jqTempWorkers, 0, 16 * sizeof(jqWorker));
     for (i = 0; i < 16; ++i)
     {
         v15 = &jqTempWorkers[i];
@@ -2404,17 +2401,10 @@ void jqAtomicHeap::Init(
   unsigned int BlockSize; // edx
   unsigned int HeapSize; // edi
   unsigned int v7; // eax
-  int v8; // ebx
-  int *p_NBlocks; // edi
-  int v10; // ecx
   unsigned __int8 *v11; // eax
   unsigned __int8 *LevelData; // ebx
   unsigned __int64 *v13; // edi
-  unsigned __int64 **p_CellAvailable; // ecx
-  signed int v15; // kr04_4
-  unsigned int *v16; // esi
   int i; // [esp+14h] [ebp+8h]
-  int ia; // [esp+14h] [ebp+8h]
 
   this->HeapBase = _HeapBase;
   this->HeapSize = _HeapSize;
@@ -2445,46 +2435,33 @@ void jqAtomicHeap::Init(
   {
     __debugbreak();
   }
-  v8 = 0;
+  // Level l has 2^(NLevels-1-l) blocks of BlockSize << l, one availability and one allocation bit per block, each
+  // bit array rounded up to 1024 bits. (The decompile walked Levels[] as 5 ints, the 32-bit LevelInfo.)
   i = 0;
-  if ( this->NLevels > 0 )
+  for ( int level = 0; level < this->NLevels; ++level )
   {
-    p_NBlocks = &this->Levels[0].NBlocks;
-    do
-    {
-      p_NBlocks += 5;
-      *(p_NBlocks - 6) = this->BlockSize << v8;
-      v10 = this->NLevels - v8++ - 1;
-      *(p_NBlocks - 5) = 1 << v10;
-      *(p_NBlocks - 4) = (unsigned int)((1 << v10) + 63) >> 6;
-      i += (int)((*(p_NBlocks - 5) + 1023) & 0xFFFFFC00) / 8;
-    }
-    while ( v8 < this->NLevels );
+    LevelInfo &info = this->Levels[level];
+    info.BlockSize = this->BlockSize << level;
+    info.NBlocks = 1 << (this->NLevels - level - 1);
+    info.NCells = (unsigned int)(info.NBlocks + 63) >> 6;
+    i += (int)((info.NBlocks + 1023) & 0xFFFFFC00) / 8;
   }
   v11 = (unsigned __int8 *)tlMemAlloc(2 * i, 0x80u, 0);
   this->LevelData = v11;
   memset(v11, 0, 2 * i);
   LevelData = this->LevelData;
   v13 = (unsigned __int64 *)&LevelData[i];
-  ia = 0;
-  if ( this->NLevels > 0 )
+  for ( int level = 0; level < this->NLevels; ++level )
   {
-    p_CellAvailable = &this->Levels[0].CellAvailable;
-    do
-    {
-      v15 = ((unsigned int)*(p_CellAvailable - 2) + 1023) & 0xFFFFFC00;
-      *p_CellAvailable = (unsigned __int64 *)LevelData;
-      p_CellAvailable[1] = v13;
-      LevelData += v15 / 8;
-      v13 = (unsigned __int64 *)((char *)v13 + v15 / 8);
-      p_CellAvailable += 5;
-      ++ia;
-    }
-    while ( ia < this->NLevels );
+    LevelInfo &info = this->Levels[level];
+    const unsigned int bytes = ((unsigned int)info.NBlocks + 1023) / 1024 * 1024 / 8;
+    info.CellAvailable = (unsigned __int64 *)LevelData;
+    info.CellAllocated = v13;
+    LevelData += bytes;
+    v13 = (unsigned __int64 *)((char *)v13 + bytes);
   }
-  v16 = (unsigned int *)*((unsigned int *)&this->TotalBlocks + 5 * this->NLevels);
-  *v16 = 1;
-  v16[1] = 0;
+  // the whole heap starts as the top level's one free block
+  *this->Levels[this->NLevels - 1].CellAvailable = 1;
 }
 
 //void jqAtomicQueue<jqBatch,32>::Init(jqAtomicQueue<jqBatch,32> *SharedFreeList)

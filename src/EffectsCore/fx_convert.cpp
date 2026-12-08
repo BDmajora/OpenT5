@@ -1,9 +1,24 @@
+#include <xanim/xmodel.h>
 #include "fx_convert.h"
 #include <gfx_d3d/r_material_load_obj.h>
 #include "FxCurve.h"
 #include <qcommon/common.h>
 
 float4 NATIVE_VERTEX_PERM = { { 3.972236e-34, 0.0, 0.0, 0.0 } };
+
+// A converted effect is one allocation: FxEffectDef, FxElemDef array, then per-element arrays (velocity and visual
+// samples, visuals, trail data, spawn sound text) and the effect name. Every block that holds pointers must start on
+// a pointer boundary on 64-bit targets, so each variable-sized block is padded to a multiple of this.
+static const int FX_POOL_ALIGNMENT = 8;
+static_assert(sizeof(FxElemDef) % alignof(FxElemDef) == 0 && alignof(FxElemDef) <= FX_POOL_ALIGNMENT, "FxElemDef blocks must keep the pool aligned");
+static_assert(sizeof(FxEffectDef) % FX_POOL_ALIGNMENT == 0, "elem defs follow the FxEffectDef header");
+static_assert(sizeof(FxElemVelStateSample) % FX_POOL_ALIGNMENT == 0 && sizeof(FxElemVisStateSample) % FX_POOL_ALIGNMENT == 0, "sample arrays keep the pool aligned");
+static_assert(sizeof(FxTrailDef) % FX_POOL_ALIGNMENT == 0, "trail data follows the FxTrailDef header");
+
+static int FX_AlignPoolBytes(int bytes)
+{
+    return (bytes + (FX_POOL_ALIGNMENT - 1)) & ~(FX_POOL_ALIGNMENT - 1);
+}
 
 
 
@@ -57,7 +72,7 @@ const FxEffectDef *__cdecl FX_Convert(const FxEditorEffectDef *editorEffect, voi
         __debugbreak();
     }
     memset((unsigned __int8 *)emitIndex, 0xFFu, sizeof(emitIndex));
-    totalBytesNeeded = 292 * editorEffect->elemCount + 60;
+    totalBytesNeeded = (int)(sizeof(FxElemDef) * editorEffect->elemCount + sizeof(FxEffectDef));
     elemCountTotal = editorEffect->elemCount;
     for ( elemIndex = 0; elemIndex < editorEffect->elemCount; ++elemIndex )
     {
@@ -67,16 +82,17 @@ const FxEffectDef *__cdecl FX_Convert(const FxEditorEffectDef *editorEffect, voi
             for ( visualIndex = 0; visualIndex < edElemDef->visualCount; ++visualIndex )
             {
                 elemVisual = &edElemDef->visuals[visualIndex];
-                if ( elemVisual->anonymous )
+                if ( elemVisual->model )
                 {
-                    if ( !*((unsigned int *)elemVisual->anonymous + 59) )
+                    // XModel::physPreset (offset 0xEC in the 32-bit layout)
+                    if ( !elemVisual->model->physPreset )
                     {
                         v2 = FX_RegisterPhysPreset("default");
-                        *((unsigned int *)elemVisual->anonymous + 59) = (unsigned int)v2;
+                        elemVisual->model->physPreset = v2;
                         Com_PrintError(
                             20,
                             "ERROR: no physics preset specified for the FX model [%s]\n",
-                            *(const char **)elemVisual->anonymous);
+                            elemVisual->model->name);
                     }
                 }
             }
@@ -122,7 +138,7 @@ const FxEffectDef *__cdecl FX_Convert(const FxEditorEffectDef *editorEffect, voi
     effect = (FxEffectDef *)Alloc(totalBytesNeeded);
     memPool = (unsigned __int8 *)&effect[1];
     effect->elemDefsEA = (const FxElemDef *)&effect[1];
-    memPool += 292 * elemCountTotal;
+    memPool += sizeof(FxElemDef) * elemCountTotal;
     v9 = FX_ConvertElemDefsOfType((FxElemDef*)effect->elemDefsEA, editorEffect, 1u, velStateCount, visStateCount, emitIndex, &memPool);
     effect->elemDefCountLooping = v9;
     v10 = FX_ConvertElemDefsOfType(
@@ -618,7 +634,8 @@ int __cdecl FX_DecideIntervalLimit(const FxEditorElemDef *edElemDef)
 int __cdecl FX_AdditionalBytesNeededForGeomTrail(const FxEditorElemDef *elemDef)
 {
     if ( elemDef->elemType == 5 )
-        return 22 * elemDef->trailDef.indCount + 28;
+        return (int)sizeof(FxTrailDef)
+            + FX_AlignPoolBytes((int)(sizeof(FxTrailVertex) + sizeof(unsigned __int16)) * elemDef->trailDef.indCount);
     else
         return 0;
 }
@@ -1132,9 +1149,9 @@ void __cdecl FX_SampleVelocityInFrame(
                                                  + (float)((float)(*velScale)[2] * (float)(*velScale)[2]))
                                  + 0.0;
     if ( useVelocity[1] )
-        velEpsilonSq = (float)((float)((float)((float)(*velScale)[3] * (float)(*velScale)[3])
-                                                                 + (float)((float)(*velScale)[4] * (float)(*velScale)[4]))
-                                                 + (float)((float)(*velScale)[5] * (float)(*velScale)[5]))
+        velEpsilonSq = (float)((float)((float)((float)velScale[1][0] * (float)velScale[1][0])
+                                                                 + (float)((float)velScale[1][1] * (float)velScale[1][1]))
+                                                 + (float)((float)velScale[1][2] * (float)velScale[1][2]))
                                  + velEpsilonSq;
     velEpsilonSqa = velEpsilonSq * 0.0000010000001;
     anyNonZero = 0;
@@ -1165,9 +1182,9 @@ void __cdecl FX_SampleVelocityInFrame(
         }
         if ( useVelocity[1] )
         {
-            velocitySample[0] = FX_SampleCurve1D(edElemDef->velShape[1][0][0], (*velScale)[3], sampleTime);
-            velocitySample[1] = FX_SampleCurve1D(edElemDef->velShape[1][1][0], (*velScale)[4], sampleTime);
-            velocitySample[2] = FX_SampleCurve1D(edElemDef->velShape[1][2][0], (*velScale)[5], sampleTime);
+            velocitySample[0] = FX_SampleCurve1D(edElemDef->velShape[1][0][0], velScale[1][0], sampleTime);
+            velocitySample[1] = FX_SampleCurve1D(edElemDef->velShape[1][1][0], velScale[1][1], sampleTime);
+            velocitySample[2] = FX_SampleCurve1D(edElemDef->velShape[1][2][0], velScale[1][2], sampleTime);
             velState->velocity.base[0] = velState->velocity.base[0] + velocitySample[0];
             velState->velocity.base[1] = velState->velocity.base[1] + velocitySample[1];
             velState->velocity.base[2] = velState->velocity.base[2] + velocitySample[2];
@@ -1209,11 +1226,11 @@ void __cdecl FX_SampleVelocityInFrame(
         }
         if ( useVelocityRand[1] )
         {
-            velState->velocity.amplitude[0] = FX_SampleCurve1D(edElemDef->velShape[1][0][1], (*velScale)[3], sampleTime)
+            velState->velocity.amplitude[0] = FX_SampleCurve1D(edElemDef->velShape[1][0][1], velScale[1][0], sampleTime)
                                                                             + velState->velocity.amplitude[0];
-            velState->velocity.amplitude[1] = FX_SampleCurve1D(edElemDef->velShape[1][1][1], (*velScale)[4], sampleTime)
+            velState->velocity.amplitude[1] = FX_SampleCurve1D(edElemDef->velShape[1][1][1], velScale[1][1], sampleTime)
                                                                             + velState->velocity.amplitude[1];
-            velState->velocity.amplitude[2] = FX_SampleCurve1D(edElemDef->velShape[1][2][1], (*velScale)[5], sampleTime)
+            velState->velocity.amplitude[2] = FX_SampleCurve1D(edElemDef->velShape[1][2][1], velScale[1][2], sampleTime)
                                                                             + velState->velocity.amplitude[2];
         }
         if ( velStatePrev )
@@ -1866,11 +1883,11 @@ void __cdecl FX_ReserveElemDefMemory(FxElemDef *elemDef, unsigned __int8 **memPo
         __debugbreak();
     }
     elemDef->velSamples = (const FxElemVelStateSample *)*memPool;
-    *memPool += 96 * elemDef->velIntervalCount + 96;
+    *memPool += sizeof(FxElemVelStateSample) * (elemDef->velIntervalCount + 1);
     if ( elemDef->visStateIntervalCount )
     {
         elemDef->visSamples = (const FxElemVisStateSample *)*memPool;
-        *memPool += 48 * elemDef->visStateIntervalCount + 48;
+        *memPool += sizeof(FxElemVisStateSample) * (elemDef->visStateIntervalCount + 1);
     }
     else
     {
@@ -1879,24 +1896,24 @@ void __cdecl FX_ReserveElemDefMemory(FxElemDef *elemDef, unsigned __int8 **memPo
     if ( elemDef->elemType == 11 )
     {
         elemDef->visuals.markArray = (FxElemMarkVisuals *)*memPool;
-        *memPool += 8 * elemDef->visualCount;
+        *memPool += sizeof(FxElemMarkVisuals) * elemDef->visualCount;
     }
     else if ( elemDef->visualCount > 1u )
     {
         elemDef->visuals.markArray = (FxElemMarkVisuals *)*memPool;
-        *memPool += 4 * elemDef->visualCount;
+        *memPool += sizeof(FxElemVisuals) * elemDef->visualCount;
     }
 }
 
 void __cdecl FX_CopyMarkVisuals(const FxEditorElemDef *edElemDef, FxElemMarkVisuals *markVisualsArray)
 {
     //memcpy((unsigned __int8 *)markVisualsArray, (unsigned __int8 *)&edElemDef->692, 8 * edElemDef->visualCount);
-    memcpy((unsigned __int8 *)markVisualsArray, (unsigned __int8 *)&edElemDef->markVisuals, 8 * edElemDef->visualCount);
+    memcpy((unsigned __int8 *)markVisualsArray, (unsigned __int8 *)&edElemDef->markVisuals, sizeof(FxElemMarkVisuals) * edElemDef->visualCount);
 }
 
 void __cdecl FX_CopyVisuals(const FxEditorElemDef *edElemDef, FxElemVisuals *visualsArray)
 {
-    memcpy((unsigned __int8 *)visualsArray, (unsigned __int8 *)&edElemDef->visuals, 4 * edElemDef->visualCount);
+    memcpy((unsigned __int8 *)visualsArray, (unsigned __int8 *)&edElemDef->visuals, sizeof(FxElemVisuals) * edElemDef->visualCount);
 }
 
 void __cdecl FX_ConvertEffectDefRef(FxEffectDefRef *ref, const FxEffectDef *effectDef)
@@ -1958,8 +1975,10 @@ void __cdecl FX_ConvertTrail(FxTrailDef **outTrailDef, const FxEditorElemDef *ed
         __debugbreak();
     }
     *outTrailDef = (FxTrailDef *)*mempool;
-    *mempool += 28;
+    *mempool += sizeof(FxTrailDef);
     FX_ConvertTrail_CompileVertices(edElemDef, *outTrailDef, mempool);
+    // Vertices (20 bytes each) then indices (2 bytes each): pad so the next block that holds pointers is aligned.
+    *mempool = (unsigned __int8 *)(((uintptr_t)*mempool + (FX_POOL_ALIGNMENT - 1)) & ~(uintptr_t)(FX_POOL_ALIGNMENT - 1));
     if ( edElemDef->trailSplitDist <= 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_convert.cpp",
@@ -2050,9 +2069,9 @@ void __cdecl FX_ConvertTrail_CompileVertices(
         {
             __debugbreak();
         }
-        vertBytes = 20 * indCount;
+        vertBytes = sizeof(FxTrailVertex) * indCount;
         outVertPtrBegin = (FxTrailVertex *)*mempool;
-        *mempool += 20 * indCount;
+        *mempool += sizeof(FxTrailVertex) * indCount;
         outVertPtrEnd = &outVertPtrBegin[indCount];
         outVertPtrIter = outVertPtrBegin;
         indPtrEnd = &trailDef->inds[indCount];
@@ -2206,8 +2225,8 @@ void __cdecl FX_ConvertElemSpawnSound(FxElemSpawnSound *dest, const FxElemSpawnS
     if ( src->spawnSound && *src->spawnSound )
     {
         dest->spawnSound = (const char *)*memPool;
-        bytesNeeded = &src->spawnSound[strlen(src->spawnSound) + 1] - src->spawnSound;
-        *memPool += bytesNeeded;
+        bytesNeeded = (unsigned int)(strlen(src->spawnSound) + 1);
+        *memPool += FX_AlignPoolBytes((int)bytesNeeded);
         memcpy((unsigned __int8 *)dest->spawnSound, (unsigned __int8 *)src->spawnSound, bytesNeeded);
     }
     else
@@ -2221,7 +2240,7 @@ int __cdecl FX_CopyEmittedElemDefs(
                 const FxEditorEffectDef *editorEffect,
                 unsigned __int8 **memPool)
 {
-    const FxElemSpawnSound *elemDefEmit; // [esp+8h] [ebp-20h]
+    const FxElemDef *elemDefEmit; // [esp+8h] [ebp-20h]
     const FxEffectDef *emission; // [esp+Ch] [ebp-1Ch]
     int elemIndexEmit; // [esp+10h] [ebp-18h]
     FxElemDef *elemDef; // [esp+14h] [ebp-14h]
@@ -2249,7 +2268,7 @@ int __cdecl FX_CopyEmittedElemDefs(
             for ( elemIndexEmit = emission->elemDefCountLooping; elemIndexEmit != elemIndexStop; ++elemIndexEmit )
             {
                 elemDef = &elemDefArray[elemCount++];
-                elemDefEmit = (const FxElemSpawnSound *)&emission->elemDefsEA[elemIndexEmit];
+                elemDefEmit = &emission->elemDefsEA[elemIndexEmit];
                 memcpy((void *)elemDef, elemDefEmit, sizeof(FxElemDef));
                 if ( (elemDef->flags & 0xC0) == 0x40 )
                 {
@@ -2258,20 +2277,20 @@ int __cdecl FX_CopyEmittedElemDefs(
                 }
                 FX_ReserveElemDefMemory(elemDef, memPool);
                 memcpy(
-                    (unsigned __int8 *)elemDef->velSamples,
-                    (unsigned __int8 *)elemDefEmit[47].spawnSound,
-                    96 * (elemDef->velIntervalCount + 1));
+                    (void *)elemDef->velSamples,
+                    elemDefEmit->velSamples,
+                    sizeof(FxElemVelStateSample) * (elemDef->velIntervalCount + 1));
                 if ( elemDef->visSamples )
                     memcpy(
-                        (void*)elemDef->visSamples->base.color,
-                        (unsigned __int8 *)elemDefEmit[48].spawnSound,
-                        48 * (elemDef->visStateIntervalCount + 1));
+                        (void *)elemDef->visSamples,
+                        elemDefEmit->visSamples,
+                        sizeof(FxElemVisStateSample) * (elemDef->visStateIntervalCount + 1));
                 if ( elemDef->visualCount > 1u )
                     memcpy(
-                        (unsigned __int8 *)elemDef->visuals.markArray,
-                        (unsigned __int8 *)elemDefEmit[49].spawnSound,
-                        4 * elemDef->visualCount);
-                FX_ConvertElemSpawnSound(&elemDef->spawnSound, elemDefEmit + 70, memPool);
+                        (void *)elemDef->visuals.array,
+                        elemDefEmit->visuals.array,
+                        (elemDef->elemType == 11 ? sizeof(FxElemMarkVisuals) : sizeof(FxElemVisuals)) * elemDef->visualCount);
+                FX_ConvertElemSpawnSound(&elemDef->spawnSound, &elemDefEmit->spawnSound, memPool);
             }
         }
     }
@@ -2287,17 +2306,17 @@ int __cdecl FX_AdditionalBytesNeededForElemDef(
 {
     int bytesNeeded; // [esp+10h] [ebp-4h]
 
-    bytesNeeded = 96 * velStateSampleCount + 48 * visStateSampleCount;
+    bytesNeeded = (int)(sizeof(FxElemVelStateSample) * velStateSampleCount + sizeof(FxElemVisStateSample) * visStateSampleCount);
     if ( elemType == 11 )
     {
-        bytesNeeded += 8 * visualCount;
+        bytesNeeded += (int)(sizeof(FxElemMarkVisuals) * visualCount);
     }
     else if ( visualCount > 1 )
     {
-        bytesNeeded += 4 * visualCount;
+        bytesNeeded += (int)(sizeof(FxElemVisuals) * visualCount);
     }
     if ( elemSpawnSound->spawnSound && *elemSpawnSound->spawnSound )
-        bytesNeeded += &elemSpawnSound->spawnSound[strlen(elemSpawnSound->spawnSound) + 1] - elemSpawnSound->spawnSound;
+        bytesNeeded += FX_AlignPoolBytes((int)(strlen(elemSpawnSound->spawnSound) + 1));
     return bytesNeeded;
 }
 
@@ -2314,7 +2333,7 @@ int __cdecl FX_AdditionalBytesNeededForEmission(const FxEffectDef *emission)
     {
         __debugbreak();
     }
-    bytesNeeded = 292 * emission->elemDefCountOneShot;
+    bytesNeeded = (int)(sizeof(FxElemDef) * emission->elemDefCountOneShot);
     elemDefStop = emission->elemDefCountOneShot + emission->elemDefCountLooping;
     for ( elemDefIndex = emission->elemDefCountLooping; elemDefIndex != elemDefStop; ++elemDefIndex )
     {

@@ -387,11 +387,11 @@ GfxImage *__cdecl R_GenerateReflectionImageFromRawData(
     int imgIndex; // [esp+180h] [ebp-18h]
     int mipmapLevelSize; // [esp+184h] [ebp-14h]
     GfxImage *reflectionImage; // [esp+188h] [ebp-10h]
-    _D3DFORMAT imageFormat; // [esp+18Ch] [ebp-Ch]
+    GfxFormat imageFormat; // [esp+18Ch] [ebp-Ch]
     int scaledSize; // [esp+190h] [ebp-8h]
     int mipLevel; // [esp+194h] [ebp-4h]
 
-    imageFormat = D3DFMT_DXT1;
+    imageFormat = GFX_FORMAT_DXT1;
     mipLevel = 0;
     mipmapLevelSize = probeHighMipSize * probeHighMipSize / 2;
     for ( imgIndex = 0; imgIndex < 6; ++imgIndex )

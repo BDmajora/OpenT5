@@ -24,7 +24,6 @@ struct PhysPreset // sizeof=0x54
 };
 
 PhysPreset *__cdecl PhysPresetLoadFile(const char *name, void *(__cdecl *Alloc)(int));
-void __cdecl PhysPreset_Strcpy(unsigned __int8 *member, const char *keyValue);
 PhysPreset *__cdecl PhysPresetPrecache(const char *name, void *(__cdecl *Alloc)(int));
 PhysPreset *__cdecl PhysPreset_Register(const char *name);
 PhysPreset *__cdecl PhysPreset_Register_FastFile(const char *name);

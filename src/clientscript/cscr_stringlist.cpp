@@ -234,7 +234,7 @@ void __cdecl SL_Init(scriptInstance_t inst)
 void __cdecl SL_InitCheckLeaks(scriptInstance_t inst)
 {
     Scr_ResetScrStringDebugGlob(inst);
-    Com_Memset((unsigned int *)gScrStringDebugGlob[inst], 0, 0x40000);
+    Com_Memset((unsigned int *)gScrStringDebugGlob[inst], 0, sizeof(*gScrStringDebugGlob[inst]));
     gScrStringDebugGlob[inst]->totalRefCount = 0;
 }
 

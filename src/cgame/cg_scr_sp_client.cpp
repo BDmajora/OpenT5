@@ -22,7 +22,7 @@
 #include <clientscript/cscr_stringlist.h>
 #include <stringed/stringed_hooks.h>
 #include <universal/com_math_anglevectors.h>
-#include <emmintrin.h>
+#include <platform/psimd.h>
 #include <qcommon/cmd.h>
 #include <qcommon/com_clients.h>
 #include <client_mp/cl_input_mp.h>
@@ -392,9 +392,8 @@ void CG_SP_ApplyPhysicsGravity(centity_s *cent, int ragdollHandle)
     }
     if (i == 32)
         i = -1;
-    if (ragdollHandle > 0)
+    if (RagdollBody *body = Ragdoll_HandleBody(ragdollHandle))
     {
-        RagdollBody *body = Ragdoll_HandleBody(ragdollHandle);
         if (i < 0)
         {
             body->spPhysGravityOverride = false;
@@ -1173,6 +1172,9 @@ static void __cdecl CScr_GiveGamerPicture()
 {
 }
 
+void __cdecl CScr_ShowScores(); // cg_scr_main.cpp: Dead Ops Arcade's scoreboard toggles
+void __cdecl CScr_HideScores();
+
 const BuiltinFunctionDef g_csp_client_functions[] =
 {
     { "setsunlight", CScr_SetSunLight, 0 },
@@ -1203,6 +1205,8 @@ const BuiltinFunctionDef g_csp_client_functions[] =
     { "updatedvarsfromprofile", CScr_UpdateDvarsFromProfile, 0 },
     { "setcollectible", CScr_SetCollectible, 0 },
     { "givegamerpicture", CScr_GiveGamerPicture, 0 },
+    { "showscores", CScr_ShowScores, 0 },
+    { "hidescores", CScr_HideScores, 0 },
     { nullptr, nullptr, 0 } // end marker, keep last
 };
 const unsigned int g_csp_client_function_count = ARRAY_COUNT(g_csp_client_functions) - 1;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 #include <universal/com_pack.h>
 
 // mod (L25): bytes in each skinned vertex cache pool (r_mod_skinCacheMB at buffer creation; retail 0x800000) and the
@@ -29,7 +29,7 @@ struct GfxIndexBufferState // sizeof=0x10
                                         // GfxBuffers/r
     volatile int used;
     int total;
-    IDirect3DIndexBuffer9 *buffer;      // XREF: R_DestroyDynamicBuffers(void)+28/r
+    GfxBufferObj *buffer;      // XREF: R_DestroyDynamicBuffers(void)+28/r
     // R_DestroyDynamicBuffers(void)+5B/r ...
     unsigned __int16 *indices;          // XREF: R_CreateDynamicBuffers(void)+14E/w
     // R_DestroyDynamicBuffers(void)+A0/r ...
@@ -40,7 +40,7 @@ struct GfxVertexBufferState // sizeof=0x10
                                         // GfxBuffers/r ...
     volatile unsigned int used;
     int total;                          // XREF: R_CreateDynamicBuffers(void)+91/r
-    IDirect3DVertexBuffer9 *buffer;     // XREF: R_DestroyDynamicBuffers(void)+17D/r
+    GfxBufferObj *buffer;     // XREF: R_DestroyDynamicBuffers(void)+17D/r
     // R_DestroyDynamicBuffers(void)+1B0/r ...
     unsigned __int8 *verts;             // XREF: R_InitRenderBuffers(void)+5D/w
     // R_InitGlassRenderBuffers(int,int,int)+64/w ...
@@ -50,7 +50,7 @@ struct __declspec(align(4)) GfxBuffers // sizeof=0x2400A8
 {                                       // XREF: .data:GfxBuffers gfxBuf/r
     GfxDynamicIndices smodelCache;      // XREF: R_CacheStaticModelIndices+117/r
                                         // R_PreTessStaticModelCachedList+EF/r ...
-    IDirect3DVertexBuffer9 *smodelCacheVb;
+    GfxBufferObj *smodelCacheVb;
                                         // XREF: R_ReleaseForShutdownOrReset(void):loc_A4EB02/r
                                         // RB_PatchStaticModelCache:loc_AB5D19/r ...
     GfxIndexBufferState preTessIndexBufferPool[2];
@@ -78,10 +78,10 @@ struct __declspec(align(4)) GfxBuffers // sizeof=0x2400A8
     GfxVertexBufferState *dynamicVertexBuffer;
                                         // XREF: R_CreateDynamicBuffers(void):loc_AC5C55/w
                                         // R_DrawTessTechnique+1C0/r ...
-    IDirect3DVertexBuffer9 *particleCloudVertexBuffer;
+    GfxBufferObj *particleCloudVertexBuffer;
                                         // XREF: R_CreateParticleCloudBuffer(void)+7E/o
                                         // R_CreateParticleCloudBuffer(void)+642/r ...
-    IDirect3DIndexBuffer9 *particleCloudIndexBuffer;
+    GfxBufferObj *particleCloudIndexBuffer;
                                         // XREF: R_CreateParticleCloudBuffer(void)+AC/o
                                         // R_CreateParticleCloudBuffer(void):loc_AC6763/r ...
     int dynamicBufferFrame;             // XREF: R_ToggleSmpFrame+4C/r
@@ -101,33 +101,34 @@ struct __declspec(align(4)) GfxBuffers // sizeof=0x2400A8
     // padding byte
 };
 
-struct GfxParticleCloudVertex // sizeof=0x8
+struct GfxParticleCloudVertex
 {
     __int16 xyz[3];
     __int16 corner;
+    uint16_t texcoord[2];
 };
 
 void *__cdecl R_LockVertexBuffer(
-                IDirect3DVertexBuffer9 *handle,
+                GfxBufferObj *handle,
                 unsigned int offset,
                 unsigned int bytes,
                 unsigned int lockFlags);
-void __cdecl R_UnlockVertexBuffer(IDirect3DVertexBuffer9 *handle);
+void __cdecl R_UnlockVertexBuffer(GfxBufferObj *handle);
 void *__cdecl R_LockIndexBuffer(
-                IDirect3DIndexBuffer9 *handle,
+                GfxBufferObj *handle,
                 unsigned int offset,
                 unsigned int bytes,
                 unsigned int lockFlags);
-void __cdecl R_UnlockIndexBuffer(IDirect3DIndexBuffer9 *handle);
-void *__cdecl R_AllocDynamicVertexBuffer(IDirect3DVertexBuffer9 **vb, int sizeInBytes);
-void *__cdecl R_AllocStaticVertexBuffer(IDirect3DVertexBuffer9 **vb, int sizeInBytes);
-void __cdecl R_FinishStaticVertexBuffer(IDirect3DVertexBuffer9 *vb);
-void __cdecl R_FreeStaticVertexBuffer(IDirect3DVertexBuffer9 *vb);
-void *__cdecl R_AllocDynamicIndexBuffer(IDirect3DIndexBuffer9 **ib, unsigned int sizeInBytes);
-void *__cdecl R_AllocStaticIndexBuffer(IDirect3DIndexBuffer9 **ib, int sizeInBytes);
-void __cdecl R_FinishStaticIndexBuffer(IDirect3DIndexBuffer9 *ib);
-void __cdecl R_FreeStaticIndexBuffer(IDirect3DIndexBuffer9 *ib);
-void __cdecl Load_VertexBuffer(IDirect3DVertexBuffer9 **vb, unsigned __int8 *bufferData, int sizeInBytes);
+void __cdecl R_UnlockIndexBuffer(GfxBufferObj *handle);
+void *__cdecl R_AllocDynamicVertexBuffer(GfxBufferObj **vb, int sizeInBytes);
+void *__cdecl R_AllocStaticVertexBuffer(GfxBufferObj **vb, int sizeInBytes);
+void __cdecl R_FinishStaticVertexBuffer(GfxBufferObj *vb);
+void __cdecl R_FreeStaticVertexBuffer(GfxBufferObj *vb);
+void *__cdecl R_AllocDynamicIndexBuffer(GfxBufferObj **ib, unsigned int sizeInBytes);
+void *__cdecl R_AllocStaticIndexBuffer(GfxBufferObj **ib, int sizeInBytes);
+void __cdecl R_FinishStaticIndexBuffer(GfxBufferObj *ib);
+void __cdecl R_FreeStaticIndexBuffer(GfxBufferObj *ib);
+void __cdecl Load_VertexBuffer(GfxBufferObj **vb, unsigned __int8 *bufferData, int sizeInBytes);
 void __cdecl R_InitDynamicVertexBufferState(GfxVertexBufferState *vb, int bytes);
 void __cdecl R_InitDynamicIndices(GfxDynamicIndices *ib, int indexCount);
 void __cdecl R_CreateDynamicBuffers();

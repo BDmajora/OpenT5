@@ -24,7 +24,7 @@ void __cdecl R_BeginMeshVerts(GfxMeshData *mesh)
                                                                                 mesh->vb.buffer,
                                                                                 0,
                                                                                 mesh->vb.total,
-                                                                                mesh->vb.used != 0 ? 4096 : 0x2000);
+                                                                                mesh->vb.used != 0 ? GFX_LOCK_NOOVERWRITE : GFX_LOCK_DISCARD);
 }
 
 void __cdecl R_EndMeshVerts(GfxMeshData *mesh)
@@ -82,7 +82,7 @@ char __cdecl R_ReserveMeshIndices(GfxMeshData *mesh, int indexCount, r_double_in
         return 0;
     mesh->indexCount = indexCount + usedCodeMeshIndexCount;
     *indicesOut = (r_double_index_t *)&mesh->indices[usedCodeMeshIndexCount];
-    if ( ((unsigned int)*indicesOut & 3) != 0
+    if ( ((uintptr_t)*indicesOut & 3) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_meshdata.cpp",
                     84,

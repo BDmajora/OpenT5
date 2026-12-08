@@ -56,6 +56,7 @@ int __cdecl Dvar_Command(bool restricted)
         Dvar_GetCombinedString(combined, 1);
         v5 = Cmd_Argv(0);
         Dvar_SetCommand(v5, combined);
+        Com_ModFov_PlayerSet(dvar);
         return 1;
     }
 }
@@ -664,10 +665,10 @@ void __cdecl SV_SetConfigDvar(const dvar_s *dvar, int *userData)
 {
     char *v2; // eax
 
-    if ( (userData[2] & dvar->flags) != 0 )
+    if ( (userData[2] & dvar->flags) != 0 ) // audit:size-ok DvarSetConfigInfo is three ints
     {
         v2 = (char *)Dvar_DisplayableValue(dvar);
-        SV_SetConfigValueForKey(*userData, userData[1], (char *)dvar->name, v2);
+        SV_SetConfigValueForKey(*userData, userData[1], (char *)dvar->name, v2); // audit:size-ok DvarSetConfigInfo is three ints
     }
 }
 
@@ -699,7 +700,7 @@ char *__cdecl Dvar_InfoString(int localClientNum, int bit)
         index = localClientNum;
         Username = CL_ControllerIndex_GetUsername();
         Info_SetValueForKey(info1, (char*)"name", Username);
-        if ( clanName && *(_BYTE *)clanName->current.integer )
+        if ( clanName && *clanName->current.string )
         {
             I_strncpyz(tempbuf, clanName->current.string, 5);
             I_CleanStr(tempbuf);

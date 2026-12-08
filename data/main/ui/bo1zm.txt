@@ -1,0 +1,6 @@
+// The Zombies front end's own pages (read by UI_ModLoadTextMenus in src/ui/ui_main.cpp when the front end loads).
+// A mod folder can ship its own copy of any of these files to replace a page.
+{
+	loadMenu { "ui/zm_maps.menu" }
+	loadMenu { "ui/zm_lobby.menu" }
+}

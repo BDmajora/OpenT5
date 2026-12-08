@@ -59,7 +59,7 @@ struct PhysConstraint // sizeof=0xA8
     float minAngle;
     float maxAngle;
     struct Material *material;
-    int constraintHandle;
+    uintptr_t constraintHandle;
     int rope_index;
     int centity_num[4];
 };

@@ -517,7 +517,6 @@ void __cdecl    SV_SpawnServer(int controllerIndex, char *server, int mapIsPrelo
     client_t *client; // [esp+20h] [ebp-64h]
     char filename[68]; // [esp+24h] [ebp-60h] BYREF
     int checksum; // [esp+6Ch] [ebp-18h] BYREF
-    int party; // [esp+70h] [ebp-14h]
     int savepersist; // [esp+74h] [ebp-10h]
     int i; // [esp+80h] [ebp-4h]
 
@@ -699,11 +698,7 @@ void __cdecl    SV_SpawnServer(int controllerIndex, char *server, int mapIsPrelo
     if ( !G_ExitAfterConnectPaths() && !useFastFile->current.enabled )
         Com_GetBspFilename(filename, 64, server);
     R_EndRemoteScreenUpdate(0);
-    party = 1;
-    if ( CCS_ShouldLoadConstConfigStrings(1) )
-        CCS_LoadConstantConfigStrings(server, sv_gametype->current.string);
-    else
-        CCS_ClearConstantConfigStrings();
+    CCS_LoadConstantConfigStrings(server, sv_gametype->current.string);
     R_BeginRemoteScreenUpdate();
 
     if (!IsDedicatedServer() && !G_ExitAfterToolComplete())
@@ -824,85 +819,92 @@ void __cdecl    SV_SpawnServer(int controllerIndex, char *server, int mapIsPrelo
 
 }
 
-const int ikStateSize = 3680;
 unsigned __int8 *sv_ikBuf;
-char *__cdecl SV_AllocateClientMemory_SizeRequired(int maxLocalClients, int maxClients)
+
+// Server snapshot memory. Each count and element size below is the native one (sizeof of the element type); the byte
+// counts of the 32-bit exe (cachedClient_s 10112, IKState 3680, ...) are too small for the 64-bit structures.
+// MatchState is only forward declared in this tree (online match data), its retail size is 128 bytes.
+static const int SV_MATCH_STATE_BYTES = 128;
+static_assert(SV_MATCH_STATE_BYTES == sizeof(MatchState), "the snapshot match-state stride is the native size");
+static const int SV_SNAPSHOT_MATCH_STATES_PER_CLIENT = 32;
+static const int SV_SNAPSHOT_ENTITIES_PER_CLIENT = 2688;
+static const int SV_SNAPSHOT_CLIENTS_PER_CLIENT = 32;
+static const int SV_CACHED_SNAPSHOT_FRAMES = 512;
+static const int SV_CACHED_SNAPSHOT_ENTITIES_PER_CLIENT = 80;
+static const int SV_ARCHIVED_SNAPSHOT_FRAMES = 1200;
+static const int SV_ARCHIVED_SNAPSHOT_BUFFER_BYTES = 0x1000000;
+
+// Worst-case bytes one aligned hunk block consumes.
+static size_t SV_ClientBlockBytes(size_t bytes, size_t alignment)
 {
-    int v3; // [esp+0h] [ebp-Ch]
-    int v4; // [esp+4h] [ebp-8h]
+    return bytes + alignment - 1;
+}
 
-    if ( maxClients > 2 )
-        v4 = maxClients;
-    else
-        v4 = 2;
-    if ( maxClients > 2 )
-        v3 = maxClients;
-    else
-        v3 = 2;
+// cachedSnapshotClients holds max(maxClients, 2)^2 entries.
+static int SV_CachedSnapshotClientCount(int maxClients)
+{
+    const int clients = maxClients > 2 ? maxClients : 2;
+    return clients * clients;
+}
 
-    return (char *)((sizeof(client_t) - 544000) * maxClients
-        + 0x118D00 * maxClients
-        + 0x1A00 * maxClients * maxClients
-        + 0x4880
-        + (maxClients << 7)
-        + 0x5000 * maxClients
-        + 0x80
-        + 0x2780 * v3 * v4
-        + 0x1002580
-        + 0x20 * ikStateSize);
+// Must reserve at least what SV_AllocateClientMemory takes from the hunk, block for block.
+int __cdecl SV_AllocateClientMemory_SizeRequired(int maxLocalClients, int maxClients)
+{
+    size_t size = 0;
+    size += SV_ClientBlockBytes(sizeof(client_t) * maxClients, alignof(client_t));
+    size += SV_ClientBlockBytes((size_t)SV_MATCH_STATE_BYTES * SV_SNAPSHOT_MATCH_STATES_PER_CLIENT * maxClients, alignof(MatchState));
+    size += SV_ClientBlockBytes(sizeof(entityState_s) * SV_SNAPSHOT_ENTITIES_PER_CLIENT * maxClients, alignof(entityState_s));
+    size += SV_ClientBlockBytes(sizeof(clientState_s) * SV_SNAPSHOT_CLIENTS_PER_CLIENT * maxClients * maxClients, alignof(clientState_s));
+    size += SV_ClientBlockBytes(sizeof(cachedSnapshot_t) * SV_CACHED_SNAPSHOT_FRAMES, 128);
+    size += SV_ClientBlockBytes((size_t)SV_MATCH_STATE_BYTES * maxClients, alignof(MatchState));
+    size += SV_ClientBlockBytes(sizeof(archivedEntity_s) * SV_CACHED_SNAPSHOT_ENTITIES_PER_CLIENT * maxClients, 128);
+    size += SV_ClientBlockBytes(sizeof(cachedClient_s) * SV_CachedSnapshotClientCount(maxClients), alignof(cachedClient_s));
+    size += SV_ClientBlockBytes(sizeof(archivedSnapshot_s) * SV_ARCHIVED_SNAPSHOT_FRAMES, alignof(archivedSnapshot_s));
+    size += SV_ClientBlockBytes(SV_ARCHIVED_SNAPSHOT_BUFFER_BYTES, 4);
+    size += SV_ClientBlockBytes(sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT, alignof(IKState));
+    return (int)size;
 }
 
 void __cdecl SV_AllocateClientMemory(HunkUser *hunk, int maxLocalClients, int maxClients)
 {
-    int v3; // [esp+0h] [ebp-8h]
-    int v4; // [esp+4h] [ebp-4h]
-
-    // KB's client_t is 544120 bytes (server.h static_assert), the exe's 544000: allocating the exe's size overran
-    // every client by 120 bytes into the next one. Allocate the real size; SizeRequired adds the difference.
-    svs.clients = (client_t *)Hunk_UserAlloc(hunk, sizeof(client_t) * maxClients, 4, "svs.clients");
+    // KB's client_t is larger than the exe's 544000 bytes (server.h): allocating the exe's size overran every client
+    // into the next one, so every block here uses sizeof of its element type.
+    svs.clients = (client_t *)Hunk_UserAlloc(hunk, (int)(sizeof(client_t) * maxClients), (int)alignof(client_t), "svs.clients");
     memset((unsigned __int8 *)svs.clients, 0, sizeof(client_t) * maxClients);
-    svs.numSnapshotMatchStates = 32 * maxClients;
-    svs.snapshotMatchStates = (MatchState *)Hunk_UserAlloc(hunk, maxClients << 12, 4, "svs.snapshotMatchStates");
-    memset((unsigned __int8 *)svs.snapshotMatchStates, 0, svs.numSnapshotMatchStates << 7);
-    svs.numSnapshotEntities = 2688 * maxClients;
-    svs.snapshotEntities = (entityState_s *)Hunk_UserAlloc(hunk, 602112 * maxClients, 4, "svs.snapshotEntities");
-    memset((unsigned __int8 *)svs.snapshotEntities, 0, 224 * svs.numSnapshotEntities);
-    svs.numSnapshotClients = 32 * maxClients * maxClients;
-    svs.snapshotClients = (clientState_s *)Hunk_UserAlloc(hunk, 6656 * maxClients * maxClients, 4, "svs.snapshotClients");
-    memset((unsigned __int8 *)svs.snapshotClients, 0, 208 * svs.numSnapshotClients);
-    svs.cachedSnapshotFrames = (cachedSnapshot_t *)Hunk_UserAlloc(hunk, 18432, 128, "svs.cachedSnapshotFrames");
-    memset((unsigned __int8 *)svs.cachedSnapshotFrames, 0, 0x4800u);
+    svs.numSnapshotMatchStates = SV_SNAPSHOT_MATCH_STATES_PER_CLIENT * maxClients;
+    svs.snapshotMatchStates = (MatchState *)Hunk_UserAlloc(hunk, SV_MATCH_STATE_BYTES * svs.numSnapshotMatchStates, alignof(MatchState), "svs.snapshotMatchStates") /* MatchState is align(64): its copies compile to aligned vector stores */;
+    memset((unsigned __int8 *)svs.snapshotMatchStates, 0, (size_t)SV_MATCH_STATE_BYTES * svs.numSnapshotMatchStates);
+    svs.numSnapshotEntities = SV_SNAPSHOT_ENTITIES_PER_CLIENT * maxClients;
+    svs.snapshotEntities = (entityState_s *)Hunk_UserAlloc(hunk, (int)(sizeof(entityState_s) * svs.numSnapshotEntities), (int)alignof(entityState_s), "svs.snapshotEntities");
+    memset((unsigned __int8 *)svs.snapshotEntities, 0, sizeof(entityState_s) * svs.numSnapshotEntities);
+    svs.numSnapshotClients = SV_SNAPSHOT_CLIENTS_PER_CLIENT * maxClients * maxClients;
+    svs.snapshotClients = (clientState_s *)Hunk_UserAlloc(hunk, (int)(sizeof(clientState_s) * svs.numSnapshotClients), (int)alignof(clientState_s), "svs.snapshotClients");
+    memset((unsigned __int8 *)svs.snapshotClients, 0, sizeof(clientState_s) * svs.numSnapshotClients);
+    svs.cachedSnapshotFrames = (cachedSnapshot_t *)Hunk_UserAlloc(hunk, (int)(sizeof(cachedSnapshot_t) * SV_CACHED_SNAPSHOT_FRAMES), 128, "svs.cachedSnapshotFrames");
+    memset((unsigned __int8 *)svs.cachedSnapshotFrames, 0, sizeof(cachedSnapshot_t) * SV_CACHED_SNAPSHOT_FRAMES);
     svs.numCachedSnapshotMatchStates = maxClients;
     svs.cachedSnapshotMatchStates = (MatchState *)Hunk_UserAlloc(
                                                                                                     hunk,
-                                                                                                    maxClients << 7,
-                                                                                                    4,
+                                                                                                    SV_MATCH_STATE_BYTES * svs.numCachedSnapshotMatchStates,
+                                                                                                    alignof(MatchState),
                                                                                                     "svs.cachedSnapshotMatchStates");
-    memset((unsigned __int8 *)svs.cachedSnapshotMatchStates, 0, svs.numCachedSnapshotMatchStates << 7);
-    svs.numCachedSnapshotEntities = 80 * maxClients;
+    memset((unsigned __int8 *)svs.cachedSnapshotMatchStates, 0, (size_t)SV_MATCH_STATE_BYTES * svs.numCachedSnapshotMatchStates);
+    svs.numCachedSnapshotEntities = SV_CACHED_SNAPSHOT_ENTITIES_PER_CLIENT * maxClients;
     svs.cachedSnapshotEntities = (archivedEntity_s *)Hunk_UserAlloc(
                                                                                                          hunk,
-                                                                                                         20480 * maxClients,
+                                                                                                         (int)(sizeof(archivedEntity_s) * svs.numCachedSnapshotEntities),
                                                                                                          128,
                                                                                                          "svs.cachedSnapshotEntities");
-    memset((unsigned __int8 *)svs.cachedSnapshotEntities, 0, svs.numCachedSnapshotEntities << 8);
-    if ( maxClients > 2 )
-        v4 = maxClients;
-    else
-        v4 = 2;
-    if ( maxClients > 2 )
-        v3 = maxClients;
-    else
-        v3 = 2;
-    svs.numCachedSnapshotClients = v3 * v4;
-    svs.cachedSnapshotClients = (cachedClient_s *)Hunk_UserAlloc(hunk, 10112 * v3 * v4, 4, "svs.cachedSnapshotClients");
-    memset((unsigned __int8 *)svs.cachedSnapshotClients, 0, 10112 * svs.numCachedSnapshotClients);
-    svs.archivedSnapshotFrames = (archivedSnapshot_s *)Hunk_UserAlloc(hunk, 9600, 4, "svs.archivedSnapshotFrames");
-    memset((unsigned __int8 *)svs.archivedSnapshotFrames, 0, 0x2580u);
-    svs.archivedSnapshotBuffer = (unsigned __int8 *)Hunk_UserAlloc(hunk, 0x1000000, 4, "svs.archivedSnapshotBuffer");
-    memset(svs.archivedSnapshotBuffer, 0, 0x1000000);
-    sv_ikBuf = (unsigned __int8 *)Hunk_UserAlloc(hunk, 32 * ikStateSize, 16, "sv_ikStatesArray");
-    memset(sv_ikBuf, 0, 32 * ikStateSize);
+    memset((unsigned __int8 *)svs.cachedSnapshotEntities, 0, sizeof(archivedEntity_s) * svs.numCachedSnapshotEntities);
+    svs.numCachedSnapshotClients = SV_CachedSnapshotClientCount(maxClients);
+    svs.cachedSnapshotClients = (cachedClient_s *)Hunk_UserAlloc(hunk, (int)(sizeof(cachedClient_s) * svs.numCachedSnapshotClients), (int)alignof(cachedClient_s), "svs.cachedSnapshotClients");
+    memset((unsigned __int8 *)svs.cachedSnapshotClients, 0, sizeof(cachedClient_s) * svs.numCachedSnapshotClients);
+    svs.archivedSnapshotFrames = (archivedSnapshot_s *)Hunk_UserAlloc(hunk, (int)(sizeof(archivedSnapshot_s) * SV_ARCHIVED_SNAPSHOT_FRAMES), (int)alignof(archivedSnapshot_s), "svs.archivedSnapshotFrames");
+    memset((unsigned __int8 *)svs.archivedSnapshotFrames, 0, sizeof(archivedSnapshot_s) * SV_ARCHIVED_SNAPSHOT_FRAMES);
+    svs.archivedSnapshotBuffer = (unsigned __int8 *)Hunk_UserAlloc(hunk, SV_ARCHIVED_SNAPSHOT_BUFFER_BYTES, 4, "svs.archivedSnapshotBuffer");
+    memset(svs.archivedSnapshotBuffer, 0, SV_ARCHIVED_SNAPSHOT_BUFFER_BYTES);
+    sv_ikBuf = (unsigned __int8 *)Hunk_UserAlloc(hunk, (int)(sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT), (int)alignof(IKState), "sv_ikStatesArray");
+    memset(sv_ikBuf, 0, sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT);
     IK_AllocateLocalClientMemory(sv_ikBuf, -1);
 }
 

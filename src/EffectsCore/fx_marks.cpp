@@ -29,7 +29,7 @@ jqModule fx_add_markModule =
     .Type = JQ_WORKER_GENERIC,
     .Code = fx_add_markCallback
 };
-jqWorkerCmd fx_add_markWorkerCmd = { &fx_add_markModule, 44u, 0, 0, &fx_add_markLimit, NULL, 0u };
+jqWorkerCmd fx_add_markWorkerCmd = { &fx_add_markModule, sizeof(FxAddMarkCmd), 0, 0, &fx_add_markLimit, NULL, 0u };
 
 FxMarkPoint g_fxMarkPoints[3060];
 FxMarksSystem *fx_marksSystemPool;
@@ -78,6 +78,10 @@ unsigned __int8 __cdecl FX_MarkGetFadedAlpha(const FxMark *mark)
     }
     return v1;
 }
+
+// Triangle and point group handles are byte offsets into their pools (the pool unions grow with the pointer, so the
+// bounds below are native sizes), and 0xFFFF ends a chain: it must never be a real offset.
+static_assert(0xFFFF % sizeof(FxTriGroupPool) != 0 && 0xFFFF % sizeof(FxPointGroupPool) != 0);
 
 void __cdecl FX_InitMarksSystem(FxMarksSystem *marksSystem)
 {
@@ -284,14 +288,14 @@ void __cdecl FX_FreeMarkTriGroups(FxMarksSystem *marksSystem, FxMark *mark)
 
 FxTriGroupPool *__cdecl FX_TriGroupFromHandle(FxMarksSystem *marksSystem, unsigned int handle)
 {
-    if ( handle >= 0x6000
+    if ( handle >= sizeof(marksSystem->triGroups)
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h",
                     212,
                     0,
                     "handle doesn't index FX_TRI_GROUP_LIMIT * sizeof( FxTriGroup )\n\t%i not in [0, %i)",
                     handle,
-                    24576) )
+                    (int)sizeof(marksSystem->triGroups)) )
     {
         __debugbreak();
     }
@@ -321,14 +325,14 @@ void __cdecl FX_FreeMarkPointGroups(FxMarksSystem *marksSystem, FxMark *mark)
 
 FxPointGroupPool *__cdecl FX_PointGroupFromHandle(FxMarksSystem *marksSystem, unsigned int handle)
 {
-    if ( handle >= 0x19800
+    if ( handle >= sizeof(marksSystem->pointGroups)
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h",
                     237,
                     0,
                     "handle doesn't index FX_POINT_GROUP_LIMIT * sizeof( FxPointGroup )\n\t%i not in [0, %i)",
                     handle,
-                    104448) )
+                    (int)sizeof(marksSystem->pointGroups)) )
     {
         __debugbreak();
     }
@@ -506,6 +510,17 @@ void __cdecl FX_ImpactMark(
     }
 }
 
+// The context FX_ImpactMark_Generate hands R_MarkFragments_Go for FX_ImpactMark_Generate_Callback (a uint[5] in
+// the 32-bit build).
+struct FxImpactMarkContext
+{
+    unsigned int localClientNum;
+    Material *material;
+    float radius;
+    const unsigned __int8 *nativeColor;
+    const FxMarkAlphaFade *markAlpha;
+};
+
 void __cdecl FX_ImpactMark_Generate(
                 int localClientNum,
                 MarkFragmentsAgainstEnum markAgainst,
@@ -523,7 +538,7 @@ void __cdecl FX_ImpactMark_Generate(
     FxMarkTri tris[256]; // [esp+230h] [ebp-10C8h] BYREF
     MarkInfo markInfo; // [esp+E28h] [ebp-4D0h] BYREF
     float *viewOffset; // [esp+12E0h] [ebp-18h]
-    unsigned int callbackContext[5]; // [esp+12E4h] [ebp-14h] BYREF
+    FxImpactMarkContext callbackContext; // [esp+12E4h] [ebp-14h] BYREF
 
     PROF_SCOPED("FX_ImpactMark_Generate");
 
@@ -534,11 +549,11 @@ void __cdecl FX_ImpactMark_Generate(
     }
     else
     {
-        callbackContext[0] = localClientNum;
-        callbackContext[1] = (unsigned int)material;
-        *(float *)&callbackContext[2] = radius;
-        callbackContext[3] = (unsigned int)nativeColor;
-        callbackContext[4] = (unsigned int)markAlpha;
+        callbackContext.localClientNum = localClientNum;
+        callbackContext.material = material;
+        callbackContext.radius = radius;
+        callbackContext.nativeColor = nativeColor;
+        callbackContext.markAlpha = markAlpha;
         markInfo.isSeeThruDecal = isSeeThruDecal;
         if ( fx_marks->current.enabled
             && (markAgainst != MARK_FRAGMENTS_AGAINST_MODELS
@@ -568,7 +583,7 @@ void __cdecl FX_ImpactMark_Generate(
             R_MarkFragments_Go(
                 &markInfo,
                 FX_ImpactMark_Generate_Callback,
-                callbackContext,
+                &callbackContext,
                 255,
                 tris,
                 765,
@@ -624,7 +639,7 @@ void __cdecl FX_ImpactMark_Generate_AddEntityBrush(
         // (a bullet or blood FX next to a closed kit door) asserted in R_GetBrushModel: a crash 2026-09-27 "699 not in
         // [0, 690)" (stack R_GetBrushModel <- FX_ImpactMark_Generate_AddEntityBrush, mapkit-fix-4a). Their faces are world
         // verts (R_Mapkit_GenerateVerts); the entity gets no mark.
-        if (((*((_DWORD *)ent + 201) >> 1) & 1) != 0 && ent->nextState.solid == 0xFFFFFF
+        if (((ent->flagBits >> 1) & 1) != 0 && ent->nextState.solid == 0xFFFFFF
             && !CM_Mapkit_IsSubmodel(ent->nextState.index.brushmodel))
         {
             brushModel = R_GetBrushModel(ent->nextState.index.brushmodel);
@@ -747,7 +762,7 @@ void __cdecl FX_ImpactMark_Generate_AddEntityModel(
     if ( entityIndex != 1023 && entityIndex < ENTNUM_CSC_END ) // mod (L49): retail != 1023; no marks on networked 1537+
     {
         ent = CG_GetEntity(localClientNum, entityIndex);
-        if ( ((*((unsigned int *)ent + 201) >> 1) & 1) != 0 )
+        if ( ((ent->flagBits >> 1) & 1) != 0 )
         {
             dObj = Com_GetClientDObj(ent->nextState.number, localClientNum);
             if ( dObj )
@@ -785,19 +800,20 @@ void __cdecl FX_ImpactMark_Generate_Callback(
                 const float *markHitNormal,
                 bool isSeeThruDecal)
 {
+    const FxImpactMarkContext *mark = (const FxImpactMarkContext *)context;
     FX_AllocAndConstructMark(
-        *(unsigned int *)context,
+        mark->localClientNum,
         triCount,
         pointCount,
-        *((Material **)context + 1),
+        mark->material,
         tris,
         points,
         markOrigin,
         markHitNormal,
-        *((float *)context + 2),
+        mark->radius,
         markTexCoordAxis,
-        *((const unsigned __int8 **)context + 3),
-        *((const FxMarkAlphaFade **)context + 4),
+        mark->nativeColor,
+        mark->markAlpha,
         isSeeThruDecal);
 }
 
@@ -1121,14 +1137,14 @@ int __cdecl FX_TriGroupToHandle(FxMarksSystem *marksSystem, FxTriGroup *group)
     if ( !group && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h", 200, 0, "%s", "group") )
         __debugbreak();
     handle = (char *)group - (char *)marksSystem->triGroups;
-    if ( handle >= 0x6000
+    if ( handle >= sizeof(marksSystem->triGroups)
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h",
                     203,
                     0,
                     "handle doesn't index FX_TRI_GROUP_LIMIT * sizeof( FxTriGroup )\n\t%i not in [0, %i)",
                     handle,
-                    24576) )
+                    (int)sizeof(marksSystem->triGroups)) )
     {
         __debugbreak();
     }
@@ -1192,14 +1208,14 @@ int __cdecl FX_PointGroupToHandle(FxMarksSystem *marksSystem, FxPointGroup *grou
     if ( !group && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h", 225, 0, "%s", "group") )
         __debugbreak();
     handle = (char *)group - (char *)marksSystem->pointGroups;
-    if ( handle >= 0x19800
+    if ( handle >= sizeof(marksSystem->pointGroups)
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\effectscore\\fx_marks.h",
                     228,
                     0,
                     "handle doesn't index FX_POINT_GROUP_LIMIT * sizeof( FxPointGroup )\n\t%i not in [0, %i)",
                     handle,
-                    104448) )
+                    (int)sizeof(marksSystem->pointGroups)) )
     {
         __debugbreak();
     }
@@ -1333,7 +1349,7 @@ void __cdecl FX_CopyMarkPoints(
         copyIndex = 0;
         do
         {
-            memcpy((char *)dstGroup + 32 * copyIndex, &srcPoints[copyIndex], 0x20u);
+            memcpy((char *)dstGroup + 32 * copyIndex, &srcPoints[copyIndex], 0x20u); // audit:size-ok FxMarkPoint is eight floats/ints: 32 bytes in both builds
             ++copyIndex;
         }
         while ( copyIndex < v4 );
@@ -1991,7 +2007,7 @@ void __cdecl FX_EmitMarkTri(
     if ( marksSystem->hasCarryIndex )
     {
         pIndexa = (r_double_index_t *)&outSurf->indices[outSurf->indexCount - 1];
-        if ( ((unsigned __int8)pIndexa & 3) != 0
+        if ( ((unsigned __int8)(uintptr_t)pIndexa & 3) != 0
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_marks.cpp",
                         1684,
@@ -2010,7 +2026,7 @@ void __cdecl FX_EmitMarkTri(
     else
     {
         pIndex = (r_double_index_t *)&outSurf->indices[outSurf->indexCount];
-        if ( ((unsigned __int8)pIndex & 3) != 0
+        if ( ((unsigned __int8)(uintptr_t)pIndex & 3) != 0
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_marks.cpp",
                         1670,
@@ -2564,9 +2580,9 @@ void __cdecl DObjSkelMatToMatrix43(const DObjSkelMat *inSkelMat, float (*outMatr
     }
     v3 = inSkelMat->origin[1];
     v4 = inSkelMat->origin[2];
-    (*outMatrix)[9] = inSkelMat->origin[0];
-    (*outMatrix)[10] = v3;
-    (*outMatrix)[11] = v4;
+    outMatrix[3][0] = inSkelMat->origin[0];
+    outMatrix[3][1] = v3;
+    outMatrix[3][2] = v4;
 }
 
 void __cdecl FX_GenerateMarkVertsForEntDObj(

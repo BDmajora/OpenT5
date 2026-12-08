@@ -364,7 +364,7 @@ void __cdecl CG_PredictPlayerState(int localClientNum)
         {
             cgameGlob->adsViewErrorDone = 1;
             size = flrand(weapDef->adsViewErrorMin, weapDef->adsViewErrorMax);
-            v2 = random();
+            v2 = Com_Random01();
             angle = (v2 + v2) * 3.1415927;
             fCos = cos(angle);
             fSin = sin(angle);
@@ -378,7 +378,7 @@ void __cdecl CG_PredictPlayerState(int localClientNum)
     }
     cgameGlob->predictedPlayerEntity.nextState.number = ps->clientNum;
     BG_PlayerStateToEntityState(ps, &cgameGlob->predictedPlayerEntity.nextState, 0, 0);
-    *((unsigned int *)&cgameGlob->predictedPlayerEntity + 201) |= 2u;
+    cgameGlob->predictedPlayerEntity.flagBits |= 2u;
     memcpy(
         &cgameGlob->predictedPlayerEntity.currentState,
         &cgameGlob->predictedPlayerEntity.nextState.lerp,
@@ -415,9 +415,9 @@ void __cdecl CG_PredictPlayerState(int localClientNum)
             if ( vehicle->nitrousVeh->m_phys_user_data )
             {
                 Sys_EnterCriticalSection(CRITSECT_PHYSICS);
-                Phys_ObjGetPosition((int)vehicle->nitrousVeh->m_phys_user_data, origin, absAxis);
-                Phys_ObjGetVelocities((int)vehicle->nitrousVeh->m_phys_user_data, tVelocity, aVelocity);
-                Phys_ObjGetCenterOfMass((int)vehicle->nitrousVeh->m_phys_user_data, origin);
+                Phys_ObjGetPosition(Phys_GetObjectId(vehicle->nitrousVeh->m_phys_user_data), origin, absAxis);
+                Phys_ObjGetVelocities(Phys_GetObjectId(vehicle->nitrousVeh->m_phys_user_data), tVelocity, aVelocity);
+                Phys_ObjGetCenterOfMass(Phys_GetObjectId(vehicle->nitrousVeh->m_phys_user_data), origin);
                 Sys_LeaveCriticalSection(CRITSECT_PHYSICS);
                 AxisToAngles(absAxis, angles);
                 inVehicle = 1;
@@ -497,7 +497,7 @@ void __cdecl CG_PredictPlayerState_Internal(int localClientNum)
     {
         CG_InterpolatePlayerState(localClientNum, 0);
         centTarget = CG_GetEntity(localClientNum, cgameGlob->followCameraClient);
-        if ( ((*((unsigned int *)centTarget + 201) >> 1) & 1) != 0 )
+        if ( ((centTarget->flagBits >> 1) & 1) != 0 )
         {
             CL_GetUserCmd(localClientNum, current, &latestCmd);
             FollowCameraMove(cgameGlob, centTarget, &latestCmd);
@@ -960,7 +960,7 @@ char __cdecl CG_ShouldInterpolatePlayerStateViewClamp(int localClientNum, const 
         cent = CG_GetEntity(localClientNum, prevSnap->ps.viewlocked_entNum);
         if ( cent )
         {
-            if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+            if ( ((cent->flagBits >> 1) & 1) != 0 )
             {
                 vehInfo = CG_GetVehicleInfo(cent->nextState.vehicleState.vehicleInfoIndex);
                 if ( !vehInfo
@@ -1106,13 +1106,20 @@ pmove_t::pmove_t()
     //return this;
 }
 
+void pmove_t::Reset()
+{
+    memset((unsigned __int8 *)this, 0, sizeof(*this));
+    new (&this->proximity_data) colgeom_visitor_inlined_t<200>();
+    this->proximity_data.reset();
+}
+
 pmove_t::pmove_t(const pmove_t *__that)
 {
     colgeom_visitor_inlined_t<200> *p_proximity_data; // [esp+10h] [ebp-4h]
 
     this->ps = __that->ps;
     memcpy(&this->cmd, &__that->cmd, sizeof(this->cmd));
-    memcpy(&this->oldcmd, &__that->oldcmd, 0x3Cu);
+    memcpy(&this->oldcmd, &__that->oldcmd, sizeof(this->oldcmd));
     memcpy(this->touchents, __that->touchents, 0x84u);
     memcpy(this->touchGlasses, __that->touchGlasses, 0xA8u);
     memcpy(this->pitchHistory, __that->pitchHistory, 0x81u);

@@ -29,6 +29,7 @@ void __cdecl InterpolateAnglesSmooth(
     float t);
 void __cdecl InterpolatePositionSmooth(float *curPos, const float *initialPos, const float *targetPos, float t);
 void __cdecl CG_StartCameraTween(int localClientNum, float tweenTime);
+void __cdecl CG_CalcTopDownViewValues(int localClientNum);
 double __cdecl CG_UpdateCameraTweenFOV(int localClientNum, float currentFov);
 void __cdecl CG_UpdateCameraTween(int localClientNum);
 void __cdecl CG_UpdateVehicleInitView(int localClientNum, CameraMode newMode);

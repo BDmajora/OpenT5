@@ -28,10 +28,10 @@ int __cdecl G_GetPlayerCorpseIndex(gentity_s *ent, const char *error_msg)
     for ( ia = 0; ia < 4; ++ia )
         Com_Printf(
             14,
-            "Corpse %i entnum %i %i\n",
+            "Corpse %i entnum %i %p\n",
             ia,
-            g_scr_data.playerCorpseInfo[i].entnum,
-            g_scr_data.playerCorpseInfo[i].tree);
+            g_scr_data.playerCorpseInfo[ia].entnum,
+            static_cast<void *>(g_scr_data.playerCorpseInfo[ia].tree));
 
     EntityTypeName = G_GetEntityTypeName(ent);
     v4 = va(
@@ -76,10 +76,10 @@ int __cdecl G_GetFreePlayerCorpseIndex()
     }
     Com_Printf(
         14,
-        "Freeing Corpse Entity %i entnum %i %i %i\n",
+        "Freeing Corpse Entity %i entnum %i %p %i\n",
         bestIndex,
-        g_scr_data.playerCorpseInfo[i].entnum,
-        g_scr_data.playerCorpseInfo[i].tree,
+        g_scr_data.playerCorpseInfo[bestIndex].entnum,
+        static_cast<void *>(g_scr_data.playerCorpseInfo[bestIndex].tree),
         level.time);
 
     ent = &level.gentities[g_scr_data.playerCorpseInfo[bestIndex].entnum];
@@ -101,10 +101,10 @@ void __cdecl PlayerCorpse_Free(gentity_s *ent)
 
     Com_Printf(
         14,
-        "Freeing Corpse %i entnum %i %i %i\n",
+        "Freeing Corpse %i entnum %i %p %i\n",
         playerCorpseIndex,
         g_scr_data.playerCorpseInfo[playerCorpseIndex].entnum,
-        g_scr_data.playerCorpseInfo[playerCorpseIndex].tree,
+        static_cast<void *>(g_scr_data.playerCorpseInfo[playerCorpseIndex].tree),
         level.time);
 
     g_scr_data.playerCorpseInfo[playerCorpseIndex].entnum = -1;

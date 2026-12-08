@@ -1,6 +1,7 @@
 #include "demo_version.h"
 #include "demo_common.h"
 #include <qcommon/common.h>
+#include <bgame/bg_local.h>
 
 const NetField demoPlayerStateFields[176] =
 {
@@ -199,7 +200,8 @@ const NetField demoPlayerStateFields[176] =
   { "foliageSoundTime", 116, 4, -97, 0u, "MSG_FIELD_TIME", "0" },
   { "vLadderVec[0]", 152, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
   { "viewlocked", 1084, 4, 2, 0u, "MAX_BITS_PLAYERVIEWLOCK", "0" },
-  { "deltaTime", 2936, 4, 32, 0u, "32", "0" },
+  // 64-bit: deltaTime follows objective[], whose entries hold a pointer.
+  { "deltaTime", offsetof(playerState_s, deltaTime), 4, 32, 0u, "32", "0" },
   { "linkAngles[1]", 1112, 4, -100, 0u, "MSG_FIELD_ANGLE2SHORT", "0" },
   { "viewAngleClampRange[1]", 428, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
   { "viewAngleClampRange[0]", 424, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },

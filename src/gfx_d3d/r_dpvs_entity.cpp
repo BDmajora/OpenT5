@@ -1,14 +1,15 @@
 #include "r_dpvs_entity.h"
+#include "r_dpvs_sceneent.h"
 #include "r_model_pose.h"
 #include <cgame/cg_pose_utils.h>
 #include "r_dobj_skin.h"
 
-void __cdecl R_AddEntitySurfacesInFrustumCmd(unsigned __int16 *data)
+void __cdecl R_AddEntitySurfacesInFrustumCmd(const DpvsEntityCmd *data)
 {
     int v1; // [esp+4h] [ebp-30h]
     int v2; // [esp+8h] [ebp-2Ch]
     const float *minmax; // [esp+Ch] [ebp-28h]
-    DpvsPlane *plane; // [esp+14h] [ebp-20h]
+    const DpvsPlane *plane;
     int v5; // [esp+18h] [ebp-1Ch]
     DObjAnimMat *boneMatrix; // [esp+1Ch] [ebp-18h]
     const DObj *obj; // [esp+24h] [ebp-10h] BYREF
@@ -16,7 +17,7 @@ void __cdecl R_AddEntitySurfacesInFrustumCmd(unsigned __int16 *data)
     const DpvsPlane *planes; // [esp+2Ch] [ebp-8h]
     GfxSceneEntity *sceneEnt; // [esp+30h] [ebp-4h]
 
-    sceneEnt = *(GfxSceneEntity **)data;
+    sceneEnt = data->sceneEnt;
     boneMatrix = R_UpdateSceneEntBounds(sceneEnt, &localSceneEnt, &obj, 1);
     if ( boneMatrix )
     {
@@ -30,11 +31,11 @@ void __cdecl R_AddEntitySurfacesInFrustumCmd(unsigned __int16 *data)
         {
             __debugbreak();
         }
-        planes = (const DpvsPlane *)*((unsigned int *)data + 1);
-        v2 = data[4];
+        planes = data->planes;
+        v2 = data->planeCount;
         minmax = localSceneEnt->cull.mins;
         v5 = 0;
-        plane = (DpvsPlane *)planes;
+        plane = planes;
         while ( v5 < v2 )
         {
             if ( R_DpvsPlaneMaxSignedDistToBox(plane, minmax) <= 0.0 )
@@ -50,7 +51,7 @@ LABEL_14:
         if ( !v1
             && R_BoundsInCell(
                      (mnode_t *)g_worldDpvsPlanes->nodes,
-                     data[5],
+                     data->cellIndex,
                      localSceneEnt->cull.mins,
                      localSceneEnt->cull.maxs) )
         {
@@ -66,7 +67,7 @@ LABEL_14:
             {
                 __debugbreak();
             }
-            *(_BYTE *)(localSceneEnt->entnum + *((unsigned int *)data + 3)) = 1;
+            data->entVisData[localSceneEnt->entnum] = 1;
         }
         else
         {

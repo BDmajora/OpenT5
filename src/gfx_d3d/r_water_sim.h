@@ -371,10 +371,10 @@ struct waterdata_t // sizeof=0x160A0
                                         // R_WaterSimulationRestart(void)+6F/w ...
     int tileTriCount[2];                // XREF: R_RenderWaterModel+272/r
                                         // R_InitWaterSimulationVertexBuffers(uint)+4B/w ...
-    IDirect3DIndexBuffer9 *indexBuffer[2];
+    GfxBufferObj *indexBuffer[2];
                                         // XREF: R_RenderWaterModel+259/r
                                         // R_InitWaterSimulationVertexBuffers(uint)+6F/o ...
-    IDirect3DVertexBuffer9 *vertexBuffer;
+    GfxBufferObj *vertexBuffer;
                                         // XREF: R_RenderWaterModel+17E/r
                                         // R_RenderWaterModel+18A/r ...
     GfxWaterVertex *lockedData;         // XREF: R_WaterSimulationRender(float const * const,int,uint)+3ED/r
@@ -402,11 +402,11 @@ void R_WaterSimulationUpdateConfig();
 void __cdecl R_RenderWaterModel(unsigned int viewIndex);
 char *__cdecl R_SurfaceAlloc(unsigned int size);
 void __cdecl R_WaterSimulationSwitchOff();
-void *FlushBuffers();
+void FlushBuffers();
 void    R_WaterSimulationUpdateFrame(const WaterSimulationCmd *cmd);
-void __cdecl Float4LoadFloats(unsigned int x, unsigned int y, unsigned int z, unsigned int w, float4 *result);
-void *__cdecl Water_AllocVertexBuffer(IDirect3DVertexBuffer9 **vb, unsigned int buffersize);
-void *__cdecl Water_AllocIndexBuffer(IDirect3DIndexBuffer9 **ib, unsigned int buffersize);
+void __cdecl Float4LoadFloats(unsigned int x, unsigned int y, unsigned int z, unsigned int w, void *result);
+void *__cdecl Water_AllocVertexBuffer(GfxBufferObj **vb, unsigned int buffersize);
+void *__cdecl Water_AllocIndexBuffer(GfxBufferObj **ib, unsigned int buffersize);
 void __cdecl R_InitWaterSimulationVertexBuffers();
 unsigned int __cdecl FillIndexBuffer(unsigned __int16 *lockedindex, unsigned int lodMask, unsigned __int16 *verts);
 void __cdecl R_FreeWaterSimulationVertexBuffers();

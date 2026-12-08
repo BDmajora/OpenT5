@@ -295,21 +295,21 @@ bool __cdecl Turret_PlaceTurret_UpdateFooting(
     legPosition[0][1] = (float)(value * (*outAxis)[1]) + outOrigin[1];
     legPosition[0][2] = (float)(value * (*outAxis)[2]) + outOrigin[2];
     v14 = turret_placement_feet_offset->current.vector[1];
-    legPosition[0][0] = (float)(v14 * (*outAxis)[3]) + legPosition[0][0];
-    legPosition[0][1] = (float)(v14 * (*outAxis)[4]) + legPosition[0][1];
-    legPosition[0][2] = (float)(v14 * (*outAxis)[5]) + legPosition[0][2];
+    legPosition[0][0] = (float)(v14 * outAxis[1][0]) + legPosition[0][0];
+    legPosition[0][1] = (float)(v14 * outAxis[1][1]) + legPosition[0][1];
+    legPosition[0][2] = (float)(v14 * outAxis[1][2]) + legPosition[0][2];
     v13 = turret_placement_feet_offset->current.vector[2];
-    legPosition[0][0] = (float)(v13 * (*outAxis)[6]) + legPosition[0][0];
-    legPosition[0][1] = (float)(v13 * (*outAxis)[7]) + legPosition[0][1];
-    legPosition[0][2] = (float)(v13 * (*outAxis)[8]) + legPosition[0][2];
+    legPosition[0][0] = (float)(v13 * outAxis[2][0]) + legPosition[0][0];
+    legPosition[0][1] = (float)(v13 * outAxis[2][1]) + legPosition[0][1];
+    legPosition[0][2] = (float)(v13 * outAxis[2][2]) + legPosition[0][2];
     v12 = turret_placement_feet_offset->current.value * -2.0;
     legPosition[1][0] = (float)(v12 * (*outAxis)[0]) + legPosition[0][0];
     legPosition[1][1] = (float)(v12 * (*outAxis)[1]) + legPosition[0][1];
     legPosition[1][2] = (float)(v12 * (*outAxis)[2]) + legPosition[0][2];
     v11 = turret_placement_feet_offset->current.vector[1] * -2.0;
-    legPosition[2][0] = (float)(v11 * (*outAxis)[3]) + legPosition[1][0];
-    legPosition[2][1] = (float)(v11 * (*outAxis)[4]) + legPosition[1][1];
-    legPosition[2][2] = (float)(v11 * (*outAxis)[5]) + legPosition[1][2];
+    legPosition[2][0] = (float)(v11 * outAxis[1][0]) + legPosition[1][0];
+    legPosition[2][1] = (float)(v11 * outAxis[1][1]) + legPosition[1][1];
+    legPosition[2][2] = (float)(v11 * outAxis[1][2]) + legPosition[1][2];
     v10 = turret_placement_feet_offset->current.value * 2.0;
     legPosition[3][0] = (float)(v10 * (*outAxis)[0]) + legPosition[2][0];
     legPosition[3][1] = (float)(v10 * (*outAxis)[1]) + legPosition[2][1];
@@ -318,9 +318,9 @@ bool __cdecl Turret_PlaceTurret_UpdateFooting(
     for ( legIndex = 0; legIndex < 4; ++legIndex )
     {
         v9 = -1.0 * turret_placement_feet_trace_dist_z->current.value;
-        traceEnd[0] = (float)(v9 * (*outAxis)[6]) + legPosition[legIndex][0];
-        traceEnd[1] = (float)(v9 * (*outAxis)[7]) + legPosition[legIndex][1];
-        traceEnd[2] = (float)(v9 * (*outAxis)[8]) + legPosition[legIndex][2];
+        traceEnd[0] = (float)(v9 * outAxis[2][0]) + legPosition[legIndex][0];
+        traceEnd[1] = (float)(v9 * outAxis[2][1]) + legPosition[legIndex][1];
+        traceEnd[2] = (float)(v9 * outAxis[2][2]) + legPosition[legIndex][2];
         ////col_context_t::col_context_t(&context);
         Turret_PlaceTurret_Trace(
             handler,
@@ -350,9 +350,9 @@ bool __cdecl Turret_PlaceTurret_UpdateFooting(
         }
         v7 = legPosition[legIndex];
         v8 = -1.0 * feetElevation[legIndex];
-        *v7 = (float)(v8 * (*outAxis)[6]) + *v7;
-        v7[1] = (float)(v8 * (*outAxis)[7]) + v7[1];
-        v7[2] = (float)(v8 * (*outAxis)[8]) + v7[2];
+        *v7 = (float)(v8 * outAxis[2][0]) + *v7;
+        v7[1] = (float)(v8 * outAxis[2][1]) + v7[1];
+        v7[2] = (float)(v8 * outAxis[2][2]) + v7[2];
     }
     for ( legIndex = 0; legIndex < 4; ++legIndex )
     {
@@ -365,9 +365,9 @@ bool __cdecl Turret_PlaceTurret_UpdateFooting(
     else
         v6 = (float)((float)(1.0 - 0.5) * feetElevation[0]) + (float)(feetElevation[2] * 0.5);
     feetHeight = v6;
-    *outOrigin = (float)((float)(-1.0 * v6) * (*outAxis)[6]) + *outOrigin;
-    outOrigin[1] = (float)((float)(-1.0 * v6) * (*outAxis)[7]) + outOrigin[1];
-    outOrigin[2] = (float)((float)(-1.0 * v6) * (*outAxis)[8]) + outOrigin[2];
+    *outOrigin = (float)((float)(-1.0 * v6) * outAxis[2][0]) + *outOrigin;
+    outOrigin[1] = (float)((float)(-1.0 * v6) * outAxis[2][1]) + outOrigin[1];
+    outOrigin[2] = (float)((float)(-1.0 * v6) * outAxis[2][2]) + outOrigin[2];
     feetAxis[0][0] = legPosition[0][0] - legPosition[2][0];
     feetAxis[0][1] = legPosition[0][1] - legPosition[2][1];
     feetAxis[0][2] = legPosition[0][2] - legPosition[2][2];
@@ -376,11 +376,11 @@ bool __cdecl Turret_PlaceTurret_UpdateFooting(
     feetAxis[1][2] = legPosition[1][2] - legPosition[3][2];
     Vec3Cross(feetAxis[0], feetAxis[1], feetNormal);
     Vec3Normalize(feetNormal);
-    (*outAxis)[6] = feetNormal[0];
-    (*outAxis)[7] = feetNormal[1];
-    (*outAxis)[8] = feetNormal[2];
-    Vec3Cross(&(*outAxis)[6], (const float *)outAxis, &(*outAxis)[3]);
-    Vec3Cross(&(*outAxis)[3], &(*outAxis)[6], (float *)outAxis);
+    outAxis[2][0] = feetNormal[0];
+    outAxis[2][1] = feetNormal[1];
+    outAxis[2][2] = feetNormal[2];
+    Vec3Cross(&outAxis[2][0], (const float *)outAxis, &outAxis[1][0]);
+    Vec3Cross(&outAxis[1][0], &outAxis[2][0], (float *)outAxis);
     return numFailed <= 1;
 }
 
@@ -457,7 +457,7 @@ int __cdecl Turret_PlaceTurret_Client(int localClientNum, const entityState_s *e
         }
         clientNum = es->clientNum;
         ci = &cgameGlob->bgs.clientinfo[clientNum];
-        if ( (cg_s *)((char *)cgameGlob + clientNum * 1480) == (cg_s *)-389096 || !ci->infoValid )
+        if ( (cg_s *)((char *)cgameGlob + clientNum * 1480) == (cg_s *)-389096 || !ci->infoValid ) // audit:size-ok decompiled null test of &clientinfo[n] (a pointer into the structure is never null): always false
         {
             Com_PrintWarning(
                 17,

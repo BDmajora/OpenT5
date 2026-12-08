@@ -23,4 +23,7 @@ void __cdecl DB_SaveDObjs();
 void __cdecl DB_LoadDObjs();
 DObj *__cdecl Com_GetClientDObj(unsigned int handle, int localClientNum);
 
-extern unsigned int objBuf[3072][31];
+// One DObj per slot, 3072 slots. The retail slot was 31 dwords (0x7C bytes) because that is the 32-bit sizeof(DObj); with 8-byte
+// pointers inside DObj the native object is larger, and DObjCreateExt wrote each one over the start of the next slot.
+constexpr size_t DOBJ_SLOT_DWORDS = (sizeof(DObj) + 7) / 8 * 2; // a multiple of 8 bytes, so every slot is aligned for a DObj
+alignas(16) extern unsigned int objBuf[3072][DOBJ_SLOT_DWORDS];

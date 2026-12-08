@@ -19,8 +19,8 @@ static const SPEntitySaveField s_vehicleFields[] = {
 };
 #undef NODE
 #undef VF
-static_assert(sizeof(scr_vehicle_s) == 0xE60, "DERIVED vehicle image (KB: 16-byte aligned collision visitor)");
-static_assert(sizeof(vehicle_node_t) == 0x44 && offsetof(vehicle_pathpos_t, switchNode) == 0x3C, "SP vehicle node layout");
+LAYOUT32_ASSERT(sizeof(scr_vehicle_s) == 0xE60, "DERIVED vehicle image (KB: 16-byte aligned collision visitor)");
+LAYOUT32_ASSERT(sizeof(vehicle_node_t) == 0x44 && offsetof(vehicle_pathpos_t, switchNode) == 0x3C, "SP vehicle node layout");
 static const int SP_VEHICLE_COUNT = 16; // KB s_vehicles (SP 64)
 
 static void G_WriteVehicle(const scr_vehicle_s *vehicle, MemoryFile *memFile)
@@ -39,7 +39,8 @@ static void G_WriteVehicle(const scr_vehicle_s *vehicle, MemoryFile *memFile)
     const vehicle_custom_path_t *path = vehicle->pathPos.customPath;
     if (path && (path < gCustomPaths || path >= gCustomPaths + ARRAY_COUNT(gCustomPaths)))
         Com_Error(ERR_DROP, "G_SaveGame: vehicle custom path out of range");
-    *(int *)&image.pathPos.customPath = path ? path - gCustomPaths + 1 : 0;
+    // audit:size-ok the saved image carries a 4-byte table index in the low half of this slot (native layout, read back below)
+    *(int *)&image.pathPos.customPath = path ? path - gCustomPaths + 1 : 0; // audit:size-ok
     image.nitrousVehicle = nullptr;
     memset((void *)&image.vehicle_cache.proximity_data, 0, sizeof(image.vehicle_cache.proximity_data));
     SP_WriteStruct(s_vehicleFields, ARRAY_COUNT(s_vehicleFields), vehicle, (unsigned char *)&image, sizeof(image), memFile);
@@ -55,7 +56,7 @@ static bool G_ReadVehicleRecord(scr_vehicle_s *vehicle, MemoryFile *memFile)
     if (!inuse)
         return false;
     SP_ReadEntityStruct(s_vehicleFields, ARRAY_COUNT(s_vehicleFields), vehicle, sizeof(*vehicle), memFile); // SP 0x007EA260
-    const int path = *(int *)&vehicle->pathPos.customPath;
+    const int path = *(int *)&vehicle->pathPos.customPath; // audit:size-ok the slot holds the saved index until it is rebuilt below
     if (path < 0 || path > (int)ARRAY_COUNT(gCustomPaths))
         Com_Error(ERR_DROP, "G_LoadGame: vehicle custom path out of range (%i)", path);
     vehicle->pathPos.customPath = path ? &gCustomPaths[path - 1] : nullptr;

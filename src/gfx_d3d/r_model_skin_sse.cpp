@@ -17,8 +17,7 @@
 #include <xanim/xanim.h>
 #include <universal/profile.h>
 
-#include <xmmintrin.h>
-#include <mmintrin.h>
+#include <platform/psimd.h>
 
 // ---------------------------------------------------------------------------
 // SSE / MMX vertex skinning.
@@ -37,15 +36,15 @@
 // ---------------------------------------------------------------------------
 
 // blend weights are uint16 in [0, 65535]; 1/65536 normalizes them to [0, 1)
-static const __m128 sse_weightScale = { { 1.0f / 65536.0f, 1.0f / 65536.0f, 1.0f / 65536.0f, 1.0f / 65536.0f } };
+static const __m128 sse_weightScale = { 1.0f / 65536.0f, 1.0f / 65536.0f, 1.0f / 65536.0f, 1.0f / 65536.0f };
 
 // packed unit vectors decode as (packed - shift) / scale, encode as packed * scale + shift
-static const __m128 sse_encodeShift = { { 127.0f, 127.0f, 127.0f, -192.0f } };
-static const __m128 sse_encodeScale = { { 127.0f, 127.0f, 127.0f, 255.0f } };
+static const __m128 sse_encodeShift = { 127.0f, 127.0f, 127.0f, -192.0f };
+static const __m128 sse_encodeScale = { 127.0f, 127.0f, 127.0f, 255.0f };
 
 // Black Ops binormal-sign normalization: keep xyz fully, keep only the sign bit of w, then OR in 1.0
-static const __declspec(align(16)) unsigned int k_binormalSignMask[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x80000000u };
-static const __m128 sse_wOne = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+alignas(16) static const unsigned int k_binormalSignMask[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x80000000u };
+static const __m128 sse_wOne = { 0.0f, 0.0f, 0.0f, 1.0f };
 
 // ---------------------------------------------------------------------------
 // intrinsic helpers
@@ -138,9 +137,9 @@ template <int numWeights>
 static __forceinline __m64 Sse_SkinVertex(const GfxPackedVertex *src, const uint16_t *blend,
     const DObjSkelMat *boneMatrix, __m64 *dst)
 {
-    const __m128 *v = (const __m128 *)src;
+    const __m128 *v = (const __m128 *)src; // audit:align-ok vertex streams are 16-byte aligned (asserted by the block loops)
     __m128 position = LoadSkinPosition(v[0]);
-    __m64 colorTexCoord = *(const __m64 *) & v[1].m128_u64[0];
+    __m64 colorTexCoord = *(const __m64 *) & ((const uint64_t *)&v[1])[0];
 
     const DObjSkelMat *bone0 = BoneAt(boneMatrix, blend[0]);
     __m128 pos0 = PackXyzW(TransformPoint(bone0, position), position);
@@ -152,8 +151,8 @@ static __forceinline __m64 Sse_SkinVertex(const GfxPackedVertex *src, const uint
         outPos = _mm_add_ps(outPos, _mm_mul_ps(DecodeWeight(blend[2 * w]), _mm_sub_ps(bonePos, pos0)));
     }
 
-    __m64 normalTangent = PackNormalTangent(SkinUnitVec(bone0, v[1].m128_u32[2]),
-        SkinUnitVec(bone0, v[1].m128_u32[3]));
+    __m64 normalTangent = PackNormalTangent(SkinUnitVec(bone0, ((const uint32_t *)&v[1])[2]),
+        SkinUnitVec(bone0, ((const uint32_t *)&v[1])[3]));
     _mm_stream_ps((float *)dst, outPos);
     _mm_stream_pi(dst + 2, colorTexCoord);
     _mm_stream_pi(dst + 3, normalTangent);
@@ -167,9 +166,9 @@ static __forceinline void Sse_SkinVertexSimple(const GfxPackedVertex *src, const
     const DObjSkelMat *boneMatrix, __m64 *dst,
     __m64 normalTangent, GfxPackedVertexNormal *dstNormal)
 {
-    const __m128 *v = (const __m128 *)src;
+    const __m128 *v = (const __m128 *)src; // audit:align-ok vertex streams are 16-byte aligned (asserted by the block loops)
     __m128 position = LoadSkinPosition(v[0]);
-    __m64 colorTexCoord = *(const __m64 *) & v[1].m128_u64[0];
+    __m64 colorTexCoord = *(const __m64 *) & ((const uint64_t *)&v[1])[0];
 
     const DObjSkelMat *bone0 = BoneAt(boneMatrix, blend[0]);
     __m128 pos0 = PackXyzW(TransformPoint(bone0, position), position);
@@ -190,13 +189,13 @@ static __forceinline void Sse_SkinVertexSimple(const GfxPackedVertex *src, const
 // Rigid skin: single bone, no blend. Matches retail (raw binormal sign).
 static __forceinline __m64 Sse_SkinVertexRigid(const DObjSkelMat *bone, const GfxPackedVertex *src, __m64 *dst)
 {
-    const __m128 *v = (const __m128 *)src;
+    const __m128 *v = (const __m128 *)src; // audit:align-ok vertex streams are 16-byte aligned (asserted by the block loops)
     __m128 srcPos = v[0];
-    __m64 colorTexCoord = *(const __m64 *) & v[1].m128_u64[0];
+    __m64 colorTexCoord = *(const __m64 *) & ((const uint64_t *)&v[1])[0];
 
     __m128 outPos = PackXyzW(TransformPoint(bone, srcPos), srcPos);
-    __m64 normalTangent = PackNormalTangent(SkinUnitVec(bone, v[1].m128_u32[2]),
-        SkinUnitVec(bone, v[1].m128_u32[3]));
+    __m64 normalTangent = PackNormalTangent(SkinUnitVec(bone, ((const uint32_t *)&v[1])[2]),
+        SkinUnitVec(bone, ((const uint32_t *)&v[1])[3]));
     _mm_stream_ps((float *)dst, outPos);
     _mm_stream_pi(dst + 2, colorTexCoord);
     _mm_stream_pi(dst + 3, normalTangent);
@@ -206,9 +205,9 @@ static __forceinline __m64 Sse_SkinVertexRigid(const DObjSkelMat *bone, const Gf
 static __forceinline void Sse_SkinVertexRigidSimple(const DObjSkelMat *bone, const GfxPackedVertex *src, __m64 *dst,
     __m64 normalTangent, GfxPackedVertexNormal *dstNormal)
 {
-    const __m128 *v = (const __m128 *)src;
+    const __m128 *v = (const __m128 *)src; // audit:align-ok vertex streams are 16-byte aligned (asserted by the block loops)
     __m128 srcPos = v[0];
-    __m64 colorTexCoord = *(const __m64 *) & v[1].m128_u64[0];
+    __m64 colorTexCoord = *(const __m64 *) & ((const uint64_t *)&v[1])[0];
 
     __m128 outPos = PackXyzW(TransformPoint(bone, srcPos), srcPos);
     _mm_stream_ps((float *)dst, outPos);
@@ -273,7 +272,7 @@ static void SkinWeightBlockInOut(const GfxPackedVertex *srcVerts, const uint16_t
 // weighted dispatchers: run each weight-count block over its slice
 // ---------------------------------------------------------------------------
 
-static void R_SkinXSurfaceWeightSse_Impl(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
+void R_SkinXSurfaceWeightSse_Impl(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
     const DObjSkelMat *boneMatrix, GfxPackedVertex *outVerts,
     GfxPackedVertexNormal *outNormals)
 {
@@ -302,20 +301,20 @@ static void R_SkinXSurfaceWeightSse_Impl(const GfxPackedVertex *inVerts, const X
     _mm_empty();
 }
 
-static void R_SkinXSurfaceWeightSse(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
+void R_SkinXSurfaceWeightSse(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
     const DObjSkelMat *boneMatrix, GfxPackedVertex *outVerts)
 {
     R_SkinXSurfaceWeightSse_Impl(inVerts, vertexInfo, boneMatrix, outVerts, nullptr);
 }
 
-static void R_SkinXSurfaceWeightSseOut(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
+void R_SkinXSurfaceWeightSseOut(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
     const DObjSkelMat *boneMatrix, GfxPackedVertexNormal *outNormals,
     GfxPackedVertex *outVerts)
 {
     R_SkinXSurfaceWeightSse_Impl(inVerts, vertexInfo, boneMatrix, outVerts, outNormals);
 }
 
-static void R_SkinXSurfaceWeightSseInOut(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
+void R_SkinXSurfaceWeightSseInOut(const GfxPackedVertex *inVerts, const XSurfaceVertexInfo *vertexInfo,
     const DObjSkelMat *boneMatrix, const GfxPackedVertexNormal *srcVertNormals,
     GfxPackedVertexNormal *dstVertNormals, GfxPackedVertex *outVerts)
 {
@@ -348,7 +347,7 @@ static void R_SkinXSurfaceWeightSseInOut(const GfxPackedVertex *inVerts, const X
 // rigid skinning: one bone per vertex list, no blend
 // ---------------------------------------------------------------------------
 
-static void R_SkinXSurfaceRigidSse(const XSurface *surf, int totalVertCount,
+void R_SkinXSurfaceRigidSse(const XSurface *surf, int totalVertCount,
     const DObjSkelMat *boneMatrix, GfxPackedVertex *dstVerts)
 {
     iassert(dstVerts);
@@ -375,7 +374,7 @@ static void R_SkinXSurfaceRigidSse(const XSurface *surf, int totalVertCount,
     _mm_empty();
 }
 
-static void R_SkinXSurfaceRigidSseOut(const XSurface *surf, int totalVertCount, const DObjSkelMat *boneMatrix,
+void R_SkinXSurfaceRigidSseOut(const XSurface *surf, int totalVertCount, const DObjSkelMat *boneMatrix,
     GfxPackedVertexNormal *dstVertNormals, GfxPackedVertex *dstVerts)
 {
     iassert(dstVerts);
@@ -405,7 +404,7 @@ static void R_SkinXSurfaceRigidSseOut(const XSurface *surf, int totalVertCount, 
     _mm_empty();
 }
 
-static void R_SkinXSurfaceRigidSseInOut(const XSurface *surf, int totalVertCount, const DObjSkelMat *boneMatrix,
+void R_SkinXSurfaceRigidSseInOut(const XSurface *surf, int totalVertCount, const DObjSkelMat *boneMatrix,
     const __m64 *srcVertNormals, GfxPackedVertexNormal *dstVertNormals,
     GfxPackedVertex *dstVerts)
 {

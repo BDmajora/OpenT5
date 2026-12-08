@@ -153,7 +153,7 @@ bool __cdecl SV_DedicatedReadCDKey(char *cdkey, int cdkeysize)
 #ifdef BO1_DEMON
     int licensenum; // [esp+0h] [ebp-Ch]
     bool retval; // [esp+7h] [ebp-5h]
-    _iobuf *fp; // [esp+8h] [ebp-4h]
+    FILE *fp; // [esp+8h] [ebp-4h]
 
     licensenum = Dvar_GetInt("sv_licensenum");
     retval = 0;

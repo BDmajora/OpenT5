@@ -13,18 +13,6 @@ struct XAnimClientNotifyAdder // sizeof=0x0
 {                                       // XREF: ?CG_UpdateViewWeaponAnim@@YAXHH@Z/r
 };
 
-struct XAnimClientNotifyList // sizeof=0x604
-{                                       // XREF: ?CG_UpdateViewWeaponAnim@@YAXHH@Z/r
-    unsigned __int8 m_clientNotifyMemory[1536];
-    int m_numNotifies;
-
-    XAnimClientNotifyList();
-    ~XAnimClientNotifyList();
-
-    XAnimClientNotifyList *GetNotifyList();
-    void AddNotify(const ClientNotifyData *notifyData);
-};
-
 struct XAnimClientNotify // sizeof=0x14
 {
     const char *name;
@@ -44,5 +32,23 @@ struct XAnimClientNotify // sizeof=0x14
     unsigned int GetNotifyType();
     unsigned int GetNotetrackCLName();
 };
+
+// The list holds up to 64 notifies in place. The decompile addressed them with a 24-byte stride and sized the storage for it
+// (24 * 64 = 1536): that is the 32-bit sizeof(XAnimClientNotify); with the name pointer widened the entry is larger, so the
+// storage is sized by the native type and every access indexes the array as XAnimClientNotify.
+struct XAnimClientNotifyList
+{
+    static constexpr int MAX_NOTIFIES = 64;
+    alignas(XAnimClientNotify) unsigned char m_clientNotifyMemory[MAX_NOTIFIES * sizeof(XAnimClientNotify)];
+    int m_numNotifies;
+
+    XAnimClientNotifyList();
+    ~XAnimClientNotifyList();
+
+    XAnimClientNotifyList *GetNotifyList();
+    XAnimClientNotify *Notifies() { return reinterpret_cast<XAnimClientNotify *>(m_clientNotifyMemory); }
+    void AddNotify(const ClientNotifyData *notifyData);
+};
+
 
 

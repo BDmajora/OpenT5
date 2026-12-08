@@ -5,193 +5,112 @@
 #include <qcommon/common.h>
 #include <database/db_registry.h>
 
-cspField_t physPresetFields[19] =
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <new>
+
+namespace
 {
-  { "mass", 0, 7 },
-  { "bounce", 4, 7 }, // bouncin' back off the captain... Index numba 3 sir.
-  { "friction", 8, 7 },
-  { "isFrictionInfinity", 12, 6 },
-  { "bulletForceScale", 16, 7 },
-  { "explosiveForceScale", 20, 7 },
-  { "piecesSpreadFraction", 24, 7 },
-  { "piecesUpwardVelocity", 28, 7 },
-  { "canFloat", 32, 4 },
-  { "gravityScale", 36, 7 },
-  { "massOffsetX", 40, 7 },
-  { "massOffsetY", 44, 7 },
-  { "massOffsetZ", 48, 7 },
-  { "buoyancyMinX", 52, 7 },
-  { "buoyancyMinY", 56, 7 },
-  { "buoyancyMinZ", 60, 7 },
-  { "buoyancyMaxX", 64, 7 },
-  { "buoyancyMaxY", 68, 7 },
-  { "buoyancyMaxZ", 72, 7 }
+struct PhysPresetConfig
+{
+    PhysPreset preset{};
+    unsigned int isFrictionInfinity = 0;
 };
 
-void *(__cdecl *physAlloc)(int);
+constexpr int presetOffset = offsetof(PhysPresetConfig, preset);
+constexpr cspField_t physPresetFields[] =
+{
+    {"mass", presetOffset + offsetof(PhysPreset, mass), 7},
+    {"bounce", presetOffset + offsetof(PhysPreset, bounce), 7},
+    {"friction", presetOffset + offsetof(PhysPreset, friction), 7},
+    {"isFrictionInfinity", offsetof(PhysPresetConfig, isFrictionInfinity), 6},
+    {"bulletForceScale", presetOffset + offsetof(PhysPreset, bulletForceScale), 7},
+    {"explosiveForceScale", presetOffset + offsetof(PhysPreset, explosiveForceScale), 7},
+    {"piecesSpreadFraction", presetOffset + offsetof(PhysPreset, piecesSpreadFraction), 7},
+    {"piecesUpwardVelocity", presetOffset + offsetof(PhysPreset, piecesUpwardVelocity), 7},
+    {"canFloat", presetOffset + offsetof(PhysPreset, canFloat), 4},
+    {"gravityScale", presetOffset + offsetof(PhysPreset, gravityScale), 7},
+    {"massOffsetX", presetOffset + offsetof(PhysPreset, centerOfMassOffset[0]), 7},
+    {"massOffsetY", presetOffset + offsetof(PhysPreset, centerOfMassOffset[1]), 7},
+    {"massOffsetZ", presetOffset + offsetof(PhysPreset, centerOfMassOffset[2]), 7},
+    {"buoyancyMinX", presetOffset + offsetof(PhysPreset, buoyancyBoxMin[0]), 7},
+    {"buoyancyMinY", presetOffset + offsetof(PhysPreset, buoyancyBoxMin[1]), 7},
+    {"buoyancyMinZ", presetOffset + offsetof(PhysPreset, buoyancyBoxMin[2]), 7},
+    {"buoyancyMaxX", presetOffset + offsetof(PhysPreset, buoyancyBoxMax[0]), 7},
+    {"buoyancyMaxY", presetOffset + offsetof(PhysPreset, buoyancyBoxMax[1]), 7},
+    {"buoyancyMaxZ", presetOffset + offsetof(PhysPreset, buoyancyBoxMax[2]), 7},
+};
+}
 
 PhysPreset *__cdecl PhysPresetLoadFile(const char *name, void *(__cdecl *Alloc)(int))
 {
-    float v3; // [esp+0h] [ebp-40F0h]
-    float v4; // [esp+4h] [ebp-40ECh]
-    float v5; // [esp+8h] [ebp-40E8h]
-    char *v6; // [esp+2Ch] [ebp-40C4h]
-    char *v7; // [esp+30h] [ebp-40C0h]
-    char *v8; // [esp+34h] [ebp-40BCh]
-    float v9; // [esp+38h] [ebp-40B8h]
-    float v10; // [esp+3Ch] [ebp-40B4h]
-    char dest[64]; // [esp+40h] [ebp-40B0h] BYREF
-    char buffer[16388]; // [esp+80h] [ebp-4070h] BYREF
-    unsigned __int8 dst[84]; // [esp+4088h] [ebp-68h] BYREF
-    float *v14; // [esp+40DCh] [ebp-14h]
-    const char *last; // [esp+40E0h] [ebp-10h]
-    signed int v16; // [esp+40E4h] [ebp-Ch]
-    int f; // [esp+40E8h] [ebp-8h] BYREF
-    int len; // [esp+40ECh] [ebp-4h]
-
-    last = "PHYSIC";
-    len = strlen("PHYSIC");
-    if ( !strlen(name) )
-        return 0;
-    if ( Com_sprintf(dest, 0x40u, "physic/%s", name) >= 0 )
+    constexpr char magic[] = "PHYSIC";
+    constexpr unsigned int magicSize = sizeof(magic) - 1;
+    char filename[64];
+    if (!name || !*name || !Alloc)
+        return nullptr;
+    if (Com_sprintf(filename, sizeof(filename), "physic/%s", name) < 0)
     {
-        v16 = FS_FOpenFileByMode(dest, &f, FS_READ);
-        if ( v16 >= 0 )
+        Com_PrintError(20, "ERROR: physics preset filename '%s' too long\n", name);
+        return nullptr;
+    }
+
+    int file = 0;
+    const unsigned int length = FS_FOpenFileByMode(filename, &file, FS_READ);
+    if (!file)
+    {
+        Com_PrintError(20, "ERROR: physics preset '%s' not found\n", name);
+        return nullptr;
+    }
+
+    char buffer[16384];
+    const bool goodSize = length >= magicSize && length - magicSize < sizeof(buffer);
+    char header[magicSize];
+    const bool goodHeader = goodSize && FS_Read(reinterpret_cast<unsigned char *>(header), magicSize, file) == magicSize
+                            && !memcmp(header, magic, magicSize);
+    const unsigned int bodySize = goodHeader ? length - magicSize : 0;
+    const bool read = goodHeader &&
+                      (!bodySize || FS_Read(reinterpret_cast<unsigned char *>(buffer), bodySize, file) == bodySize);
+    FS_FCloseFile(file);
+    if (!read)
+    {
+        Com_PrintError(20, "ERROR: invalid physics preset file '%s'\n", name);
+        return nullptr;
+    }
+    buffer[bodySize] = '\0';
+    if (memchr(buffer, '\0', bodySize) || !Info_Validate(buffer))
+    {
+        Com_PrintError(20, "ERROR: invalid physics preset data in '%s'\n", name);
+        return nullptr;
+    }
+    // Info_ValueForKey copies each token into a fixed 8192-byte buffer.
+    unsigned int tokenLength = 0;
+    for (unsigned int i = 0; i < bodySize; ++i)
+    {
+        tokenLength = buffer[i] == '\\' ? 0 : tokenLength + 1;
+        if (tokenLength >= 8192)
         {
-            FS_Read((unsigned __int8 *)buffer, len, f);
-            buffer[len] = 0;
-            if ( !strncmp(buffer, last, len) )
-            {
-                if ( v16 - len < 0x4000 )
-                {
-                    FS_Read((unsigned __int8 *)buffer, v16 - len, f);
-                    buffer[v16 - len] = 0;
-                    FS_FCloseFile(f);
-                    if ( Info_Validate(buffer) )
-                    {
-                        memset(dst, 0, 0x4Cu);
-                        *(float *)&dst[36] = 1.0f;
-                        physAlloc = Alloc;
-                        if ( ParseConfigStringToStruct(dst, physPresetFields, 19, buffer, 0, 0, PhysPreset_Strcpy) )
-                        {
-                            v14 = (float *)Alloc(84);
-                            if ( !v14
-                                && !Assert_MyHandler(
-                                            "C:\\projects_pc\\cod\\codsrc\\src\\physics\\physpreset_load_obj.cpp",
-                                            140,
-                                            0,
-                                            "%s",
-                                            "physPreset") )
-                            {
-                                __debugbreak();
-                            }
-                            if ( (float)(*(float *)dst - 2000.0) < 0.0 )
-                                v10 = *(float *)dst;
-                            else
-                                v10 = 2000.0f;
-                            if ( (float)(1.0 - *(float *)dst) < 0.0 )
-                                v5 = v10;
-                            else
-                                v5 = 1.0f;
-                            *(float *)dst = v5;
-                            if ( (float)(*(float *)&dst[36] - 10.0) < 0.0 )
-                                v9 = *(float *)&dst[36];
-                            else
-                                v9 = 10.0f;
-                            if ( (float)(0.0099999998 - *(float *)&dst[36]) < 0.0 )
-                                v4 = v9;
-                            else
-                                v4 = 0.01f;
-                            *(float *)&dst[36] = v4;
-                            v14[2] = *(float *)dst * 0.001;
-                            v14[3] = *(float *)&dst[4];
-                            if ( *(unsigned int *)&dst[12] )
-                                v3 = 1.0e10f;
-                            else
-                                v3 = *(float *)&dst[8];
-                            v14[4] = v3;
-                            v14[5] = *(float *)&dst[16];
-                            v14[6] = *(float *)&dst[20];
-                            v14[8] = *(float *)&dst[24];
-                            v14[9] = *(float *)&dst[28];
-                            v14[10] = *(float *)&dst[32];
-                            v14[11] = *(float *)&dst[36];
-                            v8 = (char *)(v14 + 12);
-                            v14[12] = *(float *)&dst[40];
-                            *((unsigned int *)v8 + 1) = *(unsigned int *)&dst[44];
-                            *((unsigned int *)v8 + 2) = *(unsigned int *)&dst[48];
-                            v7 = (char *)(v14 + 15);
-                            v14[15] = *(float *)&dst[52];
-                            *((unsigned int *)v7 + 1) = *(unsigned int *)&dst[56];
-                            *((unsigned int *)v7 + 2) = *(unsigned int *)&dst[60];
-                            v6 = (char *)(v14 + 18);
-                            v14[18] = *(float *)&dst[64];
-                            *((unsigned int *)v6 + 1) = *(unsigned int *)&dst[68];
-                            *((unsigned int *)v6 + 2) = *(unsigned int *)&dst[72];
-                            return (PhysPreset *)v14;
-                        }
-                        else
-                        {
-                            return 0;
-                        }
-                    }
-                    else
-                    {
-                        Com_PrintError(20, "ERROR: physics preset file [%s] is not valid\n", name);
-                        return 0;
-                    }
-                }
-                else
-                {
-                    Com_PrintError(20, "ERROR: physics preset file [%s] is to big\n", name);
-                    FS_FCloseFile(f);
-                    return 0;
-                }
-            }
-            else
-            {
-                Com_PrintError(20, "ERROR: file [%s] is not a physics preset file\n", name);
-                FS_FCloseFile(f);
-                return 0;
-            }
-        }
-        else
-        {
-            Com_PrintError(20, "ERROR: physics preset '%s' not found\n", name);
-            return 0;
+            Com_PrintError(20, "ERROR: oversized field in physics preset '%s'\n", name);
+            return nullptr;
         }
     }
-    else
-    {
-        Com_PrintError(20, "ERROR: filename '%s' too long\n", dest);
-        return 0;
-    }
-}
 
-void __cdecl PhysPreset_Strcpy(unsigned __int8 *member, const char *keyValue)
-{
-    char v2; // [esp+3h] [ebp-25h]
-    char *v3; // [esp+8h] [ebp-20h]
-    const char *v4; // [esp+Ch] [ebp-1Ch]
-    char *buf; // [esp+20h] [ebp-8h]
+    PhysPresetConfig config;
+    config.preset.gravityScale = 1.0f;
+    if (!ParseConfigStringToStruct(reinterpret_cast<unsigned char *>(&config), physPresetFields,
+                                   ARRAY_COUNT(physPresetFields), buffer, 0, nullptr, nullptr))
+        return nullptr;
 
-    if ( *keyValue )
-    {
-        buf = (char *)physAlloc(strlen(keyValue) + 1);
-        v4 = keyValue;
-        v3 = buf;
-        do
-        {
-            v2 = *v4;
-            *v3++ = *v4++;
-        }
-        while ( v2 );
-        *(unsigned int *)member = (unsigned int)buf;
-    }
-    else
-    {
-        *(unsigned int *)member = (unsigned int)"";
-    }
+    auto &preset = config.preset;
+    // fmin/fmax keep the lower-bound defaults for NaN, as in the original comparisons.
+    preset.mass = static_cast<float>(std::fmin(std::fmax(preset.mass, 1.0f), 2000.0f) * 0.001);
+    preset.gravityScale = std::fmin(std::fmax(preset.gravityScale, 0.01f), 10.0f);
+    if (config.isFrictionInfinity)
+        preset.friction = 1.0e10f;
+
+    void *storage = Alloc(sizeof(PhysPreset));
+    return storage ? new (storage) PhysPreset(preset) : nullptr;
 }
 
 PhysPreset *__cdecl PhysPresetPrecache(const char *name, void *(__cdecl *Alloc)(int))

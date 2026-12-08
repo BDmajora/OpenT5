@@ -831,8 +831,8 @@ void __cdecl MatchRecord_GeneratePooledFileDetails(int controllerIndex)
     }
     else if ( fileDetails->context == FILESHARE_POOLEDFILEDETAILS_FRIEND
                  && selectedPlayerXuid
-                 && selectedPlayerXuid->current.integer
-                 && *(_BYTE *)selectedPlayerXuid->current.integer )
+                 && selectedPlayerXuid->current.string // was current.integer: the low half of the pointer on 64-bit
+                 && *selectedPlayerXuid->current.string )
     {
         xuid = I_atoi64(selectedPlayerXuid->current.string);
     }

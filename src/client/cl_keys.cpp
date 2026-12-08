@@ -490,6 +490,22 @@ void __cdecl Field_AdjustScroll(const ScreenPlacement *scrPlace, field_t *edit)
     }
 }
 
+// mod: whether the first word of a console line is a registered command or dvar
+static bool Console_NamesCommandOrDvar(const char *line)
+{
+    char word[128];
+    int length = 0;
+    while ( *line == ' ' )
+        ++line;
+    while ( line[length] && line[length] != ' ' && line[length] != ';' && length < (int)sizeof(word) - 1 )
+    {
+        word[length] = line[length];
+        ++length;
+    }
+    word[length] = 0;
+    return length && (Cmd_FindCommand(word) || Dvar_FindVar(word));
+}
+
 void __cdecl Console_Key(int localClientNum, int key)
 {
     bool v2; // [esp+8h] [ebp-1Ch]
@@ -520,9 +536,11 @@ void __cdecl Console_Key(int localClientNum, int key)
         {
             Con_Restricted_AddBuf(&g_consoleField.buffer[1]);
         }
-        else if ( Console_IsClientDisconnected()
-                     && I_strnicmp(g_consoleField.buffer, "quit", 4)
-                     && I_strnicmp(g_consoleField.buffer, "kill", 4) )
+        // mod: in zombies a line naming a command or dvar ("cg_fov 90") runs in game too; other text is still chat
+        else if ( (bo1_zombies && bo1_zombies->current.enabled && Console_NamesCommandOrDvar(g_consoleField.buffer))
+                     || (Console_IsClientDisconnected()
+                         && I_strnicmp(g_consoleField.buffer, "quit", 4)
+                         && I_strnicmp(g_consoleField.buffer, "kill", 4)) )
         {
             Con_Restricted_AddBuf(g_consoleField.buffer);
         }
@@ -1237,8 +1255,9 @@ const char *__cdecl Key_KeynumToString(int keynum, int translate)
         return "<KEY NOT FOUND>";
     if ((unsigned int)keynum >= 0x100)
         return "<OUT OF RANGE>";
-    if (translate && (SEH_GetCurrentLanguage() == 1 || SEH_GetCurrentLanguage() == 2) && keynum >= 48 && keynum <= 57)
-        return (const char *)*((_DWORD *)&keynames_localized[92].name + keynum);
+    // The French/German builds read the digit keys' names from a 10-entry string table that followed
+    // keynames_localized in the retail image (the decompile indexes past the end of keynames_localized). That table
+    // is not recovered, so those languages use the plain digit names below like every other language.
     if (keynum > 32 && keynum < 127 && keynum != 34)
     {
         tinystr[0] = toupper(keynum);
@@ -2426,7 +2445,7 @@ int __cdecl CL_GetKeyBindingInternal(
     int bindCount; // [esp+8h] [ebp-4h]
 
     Sys_EnterCriticalSection(CRITSECT_KEY_BINDINGS);
-    (*keyNames)[128] = 0;
+    keyNames[1][0] = 0;
     bindCount = Key_GetCommandAssignmentInternal(localClientNum, command, keys, gamePadOnly, bindNum);
     if ( (unsigned int)bindCount > 2
         && !Assert_MyHandler(
@@ -2444,7 +2463,7 @@ int __cdecl CL_GetKeyBindingInternal(
     {
         Key_KeynumToStringBuf(keys[0], (char *)keyNames, 128);
         if ( bindCount == 2 )
-            Key_KeynumToStringBuf(keys[1], &(*keyNames)[128], 128);
+            Key_KeynumToStringBuf(keys[1], keyNames[1], sizeof(keyNames[1]));
     }
     else
     {

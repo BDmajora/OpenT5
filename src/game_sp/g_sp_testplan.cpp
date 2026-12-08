@@ -103,6 +103,10 @@ struct PlanStep
 
 const PlanStep s_steps[] =
 {
+    { "alcatraz_docks", STEP_USE, "zombie_debris", "script_flag", "enter_zone1", 1000, "enter_zone1", nullptr, nullptr, 0, false, false, 60000 },
+    { "alcatraz_jugg_docks", STEP_USE, "zombie_door", "script_flag", "enter_zone4", 1000, "enter_zone4", nullptr, nullptr, 0, false, false, 90000 },
+    { "alcatraz_cellblock_route", STEP_USE, "zombie_door", "script_flag", "enter_zone5", 1000, "enter_zone5", nullptr, nullptr, 0, false, false, 90000 },
+    { "nuketown_yellow", STEP_USE, "rotating_door", "script_flag", "enter_yellow", 750, "enter_yellow", nullptr, nullptr, 0, false, false, 60000 },
     { "qr", STEP_USE, "zombie_vending", "script_noteworthy", "specialty_quickrevive", 500, nullptr, "specialty_quickrevive", nullptr, 0, false, false, 90000 },
     { "wall_rottweil", STEP_USE, "weapon_upgrade", "zombie_weapon_upgrade", "rottweil72_zm", 1500, nullptr, nullptr, "rottweil72_zm", 0, false, false, 90000 },
     { "wall_m14", STEP_USE, "weapon_upgrade", "zombie_weapon_upgrade", "m14_zm", 1500, nullptr, nullptr, "m14_zm", 0, false, false, 90000 },

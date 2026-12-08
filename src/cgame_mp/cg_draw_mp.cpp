@@ -622,7 +622,7 @@ void __cdecl CG_DrawChatMessages(int localClientNum)
                 }
                 v1 = i % chatHeight;
                 msg = cgs->teamChatMsgs[v1];
-                if ( (cgs_t *)((char *)cgs + v1 * 241) == (cgs_t *)-4128
+                if ( (cgs_t *)((char *)cgs + v1 * 241) == (cgs_t *)-4128 // audit:size-ok decompiled null test of &teamChatMsgs[n]: always false
                     || *msg != '^'
                     || !cgs->teamChatMsgs[v1][1]
                     || cgs->teamChatMsgs[v1][1] == '^'

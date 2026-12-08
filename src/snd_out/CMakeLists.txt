@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.20)
+project(PortableAudio LANGUAGES CXX)
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "The audio backend requires a 64-bit target.")
+endif()
+
+find_package(SDL3 3.2 CONFIG REQUIRED)
+add_library(snd_out STATIC snd_out_sdl.cpp)
+target_include_directories(snd_out PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(snd_out PUBLIC cxx_std_20)
+target_link_libraries(snd_out PRIVATE SDL3::SDL3)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Threads REQUIRED)
+    add_executable(snd_out_test ../../tests/snd_out/snd_out_test.cpp)
+    target_link_libraries(snd_out_test PRIVATE snd_out Threads::Threads)
+    add_test(NAME snd_out COMMAND snd_out_test)
+    set_tests_properties(snd_out PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy" TIMEOUT 10)
+endif()

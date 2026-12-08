@@ -13,9 +13,9 @@ void __cdecl Image_LoadWavelet(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 const unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerPixel);
-void __cdecl Image_SetupFromFile(GfxImage *image, const GfxImageFileHeader *fileHeader, _D3DFORMAT imageFormat);
+void __cdecl Image_SetupFromFile(GfxImage *image, const GfxImageFileHeader *fileHeader, GfxFormat imageFormat);
 unsigned int __cdecl Image_CountMipmapsForFile(const GfxImageFileHeader *fileHeader);
 unsigned __int8 *__cdecl Image_AllocTempMemory(int bytes);
 void __cdecl Image_FreeTempMemory(unsigned __int8 *mem, int bytes);
@@ -23,16 +23,16 @@ void __cdecl Image_LoadBitmap(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerPixel);
 void __cdecl Image_ExpandBgr(const unsigned __int8 *src, unsigned int count, unsigned __int8 *dst);
 void __cdecl Image_LoadDxtc(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerBlock);
-char __cdecl Image_LoadToBuffer(GfxImage *image, bool loadHighmip, unsigned __int8 **imageBuffer, int *bufferSize);
+char __cdecl Image_LoadToBuffer(GfxImage *image, bool loadHighmip, unsigned __int8 **imageBuffer, int *bufferSize, bool *missing);
 unsigned __int8 __cdecl Image_GetPcStreamedMips(GfxImageFileHeader *fileHeader);
 void __cdecl Image_PrintTruncatedFileError(const char *filepath);
 void __cdecl readCallback();
@@ -41,16 +41,18 @@ char __cdecl _Image_LoadFromFileWithReader(
                 bool loadHighmip,
                 int (__cdecl *OpenFileRead)(const char *, int *));
 bool __cdecl Image_LoadFromFile(GfxImage *image, bool loadHighmip);
+bool Image_HasFile(const char *name);
+bool Image_LoadT4FromFile(GfxImage *image);
 char __cdecl Image_LoadFromFileWithReader(
                 GfxImage *image,
                 bool loadHighmip,
                 int (__cdecl *OpenFileRead)(const char *, int *));
-void __cdecl Image_Generate2D(GfxImage *image, unsigned __int8 *pixels, int width, int height, _D3DFORMAT imageFormat);
+void __cdecl Image_Generate2D(GfxImage *image, unsigned __int8 *pixels, int width, int height, GfxFormat imageFormat);
 void __cdecl Image_GenerateCube(
                 GfxImage *image,
                 const unsigned __int8 *(*pixels)[15],
                 int edgeLen,
-                _D3DFORMAT imageFormat,
+                GfxFormat imageFormat,
                 unsigned int mipCount);
 void __cdecl Image_LoadWhite(GfxImage *image);
 void __cdecl Image_LoadSolid(

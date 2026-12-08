@@ -1,6 +1,8 @@
 #pragma once
 #include "cscr_main.h"
 #include "cscr_variable.h"
+#include <climits>
+#include <new>
 
 struct scr_localVar_t // sizeof=0x8
 {                                       // XREF: scr_block_s/r
@@ -25,16 +27,19 @@ enum ParseToken_t : __int32;
 union sval_u // sizeof=0x4
 {                                       // XREF: GetExpressionCount(sval_u)+D/r
                                         // Scr_GetBuiltin(scriptInstance_t,sval_u)+3/r ...
+    // node = nullptr first: the union is pointer-sized, so an int store alone would leave the upper half undefined
     sval_u()
     {
-        intValue = 0;
+        node = nullptr;
     }
     sval_u(int val)
     {
+        node = nullptr;
         intValue = val;
     }
     sval_u(unsigned int val)
     {
+        node = nullptr;
         sourcePosValue = val;
     }
     //unsigned __int8 type;
@@ -168,9 +173,12 @@ public:
 class Scr_ScriptWindow : public UI_LinesComponent // sizeof=0x20
 {
 public:
-    void *operator new(unsigned int size)
+    void *operator new(size_t size)
     {
-        return Hunk_UserAlloc(g_DebugHunkUser, size, 4, "Scr_ScriptWindow");
+        if (size <= INT_MAX)
+            if (void *memory = Hunk_UserAlloc(g_DebugHunkUser, static_cast<int>(size), alignof(Scr_ScriptWindow), "Scr_ScriptWindow"))
+                return memory;
+        throw std::bad_alloc();
     }
     void operator delete(void *ptr)
     {
@@ -493,7 +501,7 @@ void __cdecl Scr_SetElementRefText(scriptInstance_t inst, Scr_WatchElement_s *el
 void __cdecl Scr_DeltaElementRefText(Scr_WatchElement_s *element, const char *oldRefText, char *fieldText);
 void __cdecl Scr_ConnectElementChildren(Scr_WatchElement_s *parentElement);
 void __cdecl Scr_SortElementChildren(scriptInstance_t inst, Scr_WatchElement_s *parentElement);
-int __cdecl CompareThreadElements(int *arg1, int *arg2);
+int __cdecl CompareThreadElements(Scr_WatchElement_s *const *arg1, Scr_WatchElement_s *const *arg2);
 Scr_WatchElement_s *__cdecl Scr_CreateWatchElement(
     scriptInstance_t inst,
     char *text,

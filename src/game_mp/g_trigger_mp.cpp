@@ -3,6 +3,7 @@
 #include "g_main_mp.h"
 #include "g_spawn_mp.h"
 #include <clientscript/scr_const.h>
+#include <database/t4/t4_convert.h>
 #include <server/sv_game.h>
 #include "g_utils_mp.h"
 #include <server/sv_world.h>
@@ -161,6 +162,9 @@ void __cdecl SP_trigger_radius(gentity_s *ent, SpawnVar *spawnVar)
         height = Scr_GetFloat(4u, SCRIPTINSTANCE_SERVER);
     }
     init_trigger_radius(ent, radius, height);
+    // Legacy buildable scripts attach a dynamically spawned radius to its bench.
+    if (!spawnVar && T4_ScriptCompatActive())
+        ent->flags |= FL_SUPPORTS_LINKTO;
     ent->handler = 4;
     InitTriggerWait(ent, 64, spawnVar);
     SV_LinkEntity(ent);

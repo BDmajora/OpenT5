@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <cstdio>
 
 unsigned int __cdecl FS_FileRead(void *ptr, unsigned int len, FILE *stream);
@@ -14,3 +15,14 @@ int __cdecl FS_FileSeek(FILE *file, int offset, int whence);
 int __cdecl FileWrapper_Seek(FILE *h, int offset, int origin);
 int __cdecl FS_FileGetFileSize(FILE *file);
 int __cdecl FileWrapper_GetFileSize(FILE *h);
+
+inline int64_t FileWrapper_Tell(FILE *file)
+{
+    if (!file)
+        return -1;
+#if defined(_WIN32)
+    return _ftelli64(file);
+#else
+    return ftello(file);
+#endif
+}

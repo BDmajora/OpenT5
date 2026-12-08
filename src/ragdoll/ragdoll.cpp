@@ -11,6 +11,9 @@
 #include <qcommon/com_clients.h>
 #include <qcommon/cmd.h>
 
+#include <array>
+#include <limits>
+
 const dvar_t *ragdoll_enable;
 const dvar_t *ragdoll_debug;
 const dvar_t *ragdoll_fps;
@@ -32,6 +35,56 @@ phys_free_list<RagdollBody> g_ragdoll_body_pool;
 RagdollDef ragdollDefs[RAGDOLL_MAX_DEFS];
 
 bool ragdollInited;
+
+namespace
+{
+
+constexpr int maxRagdollBodies = 32;
+
+struct RagdollHandleSlot
+{
+    RagdollBody *body = nullptr;
+    int handle = 0;
+};
+
+std::array<RagdollHandleSlot, maxRagdollBodies> ragdollHandles;
+
+int RegisterRagdollBody(RagdollBody *body)
+{
+    RagdollHandleSlot *available = nullptr;
+    for (auto &slot : ragdollHandles)
+    {
+        if (slot.body == body)
+            return slot.handle;
+        if (!slot.body && !available)
+            available = &slot;
+    }
+
+    iassert(available);
+    if (!available)
+        return 0;
+    const int firstHandle = static_cast<int>(available - ragdollHandles.data()) + 1;
+    available->handle = available->handle > 0 && available->handle <= (std::numeric_limits<int>::max)() - maxRagdollBodies
+        ? available->handle + maxRagdollBodies : firstHandle;
+    available->body = body;
+    return available->handle;
+}
+
+RagdollHandleSlot *FindRagdollSlot(int handle)
+{
+    if (handle <= 0)
+        return nullptr;
+    auto &slot = ragdollHandles[(handle - 1) % maxRagdollBodies];
+    return slot.handle == handle && slot.body ? &slot : nullptr;
+}
+
+} // namespace
+
+RagdollBody *__cdecl Ragdoll_HandleBody(int handle)
+{
+    auto *slot = FindRagdollSlot(handle);
+    return slot ? slot->body : nullptr;
+}
 
 void __cdecl Ragdoll_DebugDraw()
 {
@@ -112,8 +165,8 @@ void __cdecl Ragdoll_GetRootOrigin(int ragdollHandle, float *origin)
     RagdollBody *body; // [esp+0h] [ebp-4h]
 
     body = (RagdollBody *)Ragdoll_HandleBody(ragdollHandle);
-
-    iassert(body && Ragdoll_BodyInUse(body));
+    if ( !body )
+        return;
 
     if ( Ragdoll_BodyPoseValid(body) )
         Ragdoll_BodyRootOrigin(body, origin);
@@ -140,14 +193,13 @@ bool __cdecl Ragdoll_BodyHasPhysics(RagdollBody *body)
     return body->state >= BS_DOBJ_WAIT && body->state <= BS_RUNNING;
 }
 
-const RagdollBody *__cdecl Ragdoll_CreateRagdollForDObj(
+int __cdecl Ragdoll_CreateRagdollForDObj(
                 int localClientNum,
                 int ragdollDef,
                 int dobj,
                 bool reset,
                 bool share)
 {
-    const RagdollBody *ragdoll; // [esp+0h] [ebp-8h]
     RagdollBody *body; // [esp+4h] [ebp-4h]
 
     iassert(dobj != DOBJ_HANDLE_NONE);
@@ -160,18 +212,17 @@ const RagdollBody *__cdecl Ragdoll_CreateRagdollForDObj(
 
     if ( share )
     {
-        ragdoll = Ragdoll_ReferenceDObjBody(dobj);
-        if ( !ragdoll )
-            ragdoll = Ragdoll_GetUnusedBody();
+        body = Ragdoll_ReferenceDObjBody(dobj);
+        if ( !body )
+            body = Ragdoll_GetUnusedBody();
     }
     else
     {
-        ragdoll = Ragdoll_GetUnusedBody();
+        body = Ragdoll_GetUnusedBody();
     }
 
-    if ( ragdoll )
+    if ( body )
     {
-        body = (RagdollBody *)Ragdoll_HandleBody((int)ragdoll);
         if ( reset )
             Ragdoll_BodyNewState(body, BS_DEAD);
         if ( body->state == BS_DEAD )
@@ -181,7 +232,7 @@ const RagdollBody *__cdecl Ragdoll_CreateRagdollForDObj(
             body->localClientNum = localClientNum;
             Ragdoll_BodyNewState(body, BS_DOBJ_WAIT);
         }
-        return ragdoll;
+        return RegisterRagdollBody(body);
     }
     else
     {
@@ -194,7 +245,7 @@ RagdollBody *__cdecl Ragdoll_GetUnusedBody()
 {
     RagdollBody *body; // [esp+1Ch] [ebp-4h]
 
-    if ( g_ragdoll_body_pool.m_list_count >= 32 )
+    if ( g_ragdoll_body_pool.m_list_count >= maxRagdollBodies )
         return 0;
 
     //body = phys_free_list<RagdollBody>::add(&g_ragdoll_body_pool, 0, "phys_free_list error: out of memory.");
@@ -300,8 +351,8 @@ void __cdecl Ragdoll_Remove(int ragdoll)
     RagdollBody *body; // [esp+0h] [ebp-4h]
 
     body = (RagdollBody *)Ragdoll_HandleBody(ragdoll);
-
-    iassert(Ragdoll_BodyInUse(body));
+    if ( !body )
+        return;
 
     if ( body->references == 1 )
     {
@@ -316,15 +367,15 @@ void __cdecl Ragdoll_Remove(int ragdoll)
 
 void __cdecl Ragdoll_FreeBody(int ragdollBody)
 {
-    RagdollBody *body; // [esp+24h] [ebp-4h]
-
-    body = (RagdollBody *)Ragdoll_HandleBody(ragdollBody);
-
-    iassert(body);
+    auto *slot = FindRagdollSlot(ragdollBody);
+    if ( !slot )
+        return;
+    auto *body = slot->body;
     iassert(body->references == 1);
 
     Ragdoll_BodyNewState(body, BS_DEAD);
     body->references = 0;
+    slot->body = nullptr;
 
     //phys_free_list<RagdollBody>::remove(&g_ragdoll_body_pool, body);
     g_ragdoll_body_pool.remove(body);

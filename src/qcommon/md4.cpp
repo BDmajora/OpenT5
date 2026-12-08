@@ -80,11 +80,13 @@ void __cdecl Encode(unsigned __int8 *output, unsigned int *input, unsigned int l
     unsigned int i; // [esp+4h] [ebp-4h]
 
     i = 0;
-    for (j = 0; j < len; j += 4)
+    for (j = 0; j + 3 < len; j += 4)
     {
-        *(_WORD *)&output[j] = input[i];
-        output[j + 2] = BYTE2(input[i]);
-        output[j + 3] = HIBYTE(input[i++]);
+        const unsigned int word = input[i++];
+        output[j] = static_cast<unsigned __int8>(word);
+        output[j + 1] = static_cast<unsigned __int8>(word >> 8);
+        output[j + 2] = static_cast<unsigned __int8>(word >> 16);
+        output[j + 3] = static_cast<unsigned __int8>(word >> 24);
     }
 }
 
@@ -94,8 +96,9 @@ void __cdecl Decode(unsigned int *output, unsigned __int8 *input, unsigned int l
     unsigned int i; // [esp+4h] [ebp-4h]
 
     i = 0;
-    for (j = 0; j < len; j += 4)
-        output[i++] = (input[j + 3] << 24) | (input[j + 2] << 16) | *(unsigned __int16 *)&input[j];
+    for (j = 0; j + 3 < len; j += 4)
+        output[i++] = ((unsigned int)input[j + 3] << 24) | ((unsigned int)input[j + 2] << 16)
+            | ((unsigned int)input[j + 1] << 8) | input[j];
 }
 
 void __cdecl MD4Init(MD4_CTX *context)
@@ -130,7 +133,8 @@ void __cdecl MD4Update(MD4_CTX *context, unsigned __int8 *input, unsigned int in
             MD4Transform(context->state, &input[i]);
         index = 0;
     }
-    memcpy(&context->buffer[index], &input[i], inputLen - i);
+    if (inputLen > i)
+        memcpy(&context->buffer[index], &input[i], inputLen - i);
 }
 
 void __cdecl MD4Final(unsigned __int8 *digest, MD4_CTX *context)

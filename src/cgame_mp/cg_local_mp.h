@@ -956,7 +956,7 @@ struct __declspec(align(128)) cg_s // sizeof=0x71C80
         // padding byte
         // padding byte
 };
-//static_assert(sizeof(cg_s) == 0x71C80);
+//LAYOUT32_ASSERT(sizeof(cg_s) == 0x71C80);
 
 
 struct cgMedia_t // sizeof=0x31BC

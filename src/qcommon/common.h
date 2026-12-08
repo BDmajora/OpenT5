@@ -55,9 +55,9 @@ struct SpawnVar // sizeof=0xA0C
 struct __declspec(align(8)) SysInfo // sizeof=0x260
 {                                                                             // XREF: .data:sys_info/r
                                                                                 // ?Com_SetRecommended@@YAXHH@Z/r
-        long double cpuGHz;                                 // XREF: Sys_RegisterInfoDvars+DA/r
+        double cpuGHz; // MSVC long double                                 // XREF: Sys_RegisterInfoDvars+DA/r
                                                                                 // Sys_Init(void)+1B7/r ...
-        long double configureGHz;                     // XREF: Com_SetRecommended(int,int)+31/r
+        double configureGHz; // MSVC long double                     // XREF: Com_SetRecommended(int,int)+31/r
                                                                                 // Com_SetRecommended(int,int)+41/w ...
         int logicalCpuCount;                                // XREF: Sys_Init(void)+13F/r
                                                                                 // Sys_Init(void)+165/r ...
@@ -124,8 +124,8 @@ void Com_Printf(int channel, const char *fmt, ...);
 void Com_DPrintf(int channel, const char *fmt, ...);
 void Com_PrintError(int channel, const char *fmt, ...);
 void Com_PrintWarning(int channel, const char *fmt, ...);
-void __cdecl Com_Shutdown(const char *finalmsg);
-void __cdecl Com_ShutdownInternal(const char *finalmsg);
+void __cdecl Com_Shutdown(const char *finalmsg, bool restartRenderer = false);
+void __cdecl Com_ShutdownInternal(const char *finalmsg, bool restartRenderer = false);
 void __cdecl Com_InitDynamicRender();
 void __cdecl Com_InitDynamicMemorySystems();
 void __cdecl Com_ShutdownDynamicMemorySystems();
@@ -236,7 +236,7 @@ const char *__cdecl CS_DisplayName(const clientState_s *cs, int type);
 int __cdecl Com_GetPrivateClients();
 void Com_Printf_NoFilter(const char *fmt, ...);
 
-#include <xmmintrin.h>  // SSE
+#include <platform/psimd.h>
 
 //
 // The default x87 rounding mode for floating point to integer is Round to nearest Even (Banker's rounding)
@@ -307,7 +307,9 @@ extern const dvar_t *com_maxfps;
 extern const dvar_t *arcademode;
 extern const dvar_t *zombiemode;
 extern const dvar_t *bo1_zombies; // zombies: boot with the SP code zones
+extern const dvar_t *bo1_zombies_map; // zombies: boot straight into this zombies map instead of the front end
 extern const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = off)
+void __cdecl Com_ModFov_PlayerSet(const struct dvar_s *dvar); // mod: console / bind cg_fov
 void __cdecl Com_ModFov_SaveShared(float value);
 extern const dvar_t *legacy_zombiemode;
 extern const dvar_t *zombieStopSplitScreen;

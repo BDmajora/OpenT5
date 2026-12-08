@@ -122,7 +122,7 @@ unsigned int __cdecl R_DrawXModelSurfLitInternal(
             break;
         v5 = 4 * LOWORD(drawSurf.packed);
         modelSurf = (const GfxModelRigidSurface *)&data->surfsBuffer[v5];
-        if (*(unsigned __int16 *)&data->surfsBuffer[v5 + 14] != baseGfxEntIndex)
+        if (modelSurf->surf.info.gfxEntIndex != baseGfxEntIndex)
         {
             if (R_DrawXModelSurfCheckBreak(
                 modelSurf->surf.info.gfxEntIndex,
@@ -158,7 +158,7 @@ void __cdecl R_GetWorldMatrixForModelSurf(const GfxModelRigidSurface *modelSurf,
     float scale; // [esp+64h] [ebp-18h]
     float4 scaleVec; // [esp+68h] [ebp-14h]
 
-    quat = *(float4 *)modelSurf->placement.base.quat;
+    memcpy(quat.v, modelSurf->placement.base.quat, sizeof(quat.v)); // the placement is only 4-byte aligned
     if ( !Vec4IsNormalized(quat.v)
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\universal\\com_vector4_novec.h",
@@ -220,7 +220,7 @@ void __cdecl R_GetWorldMatrixForModelSurf(const GfxModelRigidSurface *modelSurf,
 void __cdecl R_DrawXModelRigidModelSurf(GfxCmdBufContext context, XSurface *xsurf)
 {
     GfxCmdBufSourceState *ActiveWorldMatrix; // eax
-    IDirect3DIndexBuffer9 *ib; // [esp+4h] [ebp-10h]
+    GfxBufferObj *ib; // [esp+4h] [ebp-10h]
     GfxDrawPrimArgs args; // [esp+8h] [ebp-Ch] BYREF
 
     if ( !xsurf
@@ -332,7 +332,7 @@ unsigned int __cdecl R_DrawXModelSurfCameraInternal(
             break;
         v4 = 4 * LOWORD(drawSurf.packed);
         modelSurf = (const GfxModelRigidSurface *)&data->surfsBuffer[v4];
-        if (*(unsigned __int16 *)&data->surfsBuffer[v4 + 14] != baseGfxEntIndex)
+        if (modelSurf->surf.info.gfxEntIndex != baseGfxEntIndex)
         {
             if (R_DrawXModelSurfCheckBreak(
                 modelSurf->surf.info.gfxEntIndex,

@@ -47,7 +47,7 @@ void __cdecl SMC_FreeCachedSurface_r(
 void __cdecl R_CacheStaticModelIndices(unsigned int smodelIndex, unsigned int lod, unsigned int cacheBaseVertIndex);
 void __cdecl R_InitStaticModelCache();
 void *R_AllocStaticModelCache();
-unsigned int SMC_ClearCache();
+void SMC_ClearCache();
 void __cdecl R_FlushStaticModelCache();
 void __cdecl R_ClearAllStaticModelCacheRefs();
 void __cdecl R_UncacheStaticModel(unsigned int smodelIndex);

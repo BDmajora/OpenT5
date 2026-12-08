@@ -244,7 +244,7 @@ void __cdecl UI_Gametype_WriteDvarChunk(MemoryFile *memFile, char *dvarName)
                 MemFile_WriteInt(memFile, dvar->current.integer);
                 break;
             case DVAR_TYPE_STRING:
-                MemFile_WriteCString(memFile, (char *)dvar->current.integer);
+                MemFile_WriteCString(memFile, (char *)dvar->current.string);
                 break;
             case DVAR_TYPE_COLOR:
                 MemFile_WriteByte(memFile, dvar->current.color[0]);
@@ -1937,7 +1937,9 @@ void __cdecl UI_Gametype_Custom_UploadToFileShare(
     s_fileShareBuffer = writeFileInfo.fileData;
     writeFileInfo.tags = 0;
     writeFileInfo.fileName = fileName;
-    memset(&writeFileInfo.thumbData, 0, 12);
+    writeFileInfo.thumbData = 0;
+    writeFileInfo.thumbDataSize = 0;
+    writeFileInfo.numTags = 0;
     writeFileInfo.dataCallback = 0;
     writeFileInfo.successCallback = UI_Gametype_Custom_UploadToFileShareSuccess;
     writeFileInfo.failureCallback = (void (__cdecl *)(int))UI_Gametype_Custom_UploadToFileShareFailure;

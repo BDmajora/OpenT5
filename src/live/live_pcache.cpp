@@ -22,8 +22,8 @@ PCacheEntry s_entries[256];
 
 PCacheComponentPool s_componentPools[2] =
 {
-  { 256, 288, &s_publicProfiles, 600u, NULL },
-  { 32, 432, &s_playerEmblems, 600u, &PCache_ReleasePlayerEmblem }
+  { 256, sizeof(PCachePublicProfile), &s_publicProfiles, 600u, NULL },
+  { 32, sizeof(PCachePlayerEmblem), &s_playerEmblems, 600u, &PCache_ReleasePlayerEmblem }
 };
 
 __int64 __cdecl PCache_Time()
@@ -430,13 +430,16 @@ void __cdecl PCache_InvalidateComponent(PCacheComponent *component)
 
 void __cdecl PCache_ReleasePlayerEmblem(PCacheComponent *comp)
 {
-    if ( LODWORD(comp[13].xuid) )
-        CL_CompositePushCancel(comp[13].xuid);
-    if ( HIDWORD(comp[13].xuid) )
-        CL_CompositeReleaseImage((GfxImage *)HIDWORD(comp[13].xuid));
-    HIDWORD(comp[13].xuid) = 0;
-    comp[13].type = 0;
-    LODWORD(comp[13].xuid) = 0;
+    // comp is the PCachePlayerEmblem's leading component (the decompile addressed jobID/image as comp[13].xuid and
+    // backgroundID as comp[13].type)
+    PCachePlayerEmblem *emblem = (PCachePlayerEmblem *)comp;
+    if ( emblem->jobID )
+        CL_CompositePushCancel(emblem->jobID);
+    if ( emblem->image )
+        CL_CompositeReleaseImage(emblem->image);
+    emblem->image = 0;
+    emblem->backgroundID = 0;
+    emblem->jobID = 0;
 }
 
 void __cdecl PCache_BatchUpdatePlayerEmblems(int controllerIndex, PCachePlayerEmblem *emblems, int count)

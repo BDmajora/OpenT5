@@ -4,6 +4,14 @@
 struct GfxImage;
 union GfxTexture;
 
+// GfxImage::category values the lost-device paths test
+enum ImageCategory : __int32
+{
+    IMG_CATEGORY_UNKNOWN = 0x0,
+    IMG_CATEGORY_LOAD_FROM_FILE = 0x3,
+    IMG_CATEGORY_FIRST_UNMANAGED = 0x5,
+};
+
 enum MapType : __int32
 {                                       // ...
     MAPTYPE_NONE = 0x0,
@@ -56,8 +64,8 @@ void __cdecl Image_Create2DTexture_PC(
                 unsigned __int16 height,
                 unsigned int mipmapCount,
                 int imageFlags,
-                _D3DFORMAT imageFormat);
-unsigned int __cdecl Image_GetUsage(int imageFlags, _D3DFORMAT imageFormat);
+                GfxFormat imageFormat);
+unsigned int __cdecl Image_GetUsage(int imageFlags, GfxFormat imageFormat);
 void __cdecl Image_Create3DTexture_PC(
                 GfxImage *image,
                 unsigned __int16 width,
@@ -65,17 +73,17 @@ void __cdecl Image_Create3DTexture_PC(
                 unsigned __int16 depth,
                 unsigned int mipmapCount,
                 int imageFlags,
-                _D3DFORMAT imageFormat);
+                GfxFormat imageFormat);
 void __cdecl Image_CreateCubeTexture_PC(
                 GfxImage *image,
                 unsigned __int16 edgeLen,
                 unsigned int mipmapCount,
-                _D3DFORMAT imageFormat);
+                GfxFormat imageFormat);
 void __cdecl Image_SetupRenderTarget(
                 GfxImage *image,
                 unsigned __int16 width,
                 unsigned __int16 height,
-                _D3DFORMAT imageFormat);
+                GfxFormat imageFormat);
 void __cdecl Image_PicmipForSemantic(unsigned __int8 semantic, Picmip *picmip);
 void __cdecl R_DelayLoadImage(XAssetHeader header, void *data);
 char __cdecl Image_AssignDefaultTexture(GfxImage *image);
@@ -99,14 +107,14 @@ void __cdecl Image_Rebuild(GfxImage *image);
 void __cdecl Image_UpdatePicmip(GfxImage *image);
 void __cdecl Image_Reload(GfxImage *image);
 void __cdecl R_EnumImages(void (__cdecl *func)(struct GfxImage *, void *), void *data);
-IDirect3DSurface9 *__cdecl Image_GetSurface(GfxImage *image);
+GfxSurfaceObj *__cdecl Image_GetSurface(GfxImage *image);
 void __cdecl R_SetPicmip();
 void __cdecl R_InitImages();
 GfxImage *R_InitRawImage();
 GfxImage *R_InitCodeImages();
 void __cdecl R_ImageList_Output();
 bool __cdecl imagecompare(GfxImage *image1, GfxImage *image2);
-_D3DFORMAT __cdecl R_ImagePixelFormat(GfxImage *image);
+GfxFormat __cdecl R_ImagePixelFormat(GfxImage *image);
 void __cdecl R_DownsampleMipMapBilinear(
                 const unsigned __int8 *src,
                 int srcWidth,

@@ -1,4 +1,5 @@
 #include "files.h"
+#include <platform/pcompat_paths.h>
 #include <cstdio>
 #include <universal/com_files.h>
 #include <universal/com_fileaccess.h>
@@ -16,7 +17,7 @@ int __cdecl FS_SV_FileExists(char *file, char *dir)
     FILE *f; // [esp+4h] [ebp-10Ch]
     char testpath[260]; // [esp+8h] [ebp-108h] BYREF
 
-    FS_BuildOSPath((char *)fs_homepath->current.integer, dir, file, testpath);
+    FS_BuildOSPath((char *)fs_homepath->current.string, dir, file, testpath);
     f = FS_FileOpenReadBinary(testpath);
     if ( !f )
         return 0;
@@ -43,9 +44,9 @@ int __cdecl FS_SV_FOpenFileWrite(char *filename, char *dir)
 
 int __cdecl FS_SV_FOpenFileRead(char *filename, char *dir, int *fp)
 {
-    _iobuf *Binary; // eax
-    _iobuf *v5; // eax
-    _iobuf *v6; // eax
+    FILE *Binary; // eax
+    FILE *v5; // eax
+    FILE *v6; // eax
     char ospath[260]; // [esp+0h] [ebp-110h] BYREF
     const char *basepath; // [esp+108h] [ebp-8h]
     int f; // [esp+10Ch] [ebp-4h]
@@ -65,7 +66,7 @@ int __cdecl FS_SV_FOpenFileRead(char *filename, char *dir, int *fp)
     fsh[f].handleFiles.file.o = Binary;
     if (!fsh[f].handleFiles.file.o && I_stricmp(fs_homepath->current.string, fs_basepath->current.string))
     {
-        FS_BuildOSPath((char *)fs_basepath->current.integer, dir, filename, ospath);
+        FS_BuildOSPath((char *)fs_basepath->current.string, dir, filename, ospath);
         if (fs_debug->current.integer)
             Com_Printf(10, "FS_SV_FOpenFileRead (fs_basepath): %s\n", ospath);
         v5 = FS_FileOpenReadBinary(ospath);
@@ -73,7 +74,7 @@ int __cdecl FS_SV_FOpenFileRead(char *filename, char *dir, int *fp)
     }
     if (!fsh[f].handleFiles.file.o)
     {
-        FS_BuildOSPath((char *)fs_cdpath->current.integer, dir, filename, ospath);
+        FS_BuildOSPath((char *)fs_cdpath->current.string, dir, filename, ospath);
         if (fs_debug->current.integer)
             Com_Printf(10, "FS_SV_FOpenFileRead (fs_cdpath) : %s\n", ospath);
         v6 = FS_FileOpenReadBinary(ospath);
@@ -82,8 +83,15 @@ int __cdecl FS_SV_FOpenFileRead(char *filename, char *dir, int *fp)
     if (fsh[f].handleFiles.file.o)
     {
         I_strncpyz(fsh[f].name, filename, 256);
+        const int length = FS_filelength(f);
+        if (length < 0)
+        {
+            FS_FCloseFile(f);
+            *fp = 0;
+            return 0;
+        }
         *fp = f;
-        return FS_filelength(f);
+        return length;
     }
     else
     {
@@ -106,7 +114,7 @@ void __cdecl FS_SV_Rename(char *from, char *to, char *dir)
     FS_BuildOSPath((char *)basepath, dir, to, to_ospath);
     if ( fs_debug->current.integer )
         Com_Printf(10, "FS_SV_Rename: %s --> %s\n", from_ospath, to_ospath);
-    if ( rename(from_ospath, to_ospath) )
+    if ( Sys_PlatRename(from_ospath, to_ospath) )
     {
         FS_CopyFile(from_ospath, to_ospath);
         FS_Remove(from_ospath);
@@ -449,9 +457,8 @@ FS_SERVER_COMPARE_RESULT __cdecl FS_CompareIwds(char *needediwds, int len, int d
     userMapDirAdded = 0;
     string = fs_gameDirVar->current.string;
     v7 = string + 1;
-    v9 = (unsigned int)&string[strlen(string) + 1];
-    gameDirNameLength = v9 - (unsigned int)v7;
-    isBaseDir = v9 == (unsigned int)v7;
+    gameDirNameLength = (int)strlen(string);
+    isBaseDir = gameDirNameLength == 0;
     for ( i = 0; i < fs_numServerReferencedIwds; ++i )
     {
         haveiwd = 0;
@@ -540,10 +547,10 @@ FS_SERVER_COMPARE_RESULT __cdecl FS_CompareFFs(char *neededFFs, int len, int dls
         fileSize = DB_FileSize(ffName, FFD_DEFAULT);
         if ( !fileSize )
         {
-            v5 = fs_usermapDir && *(_BYTE *)fs_usermapDir->current.integer;
+            v5 = fs_usermapDir && *fs_usermapDir->current.string;
             if ( !v5 || I_strnicmp(fs_serverReferencedFFNames[i], "usermaps", 8) )
             {
-                v4 = fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer;
+                v4 = fs_gameDirVar && *fs_gameDirVar->current.string;
                 if ( !v4 || I_strnicmp(fs_serverReferencedFFNames[i], "mods", 4) )
                 {
                     ffName = fs_serverReferencedFFNames[i];
@@ -717,7 +724,7 @@ void __cdecl FS_ReferencedIwds(const char **checksums, const char **names)
         I_strncat(info8, 0x4000, "/");
         I_strncat(info8, 0x4000, iwd->iwdBasename);
     }
-    if ( *(_BYTE *)fs_gameDirVar->current.integer )
+    if ( *fs_gameDirVar->current.string )
     {
         for ( search = fs_searchpaths; search; search = search->next )
         {
@@ -876,7 +883,7 @@ LABEL_34:
     {
         Com_DPrintf(10, "Connected to a pure server.\n");
         Com_Memcpy(fs_serverIwds, src, 4 * fs_numServerIwds);
-        Com_Memcpy(fs_serverIwdNames, s0, 4 * fs_numServerIwds);
+        Com_Memcpy(fs_serverIwdNames, s0, sizeof(fs_serverIwdNames[0]) * fs_numServerIwds);
         fs_fakeChkSum = 0;
     }
     return v10;
@@ -941,7 +948,15 @@ int __cdecl FS_ServerSetReferencedFiles(
         if ( d > maxFiles )
             d = maxFiles;
         if ( c != d )
-            Com_Error(ERR_DROP, "file sum/name mismatch");
+        {
+            // mod: a mod folder with spaces in its name ("mods/Nuketown Remastered 1.2/...") splits its iwd names
+            // into several tokens. The names only name downloads; the sums are what is checked.
+            Com_PrintWarning(10, "referenced iwd names do not match their sums (%d names, %d sums): ignoring the names\n", d, c);
+            Cmd_EndTokenizedString();
+            for ( ia = 0; ia < c; ++ia )
+                fs_names[ia] = CopyString("", "FS_ServerSetReferencedFiles", 11, SCRIPTINSTANCE_SERVER);
+            return c;
+        }
         for ( ia = 0; ia < d; ++ia )
         {
             v6 = (char *)Cmd_Argv(ia);
@@ -967,7 +982,7 @@ void __cdecl FS_ServerSetReferencedFFs(const char *FFSums, const char *FFNames)
                                                                 fs_serverReferencedFFNames);
 }
 
-char basename[64];
+char fs_mapBaseName[64];
 char *__cdecl FS_GetMapBaseName(char *mapname)
 {
     unsigned int v2; // [esp+0h] [ebp-18h]
@@ -982,13 +997,13 @@ char *__cdecl FS_GetMapBaseName(char *mapname)
     len = v2;
     if ( !I_stricmp(&mapname[v2 - 3], "bsp") )
         len = v2 - 7;
-    memcpy((unsigned __int8 *)basename, (unsigned __int8 *)mapname, len);
-    basename[len] = 0;
+    memcpy((unsigned __int8 *)fs_mapBaseName, (unsigned __int8 *)mapname, len);
+    fs_mapBaseName[len] = 0;
     for ( c = 0; c < len; ++c )
     {
-        if ( basename[c] == 37 )
-            basename[c] = 95;
+        if ( fs_mapBaseName[c] == 37 )
+            fs_mapBaseName[c] = 95;
     }
-    return basename;
+    return fs_mapBaseName;
 }
 

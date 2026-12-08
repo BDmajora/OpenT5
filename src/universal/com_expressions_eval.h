@@ -390,7 +390,7 @@ char __cdecl GetCurrentIndex(
                 OperandStack *dataStack,
                 Operand *result,
                 int *challengeNum,
-                operandInternalDataUnion *milestoneType,
+                int *milestoneType,
                 char *challengeType);
 void __cdecl GetCurrentChallengeXpReward(int localClientNum, itemDef_s *item, OperandStack *dataStack);
 char __cdecl GetCurrentIndexOfHighlightedFeeder(
@@ -546,7 +546,7 @@ char __cdecl GetExpressionStringInt(
                 itemDef_s *item,
                 ExpressionStatement *statement,
                 char **outString,
-                operandInternalDataUnion *outInt);
+                int *outInt);
 char *__cdecl GetExpressionResultStringCompile(
                 int localClientNum,
                 itemDef_s *item,

@@ -199,7 +199,7 @@ void __cdecl iSND_ReleaseStreamBuffer(unsigned int streamVoice, unsigned int buf
     iassert(streamVoice < SND_MAX_STREAM_VOICES);
     iassert(bufferIndex < StreamVoice::BUFFER_COUNT);
 
-    releaseWindow = (char *)InterlockedExchange((volatile unsigned int *)&g_sd.streamVoices[streamVoice].buffers[bufferIndex].pAudioData, 0);
+    releaseWindow = (char *)InterlockedExchangePointer((void *volatile *)&g_sd.streamVoices[streamVoice].buffers[bufferIndex].pAudioData, (void *)0);
 
     if (releaseWindow)
     {
@@ -336,10 +336,14 @@ LABEL_11:
             buffer->AudioBytes = size;
             iassert(!buffer->pAudioData);
             buffer->pAudioData = (const unsigned __int8 *)data;
-            buffer->pContext = (void *)(bufferIndex | (streamVoice << 8));
+            buffer->pContext = (void *)(uintptr_t)(bufferIndex | (streamVoice << 8));
 
             err = g_sd.voices[voiceIndex]->SubmitSourceBuffer(buffer, header->format != SND_ASSET_FORMAT_WMA ? 0 : &bufferWMA);
-            iassert(err == S_OK); // ADD
+            if (FAILED(err))
+            {
+                iSND_ChannelError(voiceIndex);
+                return;
+            }
             break;
         case SND_STREAM_STARVING:
             return;
@@ -400,6 +404,8 @@ int __cdecl iSND_CreateVoice(int voiceIndex, const snd_asset *snd, int isLooping
     WAVEFORMATEX *wfx = isADPCM ? &AWFT.wfx : &WFXE.Format;
     wfx->nChannels = snd->channel_count;
     format = snd->format;
+    const bool importedWma = format == SND_ASSET_FORMAT_WMA_IMPORTED;
+    const bool isWma = format == SND_ASSET_FORMAT_WMA || importedWma;
 
     if (format)
     {
@@ -417,18 +423,18 @@ int __cdecl iSND_CreateVoice(int voiceIndex, const snd_asset *snd, int isLooping
         }
         else
         {
-            if (format != SND_ASSET_FORMAT_WMA)
+            if (!isWma)
             {
                 Com_PrintError(9, "invalid asset for alias %s\n", g_snd.voice[voiceIndex].alias->name);
                 return 0;
             }
-            iassert(!isStreaming);
-            iassert(snd->seek_table);
+            if (isStreaming || !snd->seek_table)
+                return 0;
 
             wfx->wFormatTag = 353;
-            wfx->nBlockAlign = isStereo ? 4096 : 2230;
+            wfx->nBlockAlign = importedWma ? snd->block_size : (isStereo ? 4096 : 2230);
             wfx->nSamplesPerSec = snd->frame_rate;
-            wfx->nAvgBytesPerSec = 6000 * snd->channel_count;
+            wfx->nAvgBytesPerSec = importedWma ? snd->wma_average_bytes_per_second : 6000 * snd->channel_count;
             wfx->wBitsPerSample = 16;
             wfx->cbSize = 0;
         }
@@ -436,11 +442,11 @@ int __cdecl iSND_CreateVoice(int voiceIndex, const snd_asset *snd, int isLooping
     else
     {
         wfx->wFormatTag = 1;
-        wfx->nBlockAlign = (snd->channel_count * wfx->wBitsPerSample) / 8;
+        wfx->nBlockAlign = snd->channel_count * 2;
         wfx->nSamplesPerSec = snd->frame_rate;
         wfx->nAvgBytesPerSec = wfx->nSamplesPerSec * wfx->nBlockAlign;
         wfx->wBitsPerSample = 16;
-        wfx->cbSize = 21072;
+        wfx->cbSize = 0;
     }
 
     XAUDIO2_BUFFER_WMA bufferWMA;
@@ -450,8 +456,11 @@ int __cdecl iSND_CreateVoice(int voiceIndex, const snd_asset *snd, int isLooping
     bufferWMA.PacketCount = 0;
     buffer.Flags = XAUDIO2_END_OF_STREAM; // final buffer, not going to queue anything else
 
-    if (snd->format == SND_ASSET_FORMAT_WMA)
+    if (isWma)
     {
+        if (!wfx->nBlockAlign || !snd->seek_table || !snd->seek_table_count
+            || snd->seek_table_count > snd->data_size / wfx->nBlockAlign)
+            return 0;
         bufferWMA.PacketCount = snd->seek_table_count;
         bufferWMA.pDecodedPacketCumulativeBytes = snd->seek_table;
         buffer.AudioBytes = bufferWMA.PacketCount * wfx->nBlockAlign;
@@ -512,8 +521,12 @@ int __cdecl iSND_CreateVoice(int voiceIndex, const snd_asset *snd, int isLooping
         }
         else
         {
-            hr = g_sd.voices[voiceIndex]->SubmitSourceBuffer(&buffer, snd->seek_table != 0 ? &bufferWMA : 0);
-            iassert(hr == S_OK);
+            hr = g_sd.voices[voiceIndex]->SubmitSourceBuffer(&buffer, isWma ? &bufferWMA : nullptr);
+            if (hr != S_OK)
+            {
+                SD_StopVoice(voiceIndex);
+                return 0;
+            }
         }
 
         return 1;
@@ -751,7 +764,8 @@ void SND_InitMasterVoice()
     
     if ( g_sd.masterVoice )
     {
-        if ( Sys_IsHeadless() ) // p1: bo1_headless_sound (win_main.cpp) - load and mix as usual, output silence
+        // Headless audio is muted by default. Capture tests can opt in to real PCM.
+        if (Sys_IsHeadless() && !Dvar_GetBool("bo1_headless_sound_output"))
         {
             const HRESULT hrVol = g_sd.masterVoice->SetVolume(0.0f, 0);
             Com_Printf(9, "bo1_headless_sound: mastering voice created, volume 0 (hr 0x%08x)\n", (unsigned int)hrVol);

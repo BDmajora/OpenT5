@@ -346,7 +346,7 @@ void __thiscall cCurve::Sort(float *p, bool is_increasing_sort_order)
     gCurveSortArgs.p[0] = *p;
     gCurveSortArgs.p[1] = p[1];
     gCurveSortArgs.p[2] = p[2];
-    qsort(this, this->mNumNodes, 0x24u, (int (__cdecl *)(const void *, const void *))cCurve::CurveSortCompare);
+    qsort(this->mNodes, this->mNumNodes, sizeof(this->mNodes[0]), (int (__cdecl *)(const void *, const void *))cCurve::CurveSortCompare);
     for ( i = 0; i < this->mNumNodes; ++i )
     {
         if ( i )

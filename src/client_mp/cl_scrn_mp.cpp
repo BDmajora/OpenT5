@@ -219,7 +219,6 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                 if (CG_IsInGuidedMissileStatic(&cgameGlob->predictedPlayerState))
                 {
                     v6 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x40000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v6;
                 }
                 if (cgameGlob->inKillCam)
@@ -265,13 +264,11 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                 if ((cgameGlob->predictedPlayerState.otherFlags & 0x10) != 0)
                 {
                     v13 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x8000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v13;
                 }
                 if ((cgameGlob->predictedPlayerState.otherFlags & 2) != 0)
                 {
                     v14 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x10000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v14;
                 }
                 if (CG_ScopeIsOverlayed(localClientNum)
@@ -312,20 +309,17 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                 if (CG_JavelinADS(localClientNum))
                 {
                     v20 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 2;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v20;
                 }
                 if (CG_ExtraCamIsActive(localClientNum))
                 {
                     v21 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 8;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v21;
                 }
                 if (cgameGlob->extraCamStatic
                     || cgameGlob->extraCamActive && (cgameGlob->predictedPlayerState.weapFlags & 0x200000) == 0)
                 {
                     v22 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x10;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v22;
                 }
                 if ((CG_ExtraCamIsActive(localClientNum)
@@ -334,13 +328,11 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                     && (cgameGlob->predictedPlayerState.eFlags & 0x4000) == 0)
                 {
                     v23 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 4;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v23;
                 }
                 if (CG_IsShowingZombieMap())
                 {
                     v24 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x20;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v24;
                 }
                 if (cgameGlob->bgs.clientinfo[cgameGlob->clientNum].infoValid)
@@ -349,22 +341,18 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                     {
                     case TEAM_FREE:
                         v25 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x40;
-                        LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                         HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v25;
                         break;
                     case TEAM_AXIS:
                         v26 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x100;
-                        LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                         HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v26;
                         break;
                     case TEAM_ALLIES:
                         v27 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x80;
-                        LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                         HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v27;
                         break;
                     case TEAM_SPECTATOR:
                         v28 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x200;
-                        LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                         HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v28;
                         break;
                     default:
@@ -374,7 +362,6 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                 else
                 {
                     v29 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x40;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v29;
                 }
                 v43 = (sharedUiInfo.visibilityBits[localClientNum] & 0x40) != 0
@@ -391,32 +378,27 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                     && ((sharedUiInfo.visibilityBits[localClientNum] & 0x2000000) == 0 || !cg_thirdPerson->current.integer))
                 {
                     v30 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x400;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v30;
                 }
                 if (Dvar_GetInt("ui_hud_showobjicons"))
                 {
                     v31 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x800;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v31;
                 }
                 if (Dvar_GetInt("ui_hud_obituaries"))
                 {
                     v32 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x4000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v32;
                 }
                 UIContextIndex = Com_LocalClient_GetUIContextIndex(localClientNum);
                 if (Menu_IsMenuOpenAndVisible(UIContextIndex, "scoreboard"))
                 {
                     v34 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x1000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v34;
                 }
                 if (Live_IsWagerMatch())
                 {
                     v35 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x20000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v35;
                 }
                 if (Demo_IsPlaying())
@@ -428,7 +410,6 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                 if (Demo_IsRenderingMovie())
                 {
                     v37 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 1;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v37;
                 }
                 if (Demo_IsGameHudHidden())
@@ -452,7 +433,6 @@ void __cdecl CL_UpdateUIVisibilityBits(int localClientNum)
                     && (sharedUiInfo.visibilityBits[localClientNum] & 0x80000) == 0)
                 {
                     v40 = HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) | 0x2000;
-                    LODWORD(sharedUiInfo.visibilityBits[localClientNum]) = sharedUiInfo.visibilityBits[localClientNum];
                     HIDWORD(sharedUiInfo.visibilityBits[localClientNum]) = v40;
                 }
             }
@@ -629,7 +609,7 @@ int    CL_CGameRendering(int localClientNum)
                                 &uiInfo->uiDC,
                                 0,
                                 toastPopupMenu,
-                                (const ScreenPlacement *)0xFFFFFFFF);
+                                -1);
                             if ((Window_GetDynamicFlags(contextIndex, &toastPopupMenu->window) & 0x42000) == 0)
                             {
                                 Window_RemoveDynamicFlags(contextIndex, &toastPopupMenu->window, 4);
@@ -645,7 +625,7 @@ int    CL_CGameRendering(int localClientNum)
                             &uiInfo->uiDC,
                             0,
                             toastPopupMenu,
-                            (const ScreenPlacement *)0xFFFFFFFF);
+                            -1);
                         if (toastPopupMenu->closeSlideSpeed <= 0 || toastPopupMenu->closeSlideDirection >= 4u)
                         {
                             if (toastPopupMenu->closeFadingTime > 0)
@@ -684,7 +664,7 @@ int    CL_CGameRendering(int localClientNum)
                         &uiInfo->uiDC,
                         0,
                         toastPopupMenu,
-                        (const ScreenPlacement *)0xFFFFFFFF);
+                        -1);
                 }
             }
         }
@@ -851,7 +831,6 @@ LABEL_31:
 
 void SCR_DrawDemoRecording()
 {
-    signed int pos; // [esp+1Ch] [ebp-430h]
     float xScale; // [esp+20h] [ebp-42Ch] BYREF
     char string[1028]; // [esp+24h] [ebp-428h] BYREF
     const clientConnection_t *clc; // [esp+42Ch] [ebp-20h]
@@ -863,8 +842,11 @@ void SCR_DrawDemoRecording()
     clc = CL_GetLocalClientConnection(0);
     if ( clc->demorecording )
     {
-        pos = FS_FTell(clc->demofile);
-        sprintf(string, "RECORDING %s: %ik", clc->demoName, pos / 1024);
+        const int64_t pos = FS_FTell(clc->demofile);
+        if (pos >= 0)
+            snprintf(string, sizeof(string), "RECORDING %s: %lldk", clc->demoName, static_cast<long long>(pos / 1024));
+        else
+            snprintf(string, sizeof(string), "RECORDING %s", clc->demoName);
         CL_LookupColor(0x37u, color);
         x = 5.0f;
         y = 5.0f;

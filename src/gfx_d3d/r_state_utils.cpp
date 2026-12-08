@@ -59,7 +59,6 @@ void __cdecl R_InitCmdBufSourceState(GfxCmdBufSourceState *source, const GfxCmdB
 void __cdecl R_InitCmdBufState(GfxCmdBufState *state)
 {
     unsigned int samplerIndex; // [esp+14h] [ebp-Ch]
-    IDirect3DDevice9 *device; // [esp+18h] [ebp-8h]
     unsigned int forceSamplerState; // [esp+1Ch] [ebp-4h]
 
     if ( !state
@@ -67,197 +66,48 @@ void __cdecl R_InitCmdBufState(GfxCmdBufState *state)
     {
         __debugbreak();
     }
-    device = state->prim.device;
     memset(state->refSamplerState, 0, sizeof(GfxCmdBufState));
-    state->prim.device = device;
     state->depthRangeType = GFX_DEPTH_RANGE_FULL;
     state->depthRangeNear = 0.0f;
     state->depthRangeFar = 1.0f;
     state->renderTargetId = 0;
     R_SetDefaultStateBits(state->activeStateBits);
     R_SetDefaultStateBits(state->refStateBits);
-    R_SetCompleteState(device, state->activeStateBits);
-    R_SetDefaultAlphaTestFunction(state);
+    R_SetCompleteState(state->activeStateBits);
     forceSamplerState = R_DecodeSamplerState(1u);
     for ( samplerIndex = 0; samplerIndex < 0x10; ++samplerIndex )
     {
-        R_HW_ForceSamplerState(state->prim.device, samplerIndex, forceSamplerState);
+        R_HW_ForceSamplerState(samplerIndex, forceSamplerState);
         state->refSamplerState[samplerIndex] = 1;
         state->samplerState[samplerIndex] = forceSamplerState;
     }
-    state->prim.vertexDecl = (IDirect3DVertexDeclaration9 *)-1;
+    state->prim.vertexDecl = (GfxVertexLayoutObj *)-1;
     state->pixelShader = (const MaterialPixelShader *)-1;
-    state->stateOverride = 0;
     state->prim.viewStats = state->prim.frameStats.viewStats;
 }
 
-void __cdecl R_HW_ForceSamplerState(IDirect3DDevice9 *device, unsigned int samplerIndex, unsigned int samplerState)
+// The decoded sampler state holds the anisotropy level in the low byte, then the min, mag and mip filters (0 none,
+// 1 point, 2 linear, 3 anisotropic) and the three address modes (1 wrap, 2 mirror, 3 clamp), as R_DecodeSamplerState
+// and R_SetTexFilter build it.
+void __cdecl R_HW_ForceSamplerState(unsigned int samplerIndex, unsigned int samplerState)
 {
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v5; // eax
-    const char *v6; // eax
-    const char *v7; // eax
-    const char *v8; // eax
-    const char *v9; // eax
-    int v11; // [esp+4h] [ebp-48h]
-    int v13; // [esp+Ch] [ebp-40h]
-    int v15; // [esp+14h] [ebp-38h]
-    int v17; // [esp+1Ch] [ebp-30h]
-    int v19; // [esp+24h] [ebp-28h]
-    int v21; // [esp+2Ch] [ebp-20h]
-    int hr; // [esp+34h] [ebp-18h]
+    const unsigned int minFilter = (samplerState >> 8) & 0xF;
+    const unsigned int magFilter = (samplerState >> 12) & 0xF;
+    const unsigned int mipFilter = (samplerState >> 16) & 0xF;
+    const auto address = [](unsigned int mode) {
+        return mode == 2 ? rhi::AddressMode::Mirror : mode == 3 ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    };
 
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_MINFILTER, minFilter )\n");
-    hr = device->SetSamplerState(samplerIndex, (D3DSAMPLERSTATETYPE)6, (unsigned __int16)(samplerState & 0xF00) >> 8);
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, int, int))device->SetSamplerState)(
-    //             device,
-    //             device,
-    //             samplerIndex,
-    //             6,
-    //             (unsigned __int16)(samplerState & 0xF00) >> 8);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_M"
-            "INFILTER, minFilter ) failed: %s\n",
-            288,
-            v3);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_MAGFILTER, magFilter )\n");
-    v21 = device->SetSamplerState(
-                    samplerIndex,
-                    D3DSAMP_MAGFILTER,
-                    (unsigned __int16)(samplerState & 0xF000) >> 12);
-    if ( v21 < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(v21);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_M"
-            "AGFILTER, magFilter ) failed: %s\n",
-            291,
-            v4);
-    }
-    if ( (unsigned __int8)samplerState > 1u )
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_MAXANISOTROPY, anisotropy )\n");
-        v19 = device->SetSamplerState(samplerIndex, D3DSAMP_MAXANISOTROPY, (unsigned __int8)samplerState);
-        if ( v19 < 0 )
-        {
-            ++g_disableRendering;
-            v5 = R_ErrorDescription(v19);
-            Com_Error(
-                ERR_FATAL,
-                "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP"
-                "_MAXANISOTROPY, anisotropy ) failed: %s\n",
-                295,
-                v5);
-        }
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_MIPFILTER, mipFilter )\n");
-    //v17 = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, int, unsigned int))device->SetSamplerState)(
-    //                device,
-    //                device,
-    //                samplerIndex,
-    //                7,
-    //                (samplerState & 0xF0000) >> 16);
-    v17 = device->SetSamplerState(samplerIndex, (D3DSAMPLERSTATETYPE)7, (samplerState & 0xF0000) >> 16);
-    if ( v17 < 0 )
-    {
-        ++g_disableRendering;
-        v6 = R_ErrorDescription(v17);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_M"
-            "IPFILTER, mipFilter ) failed: %s\n",
-            298,
-            v6);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_ADDRESSU, address )\n");
-    v15 = device->SetSamplerState(samplerIndex, D3DSAMP_ADDRESSU, (samplerState & 0x300000) >> 20);
-    if ( v15 < 0 )
-    {
-        ++g_disableRendering;
-        v7 = R_ErrorDescription(v15);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_A"
-            "DDRESSU, address ) failed: %s\n",
-            305,
-            v7);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_ADDRESSV, address )\n");
-    v13 = device->SetSamplerState(
-                    samplerIndex,
-                    D3DSAMP_ADDRESSV,
-                    (0xC00000 & samplerState) >> 22);
-    if ( v13 < 0 )
-    {
-        ++g_disableRendering;
-        v8 = R_ErrorDescription(v13);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_A"
-            "DDRESSV, address ) failed: %s\n",
-            308,
-            v8);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetSamplerState( samplerIndex, D3DSAMP_ADDRESSW, address )\n");
-    //v11 = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, int, unsigned int))device->SetSamplerState)(
-    //                device,
-    //                device,
-    //                samplerIndex,
-    //                3,
-    //                (samplerState & 0x3000000) >> 24);
-    v11 = device->SetSamplerState(samplerIndex, (D3DSAMPLERSTATETYPE)3, (samplerState & 0x3000000) >> 24);
-    if ( v11 < 0 )
-    {
-        ++g_disableRendering;
-        v9 = R_ErrorDescription(v11);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetSamplerState( samplerIndex, D3DSAMP_A"
-            "DDRESSW, address ) failed: %s\n",
-            311,
-            v9);
-    }
-}
-
-void __cdecl R_SetDefaultAlphaTestFunction(GfxCmdBufState *state)
-{
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-8h]
-    IDirect3DDevice9 *device; // [esp+8h] [ebp-4h]
-
-    device = state->prim.device;
-    if ( !device && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_state.h", 2011, 0, "%s", "device") )
-        __debugbreak();
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetRenderState( D3DRS_ALPHAREF, 0 )\n");
-    hr = device->SetRenderState(D3DRS_ALPHAREF, 0);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_state.h (%i) device->SetRenderState( D3DRS_ALPHAREF, 0 ) failed: %s\n",
-            2013,
-            v1);
-    }
-    state->alphaRef = 0;
+    rhi::SamplerDesc desc;
+    desc.minFilter = minFilter <= 1 ? rhi::Filter::Point : rhi::Filter::Linear;
+    desc.magFilter = magFilter <= 1 ? rhi::Filter::Point : rhi::Filter::Linear;
+    desc.mipFilter = mipFilter == 0 ? rhi::MipFilter::None : mipFilter == 1 ? rhi::MipFilter::Point : rhi::MipFilter::Linear;
+    desc.addressU = address((samplerState >> 20) & 3);
+    desc.addressV = address((samplerState >> 22) & 3);
+    desc.addressW = address((samplerState >> 24) & 3);
+    if ( (minFilter == 3 || magFilter == 3) && (samplerState & 0xFF) > 1 )
+        desc.maxAnisotropy = samplerState & 0xFF;
+    Gfx_SetSampler(samplerIndex, desc);
 }
 
 unsigned int __cdecl R_DecodeSamplerState(unsigned __int8 samplerState)
@@ -306,7 +156,7 @@ void __cdecl R_InitCmdBufSamplerState(GfxCmdBufState *state)
     forceSamplerState = R_DecodeSamplerState(1);
     for (samplerIndex = 0; samplerIndex < 0x10; ++samplerIndex)
     {
-        R_HW_ForceSamplerState(state->prim.device, samplerIndex, forceSamplerState);
+        R_HW_ForceSamplerState(samplerIndex, forceSamplerState);
         state->refSamplerState[samplerIndex] = 1;
         state->samplerState[samplerIndex] = forceSamplerState;
     }
@@ -389,7 +239,7 @@ void    R_CmdBufSet2D(GfxCmdBufSourceState *source, GfxViewport *viewport)
     ++source->matrixVersions[2];
     ++source->matrixVersions[4];
 
-    memcpy(R_GetActiveWorldMatrix(source), v3, 0x40u);
+    memcpy(R_GetActiveWorldMatrix(source), v3, 0x40u); // audit:size-ok one 4x4 float matrix (the helper is typed as the state)
 }
 
 void __cdecl R_MatrixIdentity44(float (*out)[4])

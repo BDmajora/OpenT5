@@ -1,5 +1,8 @@
 #include "threads.h"
 
+#include <algorithm>
+#include <atomic>
+#include <bit>
 #include <Windows.h>
 #include <universal/q_shared.h>
 #include "common.h"
@@ -37,7 +40,7 @@ thread_local void **g_dwTlsIndex;
 thread_local unsigned int g_currentThreadId;
 
 DWORD_PTR s_affinityMaskForProcess;
-unsigned int s_affinityMaskForCpu[8];
+DWORD_PTR s_affinityMaskForCpu[8];
 
 void(__cdecl *threadFunc[15])(unsigned int);
 
@@ -45,7 +48,7 @@ void *demoStreamingReady;
 unsigned int g_networkOverrideThread;
 ThreadOwner g_discReadsOwner;
 
-LONG smpData;
+static std::atomic<void *> smpData{nullptr};
 int g_databaseStopServer;
 volatile unsigned int s_winThreadLock;
 
@@ -123,72 +126,38 @@ unsigned int __cdecl Sys_GetCurrentThreadId()
 
 unsigned int Win_InitThreads()
 {
-    HANDLE CurrentProcess; // eax
-    DWORD result; // eax
-    DWORD cpuCount; // [esp+0h] [ebp-94h]
-    DWORD systemAffinityMask; // [esp+4h] [ebp-90h] BYREF
-    DWORD threadAffinityMask; // [esp+8h] [ebp-8Ch]
-    DWORD affinityMaskBits[33]; // [esp+Ch] [ebp-88h]
-    DWORD processAffinityMask; // [esp+90h] [ebp-4h] BYREF
+    DWORD_PTR processMask = 0;
+    DWORD_PTR systemMask = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+        processMask = 0;
+    s_affinityMaskForProcess = processMask;
+    std::fill_n(s_affinityMaskForCpu, 8, processMask);
 
-    CurrentProcess = GetCurrentProcess();
-    result = GetProcessAffinityMask(CurrentProcess, &processAffinityMask, &systemAffinityMask);
-    s_affinityMaskForProcess = processAffinityMask;
-    cpuCount = 0;
-    for ( threadAffinityMask = 1; (processAffinityMask & -(int)threadAffinityMask) != 0; threadAffinityMask *= 2 )
+    const auto count = static_cast<unsigned int>(std::popcount(processMask));
+    s_cpuCount = std::clamp(count, 1u, 8u);
+    if (count >= 2 && count <= 4)
     {
-        if ( (processAffinityMask & threadAffinityMask) != 0 )
+        DWORD_PTR enabled[4]{};
+        DWORD_PTR remaining = processMask;
+        for (unsigned int i = 0; i < count; ++i)
         {
-            result = cpuCount;
-            affinityMaskBits[cpuCount++] = threadAffinityMask;
-            if ( cpuCount == 32 )
-                break;
+            enabled[i] = remaining & (DWORD_PTR{0} - remaining);
+            remaining ^= enabled[i];
         }
-        result = 2 * threadAffinityMask;
+        s_affinityMaskForCpu[0] = enabled[0];
+        s_affinityMaskForCpu[1] = enabled[count - 1];
+        if (count >= 3)
+            s_affinityMaskForCpu[2] = enabled[1];
+        if (count >= 4)
+            s_affinityMaskForCpu[3] = enabled[2];
     }
-    if ( cpuCount > 1 )
-    {
-        s_cpuCount = cpuCount;
-        s_affinityMaskForCpu[0] = affinityMaskBits[0];
-        result = affinityMaskBits[cpuCount - 1];
-        s_affinityMaskForCpu[1] = result;
-        if ( cpuCount != 2 )
-        {
-            if ( cpuCount == 3 )
-            {
-                s_affinityMaskForCpu[2] = affinityMaskBits[1];
-            }
-            else if ( cpuCount == 4 )
-            {
-                s_affinityMaskForCpu[2] = affinityMaskBits[1];
-                result = affinityMaskBits[2];
-                s_affinityMaskForCpu[3] = affinityMaskBits[2];
-            }
-            else
-            {
-                s_affinityMaskForCpu[0] = -1;
-                s_affinityMaskForCpu[1] = -1;
-                s_affinityMaskForCpu[2] = -1;
-                s_affinityMaskForCpu[3] = -1;
-                s_affinityMaskForCpu[4] = -1;
-                s_affinityMaskForCpu[5] = -1;
-                s_affinityMaskForCpu[6] = -1;
-                s_affinityMaskForCpu[7] = -1;
-                if ( s_cpuCount >= 8 )
-                    s_cpuCount = 8;
-            }
-        }
-    }
-    else
-    {
-        s_cpuCount = 1;
-        s_affinityMaskForCpu[0] = -1;
-    }
-    return result;
+    return s_cpuCount;
 }
 
 void __cdecl Sys_InitThread(int threadContext)
 {
+    if ( threadContext < 0 || threadContext >= THREAD_CONTEXT_COUNT )
+        return;
     g_dwTlsIndex = g_threadValues[threadContext];
     Com_InitThreadData(threadContext);
 }
@@ -231,26 +200,22 @@ void __cdecl Sys_CreateEvent(bool manualReset, bool initialState, void **event)
 
 void __cdecl Sys_CreateThread(void (__cdecl *function)(unsigned int), unsigned int threadContext)
 {
-    unsigned int LastError; // eax
-
-    iassert(threadFunc[threadContext] == NULL);
-    iassert(threadContext < THREAD_CONTEXT_COUNT);
-
+    if (threadContext >= THREAD_CONTEXT_COUNT || !function || threadFunc[threadContext])
+    {
+        iassert(threadContext < THREAD_CONTEXT_COUNT && function && !threadFunc[threadContext]);
+        return;
+    }
     threadFunc[threadContext] = function;
     threadHandle[threadContext] = CreateThread(
-        0,
-        0,
-        Sys_ThreadMain,
-        (LPVOID)threadContext,
-        CREATE_SUSPENDED,
-        &threadId[threadContext]);
-
-    iassert(threadHandle[threadContext] != NULL);
-
-    if ( !threadHandle[threadContext] )
+        nullptr, 0, Sys_ThreadMain, reinterpret_cast<void *>(static_cast<uintptr_t>(threadContext)),
+        CREATE_SUSPENDED, &threadId[threadContext]);
+    if (!threadHandle[threadContext])
     {
-        LastError = GetLastError();
-        Com_Printf(1, "error %d while creating thread %d\n", LastError, threadContext);
+        const DWORD error = GetLastError();
+        threadFunc[threadContext] = nullptr;
+        threadId[threadContext] = 0;
+        Com_Printf(1, "error %u while creating thread %u\n", static_cast<unsigned int>(error), threadContext);
+        return;
     }
     SetThreadName(threadId[threadContext], s_threadNames[threadContext]);
 }
@@ -270,26 +235,29 @@ void __cdecl SetThreadName(unsigned int dwThreadID, const char *szThreadName)
     if ( dwThreadID == 0xFFFFFFFF || dwThreadID == GetCurrentThreadId() )
         PROF_THREADNAME(szThreadName);
 
+#if defined(_MSC_VER)
     // this try/except needs to be here, otherwise it wont run without a debugger :D
     __try {
         RaiseException(0x406D1388, 0, sizeof(info) / sizeof(DWORD), (ULONG_PTR *)&info);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+#else
+    // POSIX threads can only name themselves; SetThreadName is called on the new thread or for the caller.
+    if ( dwThreadID == 0xFFFFFFFF || dwThreadID == GetCurrentThreadId() )
+        Sys_PlatSetCurrentThreadName(szThreadName);
+#endif
 }
 
 DWORD WINAPI Sys_ThreadMain(LPVOID parameter)
 {
-    unsigned int threadContext = (unsigned int)parameter;
-
-    bcassert(threadContext, THREAD_CONTEXT_COUNT);
-    iassert(threadFunc[threadContext]);
-
+    const auto context = reinterpret_cast<uintptr_t>(parameter);
+    if (context >= THREAD_CONTEXT_COUNT || !threadFunc[context])
+        return 1;
+    const auto threadContext = static_cast<unsigned int>(context);
     SetThreadName(0xFFFFFFFF, s_threadNames[threadContext]);
-
-    Sys_InitThread(threadContext);
+    Sys_InitThread(static_cast<int>(threadContext));
     threadFunc[threadContext](threadContext);
-
     return 0;
 }
 
@@ -456,13 +424,15 @@ void __cdecl Sys_WaitDiscReads()
 
 void __cdecl Sys_InitWorkerThreadContext()
 {
+    if ( !jqWorkers )
+        return;
     threadId[2] = jqWorkers[1].ThreadId;
     threadId[3] = jqWorkers[2].ThreadId;
 }
 
 void __cdecl Sys_ResumeThread(unsigned int threadContext)
 {
-    if ( !threadHandle[threadContext]
+    if ( (threadContext >= THREAD_CONTEXT_COUNT || !threadHandle[threadContext])
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\qcommon\\threads.cpp",
                     1468,
@@ -472,17 +442,18 @@ void __cdecl Sys_ResumeThread(unsigned int threadContext)
     {
         __debugbreak();
     }
-    ResumeThread(threadHandle[threadContext]);
+    if ( threadContext < THREAD_CONTEXT_COUNT && threadHandle[threadContext] )
+        ResumeThread(threadHandle[threadContext]);
 }
 
-int __cdecl Sys_RendererSleep()
+void *__cdecl Sys_RendererSleep()
 {
-    return InterlockedExchange(&smpData, 0);
+    return smpData.exchange(nullptr, std::memory_order_acq_rel);
 }
 
 bool __cdecl Sys_RendererReady()
 {
-    return smpData != 0;
+    return smpData.load(std::memory_order_acquire) != nullptr;
 }
 
 void __cdecl Sys_RenderCompleted()
@@ -527,7 +498,7 @@ bool __cdecl Sys_WaitForSingleObjectTimeout(void **event, unsigned int msec)
 void __cdecl Sys_WakeRenderer(void *data)
 {
     Sys_ResetEvent(&renderCompletedEvent);
-    smpData = (int)data;
+    smpData.store(data, std::memory_order_release);
     //PIXSetMarker(-1, "set smpData");
     Sys_SetEvent(&backendEvent[1]);
     Sys_SetWorkerCmdEvent();
@@ -684,7 +655,8 @@ bool __cdecl Sys_IsMainThread()
 
 const char *__cdecl Sys_GetCurrentThreadName()
 {
-    return s_threadNames[Sys_GetThreadContext()];
+    const int context = Sys_GetThreadContext();
+    return context >= 0 && context < THREAD_CONTEXT_COUNT ? s_threadNames[context] : "Unknown";
 }
 
 int __cdecl Sys_GetThreadContext()
@@ -1089,6 +1061,7 @@ void __cdecl Win_UnlockThreadAffinity()
 // 1 = the server thread gets the P-cores' CPU sets (highest EfficiencyClass) and THREAD_PRIORITY_ABOVE_NORMAL;
 // 2 = also the main, backend and job-queue worker threads (CPU sets only). No-op on a non-hybrid CPU or without the
 // Windows 10 CPU set API (resolved at runtime). 0 after 1/2 restores what it changed. Called every frame (cheap).
+#if defined(_WIN32)
 typedef BOOL(WINAPI *SysGetSystemCpuSetInformation_t)(PSYSTEM_CPU_SET_INFORMATION, ULONG, PULONG, HANDLE, ULONG);
 typedef BOOL(WINAPI *SysSetThreadSelectedCpuSets_t)(HANDLE, const ULONG *, ULONG);
 
@@ -1217,3 +1190,10 @@ void __cdecl Sys_ModApplyPriority(int mode)
     Com_Printf(16, "bo1_mod_priority %d: process class 0x%x (started 0x%x), main thread %s\n", mode,
         GetPriorityClass(GetCurrentProcess()), s_startClass, mode ? "above normal" : "normal");
 }
+#else
+// bo1_mod_pcore / bo1_mod_priority use the Windows 10 CPU-set and priority-class APIs. Other OSes schedule hybrid
+// cores themselves (Linux EAS/ITD, macOS QoS), so these are no-ops there.
+int __cdecl Sys_ModOnPCore() { return -1; }
+void __cdecl Sys_ModApplyPCore(int mode) {}
+void __cdecl Sys_ModApplyPriority(int mode) {}
+#endif

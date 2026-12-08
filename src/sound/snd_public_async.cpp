@@ -38,7 +38,7 @@ static bool s_bo1NoDevListenerSet;
 // its order give 0 ms (SNDL_Play's SND_AddLengthNotify(-1)), a loaded sound gives SND_StartAliasRam's
 // startDelay + frame_count * 1000 / frame_rate of the picked variant. Not modelled: a streamed variant (its length is
 // only in the stream header - no report, the fallback stays), the voice limit, and the one-frame notify queue delay
-// (the report is sent at once, from the main thread). It calls SND_PickSoundAliasFromList / random() like the sound
+// (the report is sent at once, from the main thread). It calls SND_PickSoundAliasFromList / Com_Random01() like the sound
 // thread would, so it changes rand() use against a run without the switch.
 static void SND_BO1NoDeviceLength(unsigned int id, SndEntHandle entHandle, const float *position)
 {
@@ -72,7 +72,7 @@ static void SND_BO1NoDeviceLength(unsigned int id, SndEntHandle entHandle, const
     // SND_PlaySoundAlias's 'force', which skips that cull, SP 0x0057B224 / 0x005BBB4A)
     else if (alias->flags & 1)
         why = "looping"; // SND_AddLengthNotify: a looping voice reports its totalMsec, 0
-    else if ((float)alias->probability / 255.0f > 0.0f && random() > (float)alias->probability / 255.0f)
+    else if ((float)alias->probability / 255.0f > 0.0f && Com_Random01() > (float)alias->probability / 255.0f)
         why = "probability";
     else if (alias->soundFile->type != 1)
     {
@@ -189,8 +189,8 @@ void __cdecl SND_PlayInternal(
         }
 
         if ( snd_assert_on_enqueue
-            && snd_assert_on_enqueue->current.integer
-            && *(_BYTE *)snd_assert_on_enqueue->current.integer
+            && snd_assert_on_enqueue->current.string
+            && *snd_assert_on_enqueue->current.string
             && SND_HashName(snd_assert_on_enqueue->current.string) == id
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\sound\\snd_public_async.cpp",
@@ -438,12 +438,12 @@ void __cdecl SND_SetListener(
             cmd->context.play.position[1] = (*axis)[0];
             cmd->context.play.position[2] = (*axis)[1];
             cmd->context.play.direction[0] = (*axis)[2];
-            cmd->context.play.direction[1] = (*axis)[3];
-            cmd->context.play.direction[2] = (*axis)[4];
-            cmd->context.set_listener.axis[1][2] = (*axis)[5];
-            cmd->context.set_listener.axis[2][0] = (*axis)[6];
-            cmd->context.set_listener.axis[2][1] = (*axis)[7];
-            cmd->context.set_listener.axis[2][2] = (*axis)[8];
+            cmd->context.play.direction[1] = axis[1][0];
+            cmd->context.play.direction[2] = axis[1][1];
+            cmd->context.set_listener.axis[1][2] = axis[1][2];
+            cmd->context.set_listener.axis[2][0] = axis[2][0];
+            cmd->context.set_listener.axis[2][1] = axis[2][1];
+            cmd->context.set_listener.axis[2][2] = axis[2][2];
             SND_CommandPush(cmd);
         }
     }
@@ -1263,8 +1263,8 @@ void __cdecl SND_SubtitleNotify(const char *subtitle, unsigned int lengthMs)
     if ( cmd )
     {
         cmd->type = SND_NOTIFY_SUBTITLE;
-        cmd->context.length.ent = (unsigned int)subtitle;
-        cmd->context.ent_update.handle.handle = lengthMs;
+        cmd->context.subtitle.lengthMs = lengthMs;
+        cmd->context.subtitle.subtitle = subtitle;
         SND_NotifyPush(cmd);
     }
 }
@@ -1296,7 +1296,7 @@ void __cdecl SND_FreePlaybackNotify(snd_playback *playback)
     if ( cmd )
     {
         cmd->type = SND_NOTIFY_PLAYBACK_FREE;
-        cmd->context.ent_update.handle.handle = (int)playback;
+        cmd->context.playback_free.playback = playback;
         SND_NotifyPush(cmd);
     }
 }

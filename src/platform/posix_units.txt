@@ -1,0 +1,22 @@
+# Platform units the POSIX build compiles in addition to cmake_files.cmake (read by tools/posix_build.py, which the
+# root CMakeLists.txt uses for its source list, so both builds compile the same set).
+src/platform/posix/sys_desktop_posix.cpp
+src/platform/posix/console_input.cpp
+src/platform/posix/win32_kernel.cpp
+src/platform/posix/win32_file.cpp
+src/platform/posix/win32_system.cpp
+src/platform/posix/win32_desktop.cpp
+src/platform/posix/online_null.cpp
+src/platform/posix/media_process.cpp
+src/platform/posix/sampling_profiler.cpp
+src/platform/posix/sdl_video.cpp
+src/platform/posix/sys_render_window_sdl.cpp
+src/input/in_xinput_sdl.cpp
+src/sound/xaudio2_soft.cpp
+src/sound/xwma_decode.cpp
+src/snd_out/snd_out_sdl.cpp
+src/groupvoice/play_snd_out.cpp
+src/groupvoice/record_snd_out.cpp
+src/binklib/bink_dynamic.cpp
+src/binklib/bink_portable.cpp
+src/vpx/vpx_dynamic.cpp

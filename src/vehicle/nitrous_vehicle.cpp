@@ -407,7 +407,7 @@ void    NitrousVehicle::unpause_physics()
     float v5; // [esp-44h] [ebp-F4h]
     float v6; // [esp-30h] [ebp-E0h]
     float value; // [esp-10h] [ebp-C0h]
-    float v8[3]; // [esp-Ch] [ebp-BCh] BYREF
+    phys_vec3 v8; // [esp-Ch] [ebp-BCh] BYREF
     phys_vec3 gravity_dir; // [esp+0h] [ebp-B0h]
     broad_phase_info *i; // [esp+10h] [ebp-A0h]
     broad_phase_group *bpg; // [esp+14h] [ebp-9Ch]
@@ -480,13 +480,13 @@ void    NitrousVehicle::unpause_physics()
                 i->m_env_collision_flags = i->m_env_collision_flags | (8 * (thisa->m_vehicle_info->remoteControl != 0) + 8) & 0xFFFFFF7F;
             }
         }
-        Phys_Vec3ToNitrousVec(&phys_gravity_dir->current.value, (phys_vec3 *)v8);
+        Phys_Vec3ToNitrousVec(&phys_gravity_dir->current.value, &v8);
         value = phys_gravity->current.value;
         v6 = phys_vehicleGravityMultiplier->current.value;
-        v4 = v6 * (float)(value * v8[1]);
-        v5 = v6 * (float)(value * v8[2]);
+        v4 = v6 * (float)(value * v8.y);
+        v5 = v6 * (float)(value * v8.z);
         p_m_gravity_acc_vec = &thisa->m_phys_user_data->body->m_gravity_acc_vec;
-        p_m_gravity_acc_vec->x = v6 * (float)(value * v8[0]);
+        p_m_gravity_acc_vec->x = v6 * (float)(value * v8.x);
         p_m_gravity_acc_vec->y = v4;
         p_m_gravity_acc_vec->z = v5;
         NitrousVehicle::update_parms(thisa->m_parameter, 1);
@@ -522,7 +522,7 @@ void __thiscall NitrousVehicle::pause_physics(bool shutdown)
         }
         NitrousVehicle::cleanup_path();
         this->m_flags |= 1u;
-        Phys_ObjDestroy(0, (int)this->m_phys_user_data);
+        Phys_ObjDestroy(0, Phys_GetObjectId(this->m_phys_user_data));
         this->m_phys_user_data = 0;
         Sys_LeaveCriticalSection(CRITSECT_PHYSICS_UPDATE);
     }
@@ -1126,9 +1126,9 @@ void NitrousVehicle::_setup_wheels(int localClientNum)
 void __cdecl Phys_Mat4ToNitrousMat(float (*inMat)[3], phys_mat44 *outMat)
 {
     Phys_Vec3ToNitrousVec((float *)inMat, &outMat->x);
-    Phys_Vec3ToNitrousVec(&(*inMat)[3], &outMat->y);
-    Phys_Vec3ToNitrousVec(&(*inMat)[6], &outMat->z);
-    Phys_Vec3ToNitrousVec(&(*inMat)[9], &outMat->w);
+    Phys_Vec3ToNitrousVec(&inMat[1][0], &outMat->y);
+    Phys_Vec3ToNitrousVec(&inMat[2][0], &outMat->z);
+    Phys_Vec3ToNitrousVec(&inMat[3][0], &outMat->w);
 }
 
 double __thiscall NitrousVehicle::_calc_initial_susp_spring_k(rigid_body_constraint_wheel *wheel_constraint)
@@ -2017,7 +2017,7 @@ void __cdecl NitrousVehicle::frame_prolog_all_systems(float delta_t)
     for ( i = g_rb_vehicle_list.m_dummy_head.m_next_T_internal; &g_rb_vehicle_list != (phys_free_list<NitrousVehicle> *)i; i = i->m_next_T_internal )
     {
         //NitrousVehicle::_update_prolog((NitrousVehicle *)&i[2], (int)&savedregs, delta_t);
-        ((NitrousVehicle *)&i[2])->_update_prolog(delta_t);
+        ((NitrousVehicle *)phys_node_data(i))->_update_prolog(delta_t);
     }
     //if ( g_DXDeviceThread == GetCurrentThreadId() )
         //D3DPERF_EndEvent();
@@ -2051,7 +2051,7 @@ void __cdecl NitrousVehicle::frame_epilog_all_systems(float delta_t)
     for ( i = g_rb_vehicle_list.m_dummy_head.m_next_T_internal; &g_rb_vehicle_list != (phys_free_list<NitrousVehicle> *)i; i = i->m_next_T_internal )
     {
         //NitrousVehicle::_update_epilog((NitrousVehicle *)&i[2], delta_t);
-        ((NitrousVehicle *)&i[2])->_update_epilog(delta_t);
+        ((NitrousVehicle *)phys_node_data(i))->_update_epilog(delta_t);
     }
     //if ( g_DXDeviceThread == GetCurrentThreadId() )
         //D3DPERF_EndEvent();
@@ -2078,19 +2078,18 @@ void __cdecl NitrousVehicle::frame_epilog_all_systems(float delta_t)
 
 NitrousVehicle *__cdecl NitrousVehicle::add_vehicle(int id)
 {
-    phys_free_list<NitrousVehicle> *i; // [esp+24h] [ebp-8h]
     NitrousVehicle *vehicle; // [esp+28h] [ebp-4h]
 
     if (id != -1)
     {
-        for (i = (phys_free_list<NitrousVehicle> *)g_rb_vehicle_list.m_dummy_head.m_next_T_internal;
-            &g_rb_vehicle_list != i;
-            i = (phys_free_list<NitrousVehicle> *)i->m_dummy_head.m_next_T_internal)
+        // the decompile walked the nodes as phys_free_list objects and read id / refcount as m_ptr_list[244] / [245]
+        for (phys_free_list<NitrousVehicle>::iterator it = g_rb_vehicle_list.begin(); it != g_rb_vehicle_list.end(); ++it)
         {
-            if (i->m_ptr_list[244] == (NitrousVehicle *)id)
+            NitrousVehicle *existing = *it;
+            if (existing->id == id)
             {
-                ++i->m_ptr_list[245];
-                return (NitrousVehicle*)i->m_ptr_list;
+                ++existing->refcount;
+                return existing;
             }
         }
     }
@@ -2317,10 +2316,10 @@ void    NitrousVehicle::debug_render()
     float v90; // [esp+50Ch] [ebp-144h]
     float v91; // [esp+510h] [ebp-140h]
     phys_vec3 v92; // [esp+514h] [ebp-13Ch] BYREF
-    float v93; // [esp+524h] [ebp-12Ch] BYREF
-    phys_vec3 v94; // [esp+528h] [ebp-128h] BYREF
-    float v95; // [esp+538h] [ebp-118h]
-    float v96; // [esp+53Ch] [ebp-114h]
+    // The decompile split these across stack slots (a float, a vec3 whose x/y stood for the next two components, and its w and two
+    // floats as a half-extent triple) and passed their addresses as phys_vec3 pointers, relying on the 32-bit frame order.
+    phys_vec3 v93; // buoyancy box minimum
+    phys_vec3 boxHalf; // bounding box half extents
     float v97; // [esp+548h] [ebp-108h]
     float v98; // [esp+54Ch] [ebp-104h]
     float v99; // [esp+550h] [ebp-100h]
@@ -2390,30 +2389,30 @@ void    NitrousVehicle::debug_render()
             v99 = 0.5 * dim.x;
             v98 = 0.5 * dim.y;
             v97 = 0.5 * dim.z;
-            v94.w = 0.5 * dim.x;
-            v95 = 0.5 * dim.y;
-            v96 = 0.5 * dim.z;
-            Phys_DebugBox(&transform, (phys_vec3 *)&v94.w, colorGreen);
+            boxHalf.x = 0.5 * dim.x;
+            boxHalf.y = 0.5 * dim.y;
+            boxHalf.z = 0.5 * dim.z;
+            Phys_DebugBox(&transform, &boxHalf, colorGreen);
         }
         if (thisa->m_parameter->m_buoyancybox_min[0] != 0.0)
         {
-            Phys_Vec3ToNitrousVec(thisa->m_parameter->m_buoyancybox_min, (phys_vec3 *)&v93);
+            Phys_Vec3ToNitrousVec(thisa->m_parameter->m_buoyancybox_min, &v93);
             Phys_Vec3ToNitrousVec(thisa->m_parameter->m_buoyancybox_max, &v92);
-            v91 = v92.x - v93;
-            v90 = v92.y - v94.x;
-            v89 = v92.z - v94.y;
-            v86 = v92.x - v93;
-            v87 = v92.y - v94.x;
-            v88 = v92.z - v94.y;
-            v85 = v92.x + v93;
-            v84 = v92.y + v94.x;
-            v83 = v92.z + v94.y;
-            v80 = v92.x + v93;
-            v81 = v92.y + v94.x;
-            v82 = v92.z + v94.y;
-            v79 = 0.5 * (float)(v92.x + v93);
-            v78 = 0.5 * (float)(v92.y + v94.x);
-            v77 = 0.5 * (float)(v92.z + v94.y);
+            v91 = v92.x - v93.x;
+            v90 = v92.y - v93.y;
+            v89 = v92.z - v93.z;
+            v86 = v92.x - v93.x;
+            v87 = v92.y - v93.y;
+            v88 = v92.z - v93.z;
+            v85 = v92.x + v93.x;
+            v84 = v92.y + v93.y;
+            v83 = v92.z + v93.z;
+            v80 = v92.x + v93.x;
+            v81 = v92.y + v93.y;
+            v82 = v92.z + v93.z;
+            v79 = 0.5 * (float)(v92.x + v93.x);
+            v78 = 0.5 * (float)(v92.y + v93.y);
+            v77 = 0.5 * (float)(v92.z + v93.z);
             v76.x = v79;
             v76.y = v78;
             v76.z = v77;
@@ -3370,12 +3369,12 @@ void __cdecl Phys_NitrousMat44ToVec33(const phys_mat44 *inMat, float (*outAxis)[
     (*outAxis)[0] = inMat->x.x;
     (*outAxis)[1] = inMat->x.y;
     (*outAxis)[2] = inMat->x.z;
-    (*outAxis)[3] = inMat->y.x;
-    (*outAxis)[4] = inMat->y.y;
-    (*outAxis)[5] = inMat->y.z;
-    (*outAxis)[6] = inMat->z.x;
-    (*outAxis)[7] = inMat->z.y;
-    (*outAxis)[8] = inMat->z.z;
+    outAxis[1][0] = inMat->y.x;
+    outAxis[1][1] = inMat->y.y;
+    outAxis[1][2] = inMat->y.z;
+    outAxis[2][0] = inMat->z.x;
+    outAxis[2][1] = inMat->z.y;
+    outAxis[2][2] = inMat->z.z;
 }
 
 bool __cdecl CompareVec3ToPhysVec(const float *a, const phys_vec3 *b, float acceptableError)
@@ -3412,7 +3411,7 @@ void __thiscall NitrousVehicle::GetEntityPose(
     {
         if ( isDriver )
         {
-            Phys_ObjGetInterpolatedState((int)this->m_phys_user_data, rbPosition, rbRotation);
+            Phys_ObjGetInterpolatedState(Phys_GetObjectId(this->m_phys_user_data), rbPosition, rbRotation);
             UnitQuatToAngles(rbRotation, rbAngles);
             *origin = rbPosition[0];
             origin[1] = rbPosition[1];
@@ -3456,7 +3455,7 @@ void __thiscall NitrousVehicle::GetEntityPose(
                 AnglesSubtract(this->m_networkErrorAngles, reduction, this->m_networkErrorAngles);
             }
             this->m_lastErrorReductionTime = curTime;
-            Phys_ObjGetInterpolatedState((int)this->m_phys_user_data, rbPosition, rbRotation);
+            Phys_ObjGetInterpolatedState(Phys_GetObjectId(this->m_phys_user_data), rbPosition, rbRotation);
             UnitQuatToAngles(rbRotation, rbAngles);
             rbPosition[0] = rbPosition[0] + this->m_networkErrorOrigin[0];
             rbPosition[1] = rbPosition[1] + this->m_networkErrorOrigin[1];
@@ -3597,11 +3596,14 @@ void __cdecl G_ClearVehicleInputs()
                     &g_rb_vehicle_list != (phys_free_list<NitrousVehicle> *)i;
                     i = i->m_next_T_internal )
         {
-            if ( i[70].m_next_T_internal
-                && i[70].m_next_T_internal[43].m_prev_T_internal
-                && VEH_GetSeatOccupantEntNum((gentity_s *)i[70].m_next_T_internal, 0) == 1023 )
+            // The decompile reached the vehicle through raw offsets from the list node (i[70], i[100]); those are the
+            // owner entity and the controller's last usercmd of the NitrousVehicle that follows the node.
+            NitrousVehicle *vehicle = (NitrousVehicle *)phys_node_data(i);
+            if ( vehicle->m_owner
+                && vehicle->m_owner->scr_vehicle
+                && VEH_GetSeatOccupantEntNum(vehicle->m_owner, 0) == 1023 )
             {
-                memset((unsigned __int8 *)&i[100], 0, 0x34u);
+                memset(&vehicle->mVehicleController.m_cmd, 0, sizeof(vehicle->mVehicleController.m_cmd));
             }
         }
         Sys_LeaveCriticalSection(CRITSECT_PHYSICS);
@@ -3638,7 +3640,7 @@ void __cdecl Vehicle_Launch(int localClientNum, centity_s *cent, float *hitp, co
             scaledForce[0] = value * *force;
             scaledForce[1] = value * force[1];
             scaledForce[2] = value * force[2];
-            Phys_ObjAddForce((int)cent->nitrousVeh->m_phys_user_data, hitp, scaledForce, relative);
+            Phys_ObjAddForce(Phys_GetObjectId(cent->nitrousVeh->m_phys_user_data), hitp, scaledForce, relative);
         }
     }
 }

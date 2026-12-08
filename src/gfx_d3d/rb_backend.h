@@ -7,7 +7,11 @@
 #include "r_font.h"
 #include "r_rendertarget.h"
 
+#if defined(_WIN32)
 #include <nvapi/nvapi.h>
+#else
+#include <gfx_rhi/nvapi_stub.h>
+#endif
 #include "r_shader_constant_set.h"
 
 #include <qcommon/threads.h>

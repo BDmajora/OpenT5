@@ -413,7 +413,8 @@ gentity_s *__cdecl Weapon_Melee_internal(gentity_s *ent, weaponParms *wp, float 
         AssignToSmallerType<short>(&tent->s.otherEntityNum, traceEnt->s.number);
         v12 = *wp->weapDef->gunXModel && ent->client;
         tent->s.eventParm = v12;
-        if ( ent->s.eType != 1 || BG_IsUseAsMeleeWeapon(ent->s.weapon) )
+        if ( ent->s.eType != ET_PLAYER
+            || BG_GetMeleeWeaponIndex(ent->s.weapon, ent->s.lerp.u.player.meleeWeapon) == ent->s.weapon )
         {
             tent->s.weapon = ent->s.weapon;
             tent->s.weaponModel = ent->s.weaponModel;
@@ -1734,10 +1735,7 @@ void __cdecl FireWeaponMelee(gentity_s *ent, int gametime)
     weaponIndex = 0;
     if ( (ent->client->ps.eFlags & 0x300) == 0 || !ent->active )
     {
-        if ( BG_IsUseAsMeleeWeapon(ent->s.weapon) )
-            weaponIndex = ent->s.weapon;
-        else
-            weaponIndex = ent->s.lerp.u.player.meleeWeapon;
+        weaponIndex = BG_GetMeleeWeaponIndex(ent->s.weapon, ent->s.lerp.u.player.meleeWeapon);
         Weapon_SetWeaponParamsWeapon(&wp, weaponIndex);
         G_GetPlayerViewOrigin(&ent->client->ps, wp.muzzleTrace);
         BG_GetPlayerViewDirection(&ent->client->ps, wp.forward, wp.right, wp.up);

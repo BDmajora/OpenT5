@@ -129,7 +129,7 @@ void __cdecl R_GenerateOutdoorImage(GfxImage *outdoorImage)
                                                                                  outdoorMapSize[1] * outdoorMapSize[0],
                                                                                  "Outdoor_TempHunkAllocatePic");
     Outdoor_ComputeTexels();
-    Image_Generate2D(outdoorImage, outdoorGlob.pic, outdoorMapSize[0], outdoorMapSize[1], D3DFMT_L8);
+    Image_Generate2D(outdoorImage, outdoorGlob.pic, outdoorMapSize[0], outdoorMapSize[1], GFX_FORMAT_L8);
     Outdoor_TempHunkFreePic();
 }
 

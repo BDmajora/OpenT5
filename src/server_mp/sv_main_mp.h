@@ -448,7 +448,7 @@ struct __declspec(align(4)) server_t // sizeof=0x5C28C
     // padding byte
     // padding byte
 };
-static_assert(sizeof(server_t) == 377548 + (MAX_GENTITIES_SV - MAX_GENTITIES) * sizeof(svEntity_s)); // mod (L25)
+LAYOUT32_ASSERT(sizeof(server_t) == 377548 + (MAX_GENTITIES_SV - MAX_GENTITIES) * sizeof(svEntity_s)); // mod (L25)
 
 struct bdSecurityID;
 

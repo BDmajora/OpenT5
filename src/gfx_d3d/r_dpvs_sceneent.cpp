@@ -251,23 +251,9 @@ LABEL_56:
 #endif
 
 
-static int __cdecl R_CullSphereDpvs(const float *origin, float radius, const DpvsPlane *planes, int planeCount)
-{
-    int planeIndex; // [esp+8h] [ebp-4h]
+// R_CullSphereDpvs is defined in r_dpvs.cpp (declared in r_dpvs.h); a second copy here is a duplicate symbol at link time.
 
-    for (planeIndex = 0; planeIndex < planeCount; ++planeIndex)
-    {
-        if ((float)((float)((float)((float)((float)(planes->coeffs[0] * *origin) + (float)(planes->coeffs[1] * origin[1]))
-            + (float)(planes->coeffs[2] * origin[2]))
-            + planes->coeffs[3])
-            + radius) <= 0.0)
-            return 1;
-        ++planes;
-    }
-    return 0;
-}
-
-void R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data)
+void R_AddCellSceneEntSurfacesInFrustumCmd(const DpvsDynamicCellCmd *data)
 {
     bool v2; // zf
     DWORD v3; // eax
@@ -310,7 +296,6 @@ void R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data)
     GfxWorldDpvsPlanes *worldDpvsPlanes; // [esp+BCh] [ebp-1Ch]
     unsigned int localClientNum; // [esp+C0h] [ebp-18h]
     GfxSceneDpvs *sceneDpvs; // [esp+C4h] [ebp-14h]
-    DpvsDynamicCellCmd *dpvsCell; // [esp+C8h] [ebp-10h]
     //_UNKNOWN *v44; // [esp+CCh] [ebp-Ch]
     //void *dataa; // [esp+D0h] [ebp-8h]
     //int v46; // [esp+D4h] [ebp-4h] BYREF
@@ -318,7 +303,6 @@ void R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data)
     //
     //v44 = a1;
     //dataa = (void *)vars0;
-    dpvsCell = (DpvsDynamicCellCmd *)data;
     sceneDpvs = &scene.dpvs;
     localClientNum = scene.dpvs.localClientNum;
     worldDpvsPlanes = &rgp.world->dpvsPlanes;
@@ -334,14 +318,14 @@ void R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data)
     {
         __debugbreak();
     }
-    entInfo = (GfxEntCellRefInfo *)scene.dynSModelVisBitsCamera[localClientNum - 4];
+    entInfo = scene.dpvs.entInfo[localClientNum];
     sceneXModelIndex = scene.dpvs.sceneXModelIndex;
     sceneDObjIndex = scene.dpvs.sceneDObjIndex;
-    viewIndex = dpvsCell->viewIndex;
-    cellIndex = dpvsCell->cellIndex;
-    planesEA = dpvsCell->planes;
-    planeCount = dpvsCell->planeCount;
-    frustumPlaneCount = dpvsCell->frustumPlaneCount;
+    viewIndex = data->viewIndex;
+    cellIndex = data->cellIndex;
+    planesEA = data->planes;
+    planeCount = data->planeCount;
+    frustumPlaneCount = data->frustumPlaneCount;
     if (cellIndex >= worldDpvsPlanes->cellCount
         && !Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_dpvs_sceneent.cpp",
@@ -451,7 +435,7 @@ void R_AddCellSceneEntSurfacesInFrustumCmd(GfxWorldDpvsPlanes *data)
                             if (sceneEnt->cull.state < 2)
                                 Sys_AddWorkerCmdInternal(&r_dpvs_entityWorkerCmd, (unsigned __int8 *)&dpvsEntity, 0);
                             else
-                                R_AddEntitySurfacesInFrustumCmd((unsigned __int16 *)&dpvsEntity);
+                                R_AddEntitySurfacesInFrustumCmd(&dpvsEntity);
                         }
                     }
                 }

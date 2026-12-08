@@ -1,6 +1,5 @@
 #include "rb_sunshadow.h"
 #include "rb_pixelcost.h"
-#include "r_cmdbuf.h"
 #include "r_draw_sunshadow.h"
 #include "r_dvars.h"
 #include "rb_backend.h"
@@ -13,7 +12,6 @@ GfxPointVertex g_overlayPoints[36];
 
 void __cdecl RB_SunShadowMaps(const GfxBackEndData *data, const GfxViewInfo *viewInfo)
 {
-    GfxCmdBuf cmdBuf; // [esp+24h] [ebp-8h] BYREF
     int partitionIndex; // [esp+28h] [ebp-4h]
     int savedregs; // [esp+2Ch] [ebp+0h] BYREF
 
@@ -30,13 +28,12 @@ void __cdecl RB_SunShadowMaps(const GfxBackEndData *data, const GfxViewInfo *vie
         {
             __debugbreak();
         }
-        R_InitContext(data, &cmdBuf);
 
         PROF_SCOPED("Sun Shadow Maps");
         for ( partitionIndex = 0; partitionIndex < 2; ++partitionIndex )
         {
             PROF_SCOPED_RUNTIME_NAME(va("Sun Shadow Map %d", partitionIndex));
-            R_DrawSunShadowMap(viewInfo, partitionIndex, &cmdBuf);
+            R_DrawSunShadowMap(viewInfo, partitionIndex);
         }
     }
 }

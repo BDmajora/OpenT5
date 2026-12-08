@@ -1,4 +1,5 @@
 #include "cl_main_pc_mp.h"
+#include <platform/pcompat_paths.h>
 
 #include <live/live_storage_win.h>
 #include <live/live_win.h>
@@ -348,8 +349,8 @@ bool __cdecl CL_CDKeyValidate(netadr_t addr)
         return true;
     return Steam_UpdateClientAuthTicket(addr);
 #else
-#error Steam Auth for Arch
-    return false;
+    // No Steam client off Windows (Steam is an optional online backend): connect ticketless, as above.
+    return true;
 #endif
 }
 
@@ -794,9 +795,9 @@ void CL_RconLogin()
     if ( Cmd_Argc() == 3 )
     {
         password = (char *)Cmd_Argv(2);
-        v0 = (unsigned int)&password[strlen(password) + 1];
-        if ( v0 - (unsigned int)(password + 1) < 0x18 )
-            memcpy((unsigned __int8 *)&rconGlob, (unsigned __int8 *)password, v0 - (unsigned int)password);
+        const size_t passwordLen = strlen(password);
+        if ( passwordLen < 0x18 )
+            memcpy((unsigned __int8 *)&rconGlob, (unsigned __int8 *)password, passwordLen + 1);
         else
             Com_Printf(14, "rcon password must be %i characters or less\n", 24);
     }
@@ -1280,12 +1281,12 @@ void __cdecl CL_WWWDownload()
         else if ( ret == DL_DONE)
         {
             cls.download = 0;
-            FS_BuildOSPath((char *)fs_homepath->current.integer, 0, cls.originalDownloadName, to_ospath);
-            remove(to_ospath);
-            if ( rename(cls.downloadTempName, to_ospath) )
+            FS_BuildOSPath((char *)fs_homepath->current.string, 0, cls.originalDownloadName, to_ospath);
+            Sys_PlatRemove(to_ospath);
+            if ( Sys_PlatRename(cls.downloadTempName, to_ospath) )
             {
                 FS_CopyFile(cls.downloadTempName, to_ospath);
-                remove(cls.downloadTempName);
+                Sys_PlatRemove(cls.downloadTempName);
             }
             cls.downloadName[0] = 0;
             cls.downloadTempName[0] = 0;
@@ -2306,7 +2307,7 @@ void __cdecl CL_QuickMatch_Frame()
                             0,
                             "%s\n\t%s",
                             "\"Unknown quickmatchstate! %i\\n\"",
-                            (const char *)s_quickmatchstate) )
+                            va("Unknown quickmatchstate! %i\n", (int)s_quickmatchstate)) )
             {
                 __debugbreak();
             }

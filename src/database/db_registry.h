@@ -89,7 +89,7 @@ struct XZoneInfo // sizeof=0xC
     int freeFlags;                      // XREF: DB_UpdateDebugZone(void)+1B/w
 };
 
-union XAssetEntryPoolEntry // sizeof=0x10
+union XAssetEntryPoolEntry // sizeof=0x10 in the exe, 24 on 64-bit
 {                                       // XREF: DB_Init+AB/w
     XAssetEntry entry;
     XAssetEntryPoolEntry *next;
@@ -98,6 +98,13 @@ union XAssetEntryPoolEntry // sizeof=0x10
     {
     }
 };
+
+// The hash table and the nextHash / nextOverride chains hold element indices of the entry pool and are read back as
+// pool[index]. The exe computed the index as (byte offset >> 4), which is only right for its 16-byte entries.
+inline unsigned __int16 DB_AssetEntryPoolIndex(const XAssetEntryPoolEntry *pool, const XAssetEntry *entry)
+{
+    return (unsigned __int16)(reinterpret_cast<const XAssetEntryPoolEntry *>(entry) - pool);
+}
 
 struct XBlock // sizeof=0x8
 {                                       // XREF: XZone/r
@@ -271,7 +278,7 @@ void DB_SetReorderIncludeSequence();
 char __cdecl DB_RegisterAllReorderAssetsOfType(int type, XAssetEntry *assetEntry);
 void __cdecl DB_Sleep(unsigned int msec);
 XAssetEntryPoolEntry *__cdecl DB_FindXAssetEntry(XAssetType type, const char *name);
-XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name);
+XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name, XAssetHeader fallback = {});
 XAssetEntryPoolEntry *__cdecl DB_AllocXAssetEntry(XAssetType type, unsigned __int8 zoneIndex);
 void __cdecl DB_CloneXAssetInternal(const XAsset *from, XAsset *to);
 void __cdecl PrintWaitedError(XAssetType type, char *name, int waitedMsec);
@@ -293,7 +300,7 @@ void __cdecl DB_CloneXAsset(const XAsset *from, XAsset *to, DBCloneMethod cloneM
 char __cdecl DB_DynamicCloneXAsset(XAssetHeader from, XAssetHeader to, XAssetType type, DBCloneMethod cloneMethod);
 void __cdecl DB_SwapXAsset(XAsset *from, XAsset *to);
 void __cdecl DB_DelayedCloneXAsset(XAssetEntry *newEntry);
-bool __cdecl DB_OverrideAsset(unsigned int newZoneIndex, unsigned int existingZoneIndex);
+bool __cdecl DB_OverrideAsset(XAssetType type, const char *name, unsigned int newZoneIndex, unsigned int existingZoneIndex);
 void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header);
 void __cdecl DB_BuildOSPath(const char *zoneName, const char *ext, unsigned int size, char *filename);
 char __cdecl DB_IsUsingGermanPaths();
@@ -344,7 +351,7 @@ void __cdecl DB_SyncExternalAssetsInternal();
 void DB_SyncExternalAssets();
 void DB_ArchiveAssets();
 void DB_FreeUnusedResources();
-void __cdecl DB_EnableInUseCache(unsigned __int16 *data);
+void __cdecl DB_EnableInUseCache(uintptr_t *data); // data: 0x2000 entries, cleared by the call
 bool DB_DisableInUseCache();
 void DB_ExternalInitAssets();
 void DB_StreamCompletePreload();

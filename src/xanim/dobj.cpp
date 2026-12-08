@@ -275,23 +275,22 @@ void __cdecl DObjCreate(
     }
     if ( !buf && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\xanim\\dobj.cpp", 756, 0, "%s", "obj") )
         __debugbreak();
-    memset(buf + 20, 0, 0x44u);
-    buf[8] = 0;
-    *((_WORD *)buf + 2) = 0;
-    *((unsigned int *)buf + 3) = 0;
-    *((unsigned int *)buf + 4) = 0;
-    *((_WORD *)buf + 3) = entnum;
-    *((unsigned int *)buf + 23) = 0;
-    *((unsigned int *)buf + 24) = 0;
-    *((unsigned int *)buf + 25) = 0;
-    *((unsigned int *)buf + 26) = 0;
-    *((unsigned int *)buf + 27) = 0;
-    DObjCreateDuplicateParts((DObj *)buf, dobjModels, numModels);
-    DObjComputeBounds((DObj *)buf);
-    DObjSetTree((DObj *)buf, tree);
-    buf[112] = -1;
-    *((unsigned int *)buf + 29) = 0;
-    buf[113] = 0;
+    // The decompile initialised the object by byte offset (buf + 20 .. buf[113]), the offsets of the 32-bit layout; natively those
+    // landed on other members (and left localClientIndex unset). The fields are written by name.
+    DObj *obj = (DObj *)buf;
+    memset(&obj->skel, 0, sizeof(obj->skel));
+    obj->duplicatePartsSize = 0;
+    obj->duplicateParts = 0;
+    obj->ignoreCollision = 0;
+    obj->locked = 0;
+    obj->entnum = entnum;
+    memset(obj->hidePartBits, 0, sizeof(obj->hidePartBits));
+    DObjCreateDuplicateParts(obj, dobjModels, numModels);
+    DObjComputeBounds(obj);
+    DObjSetTree(obj, tree);
+    obj->localClientIndex = -1;
+    obj->ikState = nullptr;
+    obj->flags = 0;
 }
 
 void __cdecl DObjCreateDuplicateParts(DObj *obj, DObjModel_s *dobjModels, unsigned int numModels)
@@ -419,8 +418,9 @@ void __cdecl DObjCreateDuplicateParts(DObj *obj, DObjModel_s *dobjModels, unsign
     {
         __debugbreak();
     }
-    obj->localModels = (XModel **)MT_Alloc(5 * numModels, 13, SCRIPTINSTANCE_SERVER);
-    memcpy((unsigned __int8 *)obj->localModels, (unsigned __int8 *)models, 4 * numModels);
+    // the model pointers followed by one parent index byte per model (5 bytes a model in the 32-bit build)
+    obj->localModels = (XModel **)MT_Alloc((sizeof(XModel *) + 1) * numModels, 13, SCRIPTINSTANCE_SERVER);
+    memcpy((unsigned __int8 *)obj->localModels, (unsigned __int8 *)models, sizeof(XModel *) * numModels);
     memcpy((unsigned __int8 *)&obj->localModels[numModels], modelParents, numModels);
     if (numModels != (unsigned __int8)numModels
         && !Assert_MyHandler(
@@ -561,10 +561,10 @@ void __cdecl DObjCreateExt(
         DObjSetFlag((DObj *)buf, 1u, 1);
     if ( isLocalPlayer )
         DObjSetFlag((DObj *)buf, 2u, 1);
-    buf[112] = localClientIndex;
+    ((DObj *)buf)->localClientIndex = (char)localClientIndex; // was buf[112], the 32-bit offset of the field
     if ( tree )
         tree->inst = !DObjIsServer((const DObj *)buf);
-    *((unsigned int *)buf + 29) = 0;
+    ((DObj *)buf)->ikState = nullptr; // was *((unsigned int *)buf + 29)
 }
 
 void __cdecl DObjFree(DObj *obj)
@@ -578,7 +578,7 @@ void __cdecl DObjFree(DObj *obj)
     models = obj->localModels;
     if ( models )
     {
-        MT_Free((unsigned char*)models, 5 * obj->numModels, SCRIPTINSTANCE_SERVER);
+        MT_Free((unsigned char*)models, (sizeof(XModel *) + 1) * obj->numModels, SCRIPTINSTANCE_SERVER);
         obj->localModels = 0;
     }
     obj->numModels = 0;
@@ -786,7 +786,8 @@ void __cdecl DObjArchive(DObj *obj)
     }
     obj->localModels = 0;
     DObjFree(obj);
-    memcpy(obj, &savedObj, 0x68u);
+    static_assert(sizeof(SavedDObj) <= sizeof(DObj), "the archived form overlays the head of the DObj slot");
+    memcpy(obj, &savedObj, sizeof(savedObj)); // audit:size-ok the archived form overlays the head of the slot
 }
 
 void __cdecl DObjUnarchive(DObj *obj)
@@ -804,7 +805,7 @@ void __cdecl DObjUnarchive(DObj *obj)
         model->model = savedObj.models[modelIndex];
         model->ignoreCollision = (savedObj.ignoreCollision & (1 << modelIndex)) != 0;
     }
-    MT_Free((_BYTE *)savedObj.models, 5 * savedObj.numModels, SCRIPTINSTANCE_SERVER);
+    MT_Free((_BYTE *)savedObj.models, (sizeof(XModel *) + 1) * savedObj.numModels, SCRIPTINSTANCE_SERVER);
     DObjCreateExt(
         dobjModels,
         savedObj.numModels,
@@ -1549,7 +1550,7 @@ void __cdecl DObjGeomTraceline(DObj *obj, float *localStart, float *localEnd, in
         __debugbreak();
     }
     trace.sflags = 0;
-    memset(&trace, 0, 12);
+    memset(&trace, 0, 12); // audit:size-ok clears the normal; the other fields are set below
     boneMtxList = DObjGetRotTransArray(obj);
     if ( boneMtxList )
     {

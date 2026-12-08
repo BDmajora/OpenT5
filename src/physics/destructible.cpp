@@ -330,8 +330,8 @@ void __cdecl CG_InitDestructibles(int localClientNum)
     Destructible *v1; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    memset((unsigned __int8 *)cg_destructibles[localClientNum], 0, 0x60C0u);
-    for ( i = 0; i < 144; ++i )
+    memset((unsigned __int8 *)cg_destructibles[localClientNum], 0, sizeof(Destructible) * CG_DESTRUCTIBLE_COUNT);
+    for ( i = 0; i < CG_DESTRUCTIBLE_COUNT; ++i )
     {
         v1 = &cg_destructibles[localClientNum][i];
         v1->entNum = 1023;
@@ -1875,9 +1875,9 @@ int __cdecl G_GetTagTransform(gentity_s *ent, DestructibleDef *ddef, int pieceIn
     if ( boneName && Com_GetServerDObj(ent->s.number) && G_DObjGetWorldTagMatrix(ent, boneName, tagMat) )
         return boneName;
     AnglesToAxis(ent->r.currentAngles, tagMat);
-    (*tagMat)[9] = ent->r.currentOrigin[0];
-    (*tagMat)[10] = ent->r.currentOrigin[1];
-    (*tagMat)[11] = ent->r.currentOrigin[2];
+    tagMat[3][0] = ent->r.currentOrigin[0];
+    tagMat[3][1] = ent->r.currentOrigin[1];
+    tagMat[3][2] = ent->r.currentOrigin[2];
     return boneName;
 }
 
@@ -2333,7 +2333,7 @@ void __cdecl CG_DestructibleUpdateDObj(centity_s *self)
 
 void __cdecl CG_DestructibleRadiusDamage(
                 centity_s *self,
-                const centity_s **point,
+                const float *point,
                 float damgeInner,
                 float damgeOuter,
                 float radius,
@@ -2377,14 +2377,14 @@ void __cdecl CG_DestructibleRadiusDamage(
         {
             de = &g_destructible_events[g_destructible_events_count++];
             de->type = 1;
-            de->ehe.localClientNum = (int)self;
-            p_attacker = &de->ed.attacker;
-            de->erd.point[0] = *(float *)point;
-            p_attacker[1] = point[1];
-            p_attacker[2] = point[2];
-            de->ed.dir[2] = damgeInner;
-            de->ed.point[0] = damgeOuter;
-            de->ed.point[1] = radius;
+            // the decompile wrote these through the ed / ehe members, which overlap erd only in the 32-bit layout
+            de->erd.self = self;
+            de->erd.point[0] = point[0];
+            de->erd.point[1] = point[1];
+            de->erd.point[2] = point[2];
+            de->erd.damgeInner = damgeInner;
+            de->erd.damgeOuter = damgeOuter;
+            de->erd.radius = radius;
             de->erd.mod = mod;
         }
     }
@@ -2455,9 +2455,9 @@ void __cdecl CG_DestructibleRadiusDamage(
                 hitp[0] = (float)(spin_scale * v8) + hitp[0];
                 hitp[1] = (float)(spin_scale * v9) + hitp[1];
                 hitp[2] = (float)(spin_scale * v10) + hitp[2];
-                dir[0] = hitp[0] - *(float *)point;
-                dir[1] = hitp[1] - *((float *)point + 1);
-                dir[2] = hitp[2] - *((float *)point + 2);
+                dir[0] = hitp[0] - point[0];
+                dir[1] = hitp[1] - point[1];
+                dir[2] = hitp[2] - point[2];
                 distSquared = (float)((float)(dir[0] * dir[0]) + (float)(dir[1] * dir[1])) + (float)(dir[2] * dir[2]);
                 if ( distSquared < radiusSquared )
                 {
@@ -2922,11 +2922,11 @@ void __cdecl CG_ProcessDestructibleEvents()
             if ( type == 1 )
             {
                 CG_DestructibleRadiusDamage(
-                    de->ed.self,
-                    &de->ed.attacker,
-                    de->ed.dir[2],
-                    de->ed.point[0],
-                    de->ed.point[1],
+                    de->erd.self,
+                    de->erd.point,
+                    de->erd.damgeInner,
+                    de->erd.damgeOuter,
+                    de->erd.radius,
                     de->erd.mod,
                     0);
             }
@@ -2982,8 +2982,8 @@ void __cdecl CG_DestructibleDamage(
         {
             de = &g_destructible_events[g_destructible_events_count++];
             de->type = 0;
-            de->ehe.localClientNum = (int)self;
-            de->ehe.event = (int)attacker;
+            de->ed.self = self;
+            de->ed.attacker = attacker;
             de->ed.dir[0] = *dir;
             de->ed.dir[1] = dir[1];
             de->ed.dir[2] = dir[2];
@@ -3595,12 +3595,12 @@ void __cdecl Vec3RotateTranspose(const float *in, const float (*matrix)[3], floa
     {
         __debugbreak();
     }
-    *out = (float)((float)(*in * (*matrix)[0]) + (float)(in[1] * (float)(*matrix)[3]))
-             + (float)(in[2] * (float)(*matrix)[6]);
-    out[1] = (float)((float)(*in * (float)(*matrix)[1]) + (float)(in[1] * (float)(*matrix)[4]))
-                 + (float)(in[2] * (float)(*matrix)[7]);
-    out[2] = (float)((float)(*in * (float)(*matrix)[2]) + (float)(in[1] * (float)(*matrix)[5]))
-                 + (float)(in[2] * (float)(*matrix)[8]);
+    *out = (float)((float)(*in * (*matrix)[0]) + (float)(in[1] * (float)matrix[1][0]))
+             + (float)(in[2] * (float)matrix[2][0]);
+    out[1] = (float)((float)(*in * (float)(*matrix)[1]) + (float)(in[1] * (float)matrix[1][1]))
+                 + (float)(in[2] * (float)matrix[2][1]);
+    out[2] = (float)((float)(*in * (float)(*matrix)[2]) + (float)(in[1] * (float)matrix[1][2]))
+                 + (float)(in[2] * (float)matrix[2][2]);
 }
 
 void __cdecl CG_DestructibleUpdatePoses(int localClientNum, int msec)

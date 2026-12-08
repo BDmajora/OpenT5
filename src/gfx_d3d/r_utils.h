@@ -1,7 +1,7 @@
 #pragma once
 
 #include <universal/assertive.h>
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 
 struct DpvsPlane;
 
@@ -14,18 +14,3 @@ void __cdecl R_ConvertColorToBytes(const float *colorFloat, unsigned __int8 *col
 int __cdecl R_PickEntityBone(int traceMask, const float *org, const float *dir, int boneIndex, char **boneName);
 double __cdecl FresnelTerm(float n0, float n1, float cosIncidentAngle);
 char __cdecl R_GetClearColor(float *unpackedRgba);
-
-
-template <typename T>
-inline void __cdecl R_ReleaseAndSetNULL(
-    IDirect3DSurface9 *var,
-    const char *fn,
-    const char *filename,
-    int line)
-{
-    unsigned int useCount; // [esp+0h] [ebp-4h]
-
-    iassert(var);
-    useCount = var->Release();
-    iassert(!useCount);
-}

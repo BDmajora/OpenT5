@@ -5,8 +5,10 @@
 
 FxSpriteInfo g_spriteInfo;
 // zombies: SP keeps the sprite count in g_spriteInfo's first word and the sprites right after the 0x10-byte info
-// (FX_SpriteAdd SP 0x00485D10: count 0x01A46E00, sprites 0x01A46E10, at most 0xEC). KB kept them apart and counted in
-// indexCount, so FX_SpriteGenerateVerts looped over 0 sprites and waypoint / player sprites were never drawn (L2).
+// (FX_SpriteAdd SP 0x00485D10: count 0x01A46E00, sprites 0x01A46E10, at most 0xEC). KB kept them apart and never
+// counted, so FX_SpriteGenerateVerts looped over 0 sprites and waypoint / player sprites were never drawn (L2).
+// The sprite list's count lives in indexCount here: FX_SpriteBegin, FX_SpriteAdd and FX_SpriteGenerateVerts are
+// the only readers and writers of g_spriteInfo, and the pointer field cannot hold a count on 64-bit.
 FxSprite g_sprites[0xEC];
 
 void __cdecl FX_SpriteGenerateVerts(FxGenerateVertsCmd *cmd)
@@ -24,7 +26,7 @@ void __cdecl FX_SpriteGenerateVerts(FxGenerateVertsCmd *cmd)
     }
     // zombies: SP's &spriteInfo[2 * i + 1] is info + 0x10 + 0x20 * i, where SP keeps the sprites (g_sprites here)
     iassert(spriteInfo == &g_spriteInfo);
-    for ( i = 0; i < (int)spriteInfo->indices; ++i )
+    for ( i = 0; i < (int)spriteInfo->indexCount; ++i )
         FX_GenerateSpriteCodeMeshVerts(&g_sprites[i], cmd);
 }
 
@@ -442,16 +444,17 @@ char __cdecl FX_HeightWorldToScreen(
 void __cdecl FX_SpriteBegin()
 {
     g_spriteInfo.indices = 0;
+    g_spriteInfo.indexCount = 0;
 }
 
 void __cdecl FX_SpriteAdd(FxSprite *sprite)
 {
     // zombies: SP 0x00485D10 - the count is the first field (the one FX_SpriteBegin clears and FX_SpriteGenerateVerts reads)
-    const int count = (int)g_spriteInfo.indices;
+    const int count = (int)g_spriteInfo.indexCount;
     if ( count != (int)arr_cnt(g_sprites) )
     {
         memcpy(&g_sprites[count], sprite, sizeof(FxSprite));
-        g_spriteInfo.indices = (r_double_index_t *)(count + 1);
+        g_spriteInfo.indexCount = count + 1;
     }
 }
 

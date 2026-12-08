@@ -35,3 +35,6 @@ unsigned int __cdecl R_GetShadowableLightIndex(
                 const GfxBackEndData *data,
                 const GfxViewInfo *viewInfo,
                 const GfxLight *light);
+
+// mod (T4 maps): World at War's lightSpotFactors for the light R_SetLightProperties last set on `source`.
+const float *R_T4LightSpotFactors(const GfxCmdBufSourceState *source);

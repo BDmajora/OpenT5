@@ -1,3 +1,4 @@
+#include <setjmp.h>
 #include "q_shared.h"
 #include "assertive.h"
 #include <string.h>
@@ -23,7 +24,7 @@ struct va_info_t
 
 va_info_t va_info[15];
 TraceThreadInfo g_traceThreadInfo[15];
-int g_com_error[15][16];
+jmp_buf g_com_error[15]; // Com_Error's longjmp target per thread context
 int valueindex;
 
 // *WARNING* One or more selections were skipped as they could not be interpreted as c data
@@ -60,6 +61,8 @@ const char *__cdecl Com_GetExtensionSubString(const char *filename)
     {
         __debugbreak();
     }
+    if ( !filename )
+        return "";
     substr = 0;
     while ( *filename )
     {
@@ -91,15 +94,15 @@ void __cdecl Com_StripExtension(char *in, char *out)
 void __cdecl Com_DefaultExtension(char *path, unsigned int maxSize, const char *extension)
 {
     char *src; // [esp+10h] [ebp-4Ch]
-    char oldPath[68]; // [esp+14h] [ebp-48h] BYREF
 
-    for ( src = &path[strlen(path) - 1]; *src != 47 && src != path; --src )
+    const size_t length = strlen(path);
+    for ( src = path + length; src != path && src[-1] != 47 && src[-1] != 92; --src )
     {
-        if ( *src == 46 )
+        if ( src[-1] == 46 )
             return;
     }
-    I_strncpyz(oldPath, path, 64);
-    Com_sprintf(path, maxSize, "%s%s", oldPath, extension);
+    if ( length + 1 < maxSize )
+        Com_sprintf(path + length, maxSize - static_cast<unsigned int>(length), "%s", extension);
 }
 
 //__int16 __cdecl BigShort(__int16 l)
@@ -107,9 +110,10 @@ void __cdecl Com_DefaultExtension(char *path, unsigned int maxSize, const char *
 //    return BigShort(l);
 //}
 //
+// Returns l unchanged on a little endian host.
 unsigned __int64 __cdecl LittleLong64(unsigned __int64 l)
 {
-    return LittleLong64(l);
+    return l;
 }
 
 int __cdecl ShortSwap(__int16 l)
@@ -287,7 +291,7 @@ int __cdecl I_strnicmp(const char *s0, const char *s1, int n)
     if ( !s1 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 654, 0, "%s", "s1") )
         __debugbreak();
     if ( !s0 || !s1 )
-        return s1 - s0;
+        return s0 ? -1 : (s1 ? 1 : 0);
     do
     {
         c0 = *(unsigned __int8 *)s0;
@@ -320,7 +324,7 @@ int __cdecl I_strncmp(const char *s0, const char *s1, int n)
     if ( !s1 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 692, 0, "%s", "s1") )
         __debugbreak();
     if ( !s0 || !s1 )
-        return s1 - s0;
+        return s0 ? -1 : (s1 ? 1 : 0);
     do
     {
         c0 = *s0++;
@@ -356,9 +360,9 @@ const char *__cdecl I_stristr(const char *s0, const char *substr)
         {
             if ( !substr[++substrChar] )
                 return &s0[s0Char];
-            v3 = tolower(s0[substrChar + s0Char]);
+            v3 = tolower((unsigned __int8)s0[substrChar + s0Char]);
         }
-        while ( v3 == tolower(substr[substrChar]) );
+        while ( v3 == tolower((unsigned __int8)substr[substrChar]) );
     }
     return 0;
 }
@@ -392,6 +396,8 @@ int __cdecl I_stricmpwild(const char *wild, const char *s)
         __debugbreak();
     if ( !s && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 769, 0, "%s", "s") )
         __debugbreak();
+    if ( !wild || !s )
+        return wild ? -1 : (s ? 1 : 0);
     do
     {
         charWild = *wild++;
@@ -404,11 +410,15 @@ int __cdecl I_stricmpwild(const char *wild, const char *s)
         }
         else
         {
-            charRef = *s++;
+            charRef = *s;
+            if ( charRef )
+                ++s;
+            if ( charWild == 63 && !charRef )
+                return 1;
             if ( charWild != charRef && charWild != 63 )
             {
-                v3 = tolower(charWild);
-                delta = v3 - tolower(charRef);
+                v3 = tolower((unsigned __int8)charWild);
+                delta = v3 - tolower((unsigned __int8)charRef);
                 if ( delta )
                     return 2 * (delta >= 0) - 1;
             }
@@ -540,8 +550,11 @@ int Com_sprintf(char *dest, unsigned int size, const char *fmt, ...)
     int result; // eax
     va_list va; // [esp+1Ch] [ebp+14h] BYREF
 
+    if ( !size )
+        return 0;
     va_start(va, fmt);
     result = _vsnprintf(dest, size, fmt, va);
+    va_end(va);
     dest[size - 1] = 0;
     return result;
 }
@@ -553,14 +566,15 @@ int Com_sprintfPos(char *dest, int destSize, int *destPos, const char *fmt, ...)
     unsigned int destModSize; // [esp+Ch] [ebp-4h]
     va_list va; // [esp+28h] [ebp+18h] BYREF
 
-    va_start(va, fmt);
-    if ( *destPos >= destSize - 1 )
+    if ( *destPos < 0 || *destPos >= destSize - 1 )
         return -1;
     destMod = &dest[*destPos];
     destModSize = destSize - *destPos;
+    va_start(va, fmt);
     len = _vsnprintf(destMod, destModSize, fmt, va);
+    va_end(va);
     destMod[destModSize - 1] = 0;
-    if ( len == destModSize || len == -1 )
+    if ( len < 0 || (unsigned int)len >= destModSize )
         *destPos = destSize - 1;
     else
         *destPos += len;
@@ -577,12 +591,11 @@ bool __cdecl CanKeepStringPointer(char *string)
         //return 0;
 
     info = (va_info_t *)Sys_GetValue(1);
-    return string < (char *)info || string > &info->va_string[1][1023];
+    return string < (char *)info->va_string || string >= (char *)(info->va_string + 4);
 }
 
 char *__cdecl I_itoa(int value, char *buf, int bufsize)
 {
-    int v4; // [esp+0h] [ebp-Ch]
     unsigned int uvalue; // [esp+4h] [ebp-8h]
     char *p; // [esp+8h] [ebp-4h]
 
@@ -599,11 +612,7 @@ char *__cdecl I_itoa(int value, char *buf, int bufsize)
     }
     if ( bufsize >= 12 )
     {
-        if ( value >= 0 )
-            v4 = value;
-        else
-            v4 = -value;
-        uvalue = v4;
+        uvalue = value >= 0 ? (unsigned int)value : 0u - (unsigned int)value;
         do
         {
             *p++ = uvalue % 0xA + 48;
@@ -671,70 +680,68 @@ void __cdecl Com_InitThreadData(int threadContext)
 }
 
 char value1[3][2][8192];
+// Returns the value of key in info string s from a per thread rotating buffer or an empty string when it is missing.
 char *__cdecl Info_ValueForKey(char *s, char *key)
 {
-    char *v4; // [esp+0h] [ebp-2010h]
-    char *v5; // [esp+0h] [ebp-2010h]
-    char *v6; // [esp+4h] [ebp-200Ch]
-    char s1[8196]; // [esp+8h] [ebp-2008h] BYREF
-    char *v8; // [esp+2018h] [ebp+8h]
+    char *value;
 
     if (!s || !key)
         return (char *)"";
     ++valueindex;
     valueindex %= 2;
+    if (Sys_IsMainThread())
+    {
+        value = value1[0][valueindex];
+    }
+    else if (Sys_IsServerThread())
+    {
+        value = value1[2][valueindex];
+    }
+    else
+    {
+        if (!Sys_IsRenderThread()
+            && !Assert_MyHandler(
+                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp",
+                1280,
+                0,
+                "%s",
+                "Sys_IsRenderThread()"))
+        {
+            __debugbreak();
+        }
+        value = value1[1][valueindex];
+    }
+    const size_t keyLength = strlen(key);
     if (*s == '\\')
         ++s;
     while (1)
     {
-        v4 = s1;
+        const char *pairKey = s;
         while (*s != '\\')
         {
             if (!*s)
                 return (char *)"";
-            *v4++ = *s++;
-            if (v4 - s1 >= 0x2000)
-                Com_Error(ERR_DROP, "Info_ValueForKey: oversize key %d", v4 - s1);
+            ++s;
         }
-        *v4 = 0;
-        v8 = s + 1;
-        if (Sys_IsMainThread())
+        const size_t pairKeyLength = (size_t)(s - pairKey);
+        if (pairKeyLength >= 0x2000)
+            Com_Error(ERR_DROP, "Info_ValueForKey: oversize key %d", (int)pairKeyLength);
+        const char *pairValue = ++s;
+        while (*s != '\\' && *s)
+            ++s;
+        const size_t pairValueLength = (size_t)(s - pairValue);
+        if (pairValueLength >= 0x2000)
+            Com_Error(ERR_DROP, "Info_ValueForKey: oversize value %d", (int)pairValueLength);
+        if (pairKeyLength == keyLength && !I_strnicmp(key, pairKey, (int)keyLength))
         {
-            v6 = value1[0][valueindex];
+            memcpy(value, pairValue, pairValueLength);
+            value[pairValueLength] = 0;
+            return value;
         }
-        else if (Sys_IsServerThread())
-        {
-            v6 = value1[2][valueindex];
-        }
-        else
-        {
-            if (!Sys_IsRenderThread()
-                && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp",
-                    1280,
-                    0,
-                    "%s",
-                    "Sys_IsRenderThread()"))
-            {
-                __debugbreak();
-            }
-            v6 = value1[1][valueindex];
-        }
-        v5 = v6;
-        while (*v8 != 92 && *v8)
-        {
-            *v5++ = *v8++;
-            if (v5 - v6 >= 0x2000)
-                Com_Error(ERR_DROP, "Info_ValueForKey: oversize key %d", v5 - v6);
-        }
-        *v5 = 0;
-        if (!I_stricmp(key, s1))
-            return v6;
-        if (!*v8)
-            break;
-        s = v8 + 1;
+        if (!*s)
+            return (char *)"";
+        ++s;
     }
-    return (char *)"";
 }
 
 void __cdecl Info_NextPair(const char **head, char *key, char *value)
@@ -769,113 +776,58 @@ void __cdecl Info_NextPair(const char **head, char *key, char *value)
     *head = sa;
 }
 
-void __cdecl Info_RemoveKey(char *s, char *key)
+// Removes the first pair of s whose key equals key and leaves s unchanged when key holds a backslash.
+static void Info_RemoveKeyInPlace(char *s, const char *key)
 {
-    char *v2; // eax
-    char v3; // al
-    char *v4; // [esp+8h] [ebp-83Ch]
-    char *v5; // [esp+Ch] [ebp-838h]
-    char *o; // [esp+34h] [ebp-810h]
-    char *oa; // [esp+34h] [ebp-810h]
-    char *start; // [esp+38h] [ebp-80Ch]
-    char pkey[1024]; // [esp+3Ch] [ebp-808h] BYREF
-    char value[1024]; // [esp+43Ch] [ebp-408h] BYREF
-
-    if ( strlen(s) >= 0x400 )
-        Com_Error(ERR_DROP, "Info_RemoveKey: oversize infostring");
-    v2 = strchr(key, 0x5Cu);
-    if ( !v2 )
+    if ( strchr(key, '\\') )
+        return;
+    const size_t keyLength = strlen(key);
+    while ( 1 )
     {
-        while ( 1 )
-        {
-            start = s;
-            if ( *s == 92 )
-                ++s;
-            o = pkey;
-            while ( *s != 92 )
-            {
-                if ( !*s )
-                    return;
-                *o++ = *s++;
-            }
-            *o = 0;
+        char *pairStart = s;
+        if ( *s == '\\' )
             ++s;
-            oa = value;
-            while ( *s != 92 && *s )
-                *oa++ = *s++;
-            *oa = 0;
-            if ( !strcmp(key, pkey) )
-                break;
+        const char *pairKey = s;
+        while ( *s != '\\' )
+        {
             if ( !*s )
                 return;
+            ++s;
         }
-        v5 = s;
-        v4 = start;
-        do
+        const size_t pairKeyLength = static_cast<size_t>(s - pairKey);
+        ++s;
+        while ( *s != '\\' && *s )
+            ++s;
+        if ( pairKeyLength == keyLength && !strncmp(pairKey, key, keyLength) )
         {
-            v3 = *v5;
-            *v4++ = *v5++;
+            memmove(pairStart, s, strlen(s) + 1);
+            return;
         }
-        while ( v3 );
+        if ( !*s )
+            return;
     }
 }
 
-// aislop used here to cleanup
+// Removes the first pair of an info string shorter than MAX_INFO_STRING whose key equals key.
+void __cdecl Info_RemoveKey(char *s, char *key)
+{
+    if ( strlen(s) >= 0x400 )
+    {
+        Com_Error(ERR_DROP, "Info_RemoveKey: oversize infostring");
+        return;
+    }
+    Info_RemoveKeyInPlace(s, key);
+}
+
+// Removes the first pair of an info string shorter than BIG_INFO_STRING whose key equals key.
 void __cdecl Info_RemoveKey_Big(char *s, char *key)
 {
-    char *pairStart;
-    char *src;
-    char *dst;
-    char keyBuf[BIG_INFO_STRING / 2];
-    char valBuf[BIG_INFO_STRING / 2];
-
-    if (strlen(s) >= BIG_INFO_STRING)
+    if ( strlen(s) >= BIG_INFO_STRING )
     {
         Com_Error(ERR_DROP, "Info_RemoveKey_Big: oversize infostring");
         return;
     }
-
-    if (strchr(key, '\\'))
-        return;
-
-    while (1)
-    {
-        pairStart = s;
-
-        if (*s == '\\')
-            s++;
-
-        // parse key
-        dst = keyBuf;
-        while (*s != '\\')
-        {
-            if (!*s)
-                return;
-            *dst++ = *s++;
-        }
-        *dst = '\0';
-        s++;
-
-        // parse value
-        dst = valBuf;
-        while (*s != '\\' && *s)
-            *dst++ = *s++;
-        *dst = '\0';
-
-        if (!strcmp(key, keyBuf))
-            break;
-
-        if (!*s)
-            return;
-    }
-
-    // remove the key\value pair by shifting the rest of the string left
-    src = s;
-    dst = pairStart;
-    do
-    {
-        *dst++ = *src;
-    } while (*src++);
+    Info_RemoveKeyInPlace(s, key);
 }
 
 bool __cdecl Info_Validate(char *s)
@@ -908,6 +860,8 @@ void __cdecl Info_SetValueForKey(char *s, char *key, const char *value)
 
     if ( !value && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 1508, 0, "%s", "value") )
         __debugbreak();
+    if ( !value )
+        value = "";
     if ( strlen(s) < 0x400 )
     {
         j = 0;
@@ -918,28 +872,8 @@ void __cdecl Info_SetValueForKey(char *s, char *key, const char *value)
                 break;
             if ( c != 92 && c != 59 && c != 34 )
             {
-                if ( j >= 1024
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp",
-                                1525,
-                                0,
-                                "%s",
-                                "j < MAX_INFO_STRING") )
-                {
-                    __debugbreak();
-                }
                 cleanValue[j++] = c;
             }
-        }
-        if ( j >= 1024
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp",
-                        1530,
-                        0,
-                        "%s",
-                        "j < MAX_INFO_STRING") )
-        {
-            __debugbreak();
         }
         cleanValue[j] = 0;
         v3 = strchr(key, 0x5Cu);
@@ -958,7 +892,7 @@ void __cdecl Info_SetValueForKey(char *s, char *key, const char *value)
                 v6 = va("Can't use keys with a semicolon\nkey: '%s'\nvalue: '%s'", key, value);
                 if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 1542, 0, v6) )
                     __debugbreak();
-                Com_Printf(16, "", key, value);
+                Com_Printf(16, "Can't use keys with a semicolon key: %s, value: %s", key, value);
             }
             else
             {
@@ -976,11 +910,11 @@ void __cdecl Info_SetValueForKey(char *s, char *key, const char *value)
                     if ( cleanValue[0] )
                     {
                         len = Com_sprintf(newi, 0x400u, "\\%s\\%s", key, cleanValue);
-                        if ( len > 0 )
+                        if ( len > 0 && len < 0x400 )
                         {
-                            if ( strlen(s) + &newi[strlen(newi) + 1] - &newi[1] <= 0x400 )
+                            if ( strlen(s) + (size_t)len < 0x400 )
                             {
-                                memcpy(&s[strlen(s)], newi, &newi[strlen(newi) + 1] - newi);
+                                memcpy(&s[strlen(s)], newi, (size_t)len + 1);
                             }
                             else
                             {
@@ -1025,6 +959,8 @@ void __cdecl Info_SetValueForKey_Big(char *s, char *key, const char *value)
     char dest[BIG_INFO_STRING]; // [esp+4064h] [ebp-4008h] BYREF
 
     iassert(value);
+    if (!value)
+        value = "";
 
     if (strlen(s) >= BIG_INFO_STRING)
     {
@@ -1072,13 +1008,13 @@ void __cdecl Info_SetValueForKey_Big(char *s, char *key, const char *value)
     if ( str[0] )
     {
         int destStr = Com_sprintf(dest, sizeof(dest), "\\%s\\%s", key, str);
-        if ( destStr <= 0 )
+        if ( destStr <= 0 || destStr >= (int)sizeof(dest) )
         {
             Com_Printf(16, "Info buffer length exceeded, not including key/value pair in response.");
             return;
         }
 
-        if (strlen(s) + strlen(dest) > BIG_INFO_STRING)
+        if (strlen(s) + strlen(dest) >= BIG_INFO_STRING)
         {
             Com_Printf(16, "Big info string length exceeded. key: %s, value: %s, info string: %s", key, value, s);
             return;
@@ -1150,6 +1086,8 @@ bool __cdecl KeyValueToField(
             {
                 __debugbreak();
             }
+            if ( !parseSpecialFieldType )
+                return 0;
             return parseSpecialFieldType(pStruct, pszKeyValue, pField->iFieldType, pField->iOffset) != 0;
         }
     }
@@ -1190,6 +1128,7 @@ bool __cdecl KeyValueToField(
                 {
                     *(FxEffectDef **)&pStruct[pField->iOffset] = (FxEffectDef*)FX_Register(pszKeyValue);
                 }
+                return 1;
             case 0xB:
             case 0xC:
                 if (!IsDedicatedServer())
@@ -1200,34 +1139,22 @@ bool __cdecl KeyValueToField(
             case 0xA:
                 I_strncpyz(dest, pszKeyValue, 0x2000);
                 v12 = R_RegisterModel(dest);
-                *(unsigned int *)&pStruct[pField->iOffset] = (unsigned int)v12;
+                *(XModel **)&pStruct[pField->iOffset] = v12;
                 if ( v12 )
                     return 1;
                 result = 0;
                 break;
             case 0xD:
                 I_strncpyz(name, pszKeyValue, 245);
-                *(unsigned int *)&pStruct[pField->iOffset] = (unsigned int)PhysPreset_Register(name);
+                *(PhysPreset **)&pStruct[pField->iOffset] = PhysPreset_Register(name);
                 return 1;
             case 0xE:
                 *(_WORD *)&pStruct[pField->iOffset] = SL_GetLowercaseString(pszKeyValue, 0, SCRIPTINSTANCE_SERVER);
                 return 1;
             default:
-                if ( pField->iFieldType >= 0 )
-                {
-                    if ( !Assert_MyHandler(
-                                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp",
-                                    1774,
-                                    0,
-                                    "ParseConfigStringToStruct is out of sync with the csParseFieldType_t enum list\n") )
-                        __debugbreak();
-                }
-                else
-                {
-                    v7 = va("Negative field type %i given to ParseConfigStringToStruct\n", pField->iFieldType);
-                    if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 1772, 0, v7) )
-                        __debugbreak();
-                }
+                v7 = va("Negative field type %i given to ParseConfigStringToStruct\n", pField->iFieldType);
+                if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_shared.cpp", 1772, 0, v7) )
+                    __debugbreak();
                 return 1;
         }
     }
@@ -1247,77 +1174,58 @@ bool __cdecl ParseConfigStringToStructMerged(
                 void (__cdecl *parseStrCpy)(unsigned __int8 *, const char *),
                 int (__cdecl *parseMergeSpecialCase)(const char *, char **, char *, int))
 {
-    char *v11; // eax
-    char v12; // bl
-    int i; // [esp+68h] [ebp-602Ch]
-    char v15; // [esp+6Ch] [ebp-6028h] BYREF
-    char v16; // [esp+2073h] [ebp-4021h]
-    char v17; // [esp+2074h] [ebp-4020h] BYREF
-    char *value; // [esp+4078h] [ebp-201Ch]
-    char v19; // [esp+407Ch] [ebp-2018h] BYREF
-    cspField_t *pField; // [esp+6080h] [ebp-14h]
-    int v21; // [esp+6084h] [ebp-10h]
-    char *dest; // [esp+6088h] [ebp-Ch] BYREF
-    char *v23; // [esp+608Ch] [ebp-8h]
-    char *v24; // [esp+6090h] [ebp-4h]
-
-    dest = &v19;
-    v23 = &v17;
-    v24 = &v15;
-    v16 = 0;
-    v21 = 0;
-    pField = pFieldList;
-    while ( v21 < iNumFields )
+    char base[0x2000];
+    char left[0x2000];
+    char right[0x2000];
+    char *values[3];
+    bool failed = false;
+    int fieldIndex = 0;
+    cspField_t *pField = pFieldList;
+    for ( ; fieldIndex < iNumFields; ++fieldIndex, ++pField )
     {
-        for ( i = 0; i < 3; ++i )
+        values[0] = base;
+        values[1] = left;
+        values[2] = right;
+        for ( int i = 0; i < 3; ++i )
+            I_strncpyz(values[i], Info_ValueForKey((char *)pszBuffer[i], (char *)pField->szName), 0x2000);
+        const char *value;
+        const bool leftChanged = strcmp(base, left) != 0;
+        const bool rightChanged = strcmp(base, right) != 0;
+        if ( !strcmp(left, right) || !rightChanged )
         {
-            v11 = Info_ValueForKey((char *)pszBuffer[i], (char *)pField->szName);
-            I_strncpyz((&dest)[i], v11, 0x2000);
+            value = left;
         }
-        if ( !strcmp(v23, v24) )
+        else if ( !leftChanged )
         {
-            value = v23;
-        }
-        else if ( strcmp(dest, v24) || !strcmp(dest, v23) )
-        {
-            if ( strcmp(dest, v23) || !strcmp(dest, v24) )
-            {
-                if ( !parseMergeSpecialCase(pField->szName, &dest, dest, 0x2000) )
-                {
-                    Com_PrintError(
-                        1,
-                        "Could not merge field '%s' for merged asset '%s'.\nBase: %s -> %s\nLeft: %s -> %s\nRight: %s -> %s\n",
-                        pField->szName,
-                        mergedName,
-                        *sourceName,
-                        dest,
-                        sourceName[1],
-                        v23,
-                        sourceName[2],
-                        v24);
-                    v16 = 1;
-                }
-                value = dest;
-            }
-            else
-            {
-                value = v24;
-            }
+            value = right;
         }
         else
         {
-            value = v23;
+            if ( !parseMergeSpecialCase || !parseMergeSpecialCase(pField->szName, values, values[0], 0x2000) )
+            {
+                Com_PrintError(
+                    1,
+                    "Could not merge field '%s' for merged asset '%s'.\nBase: %s -> %s\nLeft: %s -> %s\nRight: %s -> %s\n",
+                    pField->szName,
+                    mergedName,
+                    sourceName[0],
+                    base,
+                    sourceName[1],
+                    left,
+                    sourceName[2],
+                    right);
+                failed = true;
+            }
+            value = values[0];
         }
         if ( *value )
         {
             Info_SetValueForKey_Big(pszMergedBuffer, (char *)pField->szName, value);
-            v12 = v16;
-            v16 = !KeyValueToField(pStruct, pField, value, iMaxFieldTypes, parseSpecialFieldType, parseStrCpy) | v12;
+            if ( !KeyValueToField(pStruct, pField, (char *)value, iMaxFieldTypes, parseSpecialFieldType, parseStrCpy) )
+                failed = true;
         }
-        ++v21;
-        ++pField;
     }
-    return v21 == iNumFields && !v16;
+    return fieldIndex == iNumFields && !failed;
 }
 
 double __cdecl GetLeanFraction(float fFrac)
@@ -1374,6 +1282,8 @@ void __cdecl OrientationPosToWorldPos(const orientation_t *orient, const float *
     {
         __debugbreak();
     }
+    const float in[3] = { pos[0], pos[1], pos[2] };
+    pos = in;
     *out = (float)((float)((float)(*pos * orient->axis[0][0]) + orient->origin[0]) + (float)(pos[1] * orient->axis[1][0]))
              + (float)(pos[2] * orient->axis[2][0]);
     out[1] = (float)((float)((float)(*pos * orient->axis[0][1]) + orient->origin[1]) + (float)(pos[1] * orient->axis[1][1]))
@@ -1389,6 +1299,8 @@ void __cdecl OrientationDirToWorldDir(const orientation_t *orient, const float *
     {
         __debugbreak();
     }
+    const float in[3] = { dir[0], dir[1], dir[2] };
+    dir = in;
     *out = (float)((float)(*dir * orient->axis[0][0]) + (float)(dir[1] * orient->axis[1][0]))
              + (float)(dir[2] * orient->axis[2][0]);
     out[1] = (float)((float)(*dir * orient->axis[0][1]) + (float)(dir[1] * orient->axis[1][1]))
@@ -1409,10 +1321,12 @@ void __cdecl OrientationConcatenate(const orientation_t *orFirst, const orientat
     {
         __debugbreak();
     }
-    OrientationDirToWorldDir(orSecond, orFirst->axis[0], out->axis[0]);
-    OrientationDirToWorldDir(orSecond, orFirst->axis[1], out->axis[1]);
-    OrientationDirToWorldDir(orSecond, orFirst->axis[2], out->axis[2]);
-    OrientationPosToWorldPos(orSecond, orFirst->origin, out->origin);
+    orientation_t result;
+    OrientationDirToWorldDir(orSecond, orFirst->axis[0], result.axis[0]);
+    OrientationDirToWorldDir(orSecond, orFirst->axis[1], result.axis[1]);
+    OrientationDirToWorldDir(orSecond, orFirst->axis[2], result.axis[2]);
+    OrientationPosToWorldPos(orSecond, orFirst->origin, result.origin);
+    *out = result;
 }
 
 void __cdecl OrientationInvert(const orientation_t *orient, orientation_t *out)
@@ -1421,6 +1335,8 @@ void __cdecl OrientationInvert(const orientation_t *orient, orientation_t *out)
     float origin_4; // [esp+4h] [ebp-8h]
     float origin_8; // [esp+8h] [ebp-4h]
 
+    const orientation_t source = *orient;
+    orient = &source;
     out->axis[0][0] = orient->axis[0][0];
     out->axis[0][1] = orient->axis[1][0];
     out->axis[0][2] = orient->axis[2][0];

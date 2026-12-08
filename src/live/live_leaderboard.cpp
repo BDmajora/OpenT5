@@ -1208,18 +1208,20 @@ unsigned int __cdecl LB_CalcPlayerIndex(int localControllerIndex, Leaderboard *l
 #endif
 }
 
-int __cdecl LB_CompareXUserStatsRowRanks(_QWORD *r1, _QWORD *r2)
+int __cdecl LB_CompareXUserStatsRowRanks(const void *a, const void *b)
 {
+    const bdStatsInfo *r1 = static_cast<const LeaderBoardRow<10> *>(a);
+    const bdStatsInfo *r2 = static_cast<const LeaderBoardRow<10> *>(b);
     if (!r1 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_leaderboard.cpp", 762, 0, "%s", "r1"))
         __debugbreak();
     if (!r2 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_leaderboard.cpp", 763, 0, "%s", "r2"))
         __debugbreak();
-    if (!r1[4])
-        return r2[4] != 0;
-    if (!r2[4])
+    if (!r1->m_rank)
+        return r2->m_rank != 0;
+    if (!r2->m_rank)
         return -1;
-    if (r1[4] >= r2[4])
-        return r1[4] > r2[4];
+    if (r1->m_rank >= r2->m_rank)
+        return r1->m_rank > r2->m_rank;
     return -1;
 }
 
@@ -1230,8 +1232,8 @@ void __cdecl LB_SortXUserStatsByRank(Leaderboard *lb)
     qsort(
         lb->userStats.m_leaderBoardEntries,
         lb->numResults,
-        0x98u,
-        (int (__cdecl *)(const void *, const void *))LB_CompareXUserStatsRowRanks);
+        sizeof(LeaderBoardRow<10>),
+        LB_CompareXUserStatsRowRanks);
     for ( count = 0; count < lb->numResults && lb->userStats.m_leaderBoardEntries[count].m_rank; ++count )
         ;
     lb->numResults = count;

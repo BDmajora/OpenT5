@@ -82,7 +82,8 @@ avi::RIFF_s::LIST_hdrl_s::LIST_vid_strl_s::strh_s::strh_s()
     this->header[1] = 't';
     this->header[2] = 'r';
     this->header[3] = 'h';
-    strcpy(this->type, "vidsmjpg");
+    memcpy(this->type, "vids", sizeof(this->type));
+    memcpy(this->format, "mjpg", sizeof(this->format));
     //BYTE1(this->Flags) = 0;
     //HIWORD(this->Flags) = 0;
     this->Flags = 0;
@@ -143,10 +144,8 @@ avi::RIFF_s::LIST_hdrl_s::LIST_aud_strl_s::strh_s::strh_s()
     this->header[1] = 't';
     this->header[2] = 'r';
     this->header[3] = 'h';
-    strcpy(this->type, "auds");
-    this->format[1] = 0;
-    this->format[2] = 0;
-    this->format[3] = 0;
+    memcpy(this->type, "auds", sizeof(this->type));
+    memset(this->format, 0, sizeof(this->format));
     this->Flags = 0;
     this->Priority = 0;
     this->Language = 0;

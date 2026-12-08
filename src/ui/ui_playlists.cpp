@@ -1303,7 +1303,7 @@ char __cdecl Playlist_AppendRules(const char *base, const char *token)
                 __debugbreak();
             }
             s_playlistRuleBuffer[s_playlistRuleBufferUsed] = 59;
-            *(_BYTE *)(s_playlistRuleBufferUsed + 160499321) = 0;
+            s_playlistRuleBuffer[s_playlistRuleBufferUsed + 1] = 0; // the byte after the ";" (an absolute address in the decompile)
             if ( ++s_playlistRuleBufferUsed >= 0x8000
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\ui\\ui_playlists.cpp",
@@ -2678,33 +2678,20 @@ void __cdecl Playlist_SetSVMapRotation()
                         gametypeEntryPrevious = Playlist_FindGametype(v6->gametype);
                         if ( !gametypeEntryPrevious || I_strcmp(gametypeEntryPrevious->scriptName, gametypeEntry->scriptName) )
                         {
-                            v16 = (char *)&gametypeEntryPrevious + 3;
-                            while ( *++v16 )
-                                ;
-                            strcpy(v16, " gametype ");
+                            I_strncat(token, sizeof(token), " gametype ");
                             strncat(token, gametypeEntry->scriptName, gametype_len);
                         }
                     }
                     else
                     {
-                        v18 = (char *)&gametypeEntryPrevious + 3;
-                        while ( *++v18 )
-                            ;
-                        strcpy(v18, "gametype ");
+                        I_strncat(token, sizeof(token), "gametype ");
                         strncat(token, gametypeEntry->scriptName, gametype_len);
                     }
-                    v14 = (char *)&gametypeEntryPrevious + 3;
-                    while ( *++v14 )
-                        ;
-                    strcpy(v14, " map ");
+                    I_strncat(token, sizeof(token), " map ");
                     strncat(token, entry->mapname, mapname_len);
                     if ( (unsigned int)(&rotation[strlen(rotation) + 1] - &rotation[1] + &token[strlen(token) + 1] - &token[1]) >= 0x400 )
                         break;
-                    v12 = &token[strlen(token) + 1];
-                    v11 = (char *)&entry + 3;
-                    while ( *++v11 )
-                        ;
-                    memcpy(v11, token, v12 - token);
+                    I_strncat(rotation, sizeof(rotation), token);
                     token[0] = 0;
                 }
             }
@@ -2730,16 +2717,10 @@ void __cdecl Playlist_SetSVMapRotationCurrent(int entryNum)
         gametypeEntry = Playlist_FindGametype(entry->gametype);
         if ( gametypeEntry )
         {
-            v4 = (char *)&playlistId + 3;
-            while ( *++v4 )
-                ;
-            strcpy(v4, "gametype ");
+            I_strncat(token, sizeof(token), "gametype ");
             strncat(token, gametypeEntry->scriptName, strlen(gametypeEntry->scriptName));
         }
-        v2 = (char *)&playlistId + 3;
-        while ( *++v2 )
-            ;
-        strcpy(v2, " map ");
+        I_strncat(token, sizeof(token), " map ");
         strncat(token, entry->mapname, strlen(entry->mapname));
         Dvar_SetStringByName("sv_mapRotationCurrent", token);
     }

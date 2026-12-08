@@ -1,5 +1,6 @@
 #include <game_mp/actor_mp.h> // mod: MAX_ACTORS
 #include "g_sp_ext.h"
+#include "g_sp_levelstart.h"
 // SP builtin table, lane E: entity / misc builtins.
 // Searched after BO1Zombies's own tables and before the generated not-ported table (see
 // src/game_sp/scr_sp_tables.h). Add a row per real port, keep the end marker last, then rerun
@@ -13,6 +14,7 @@
 #include <clientscript/cscr_vm.h>
 #include <clientscript/cscr_stringlist.h>
 #include <clientscript/scr_const.h>
+#include <database/t4/t4_convert.h>
 #include "g_sp_measure.h"
 #include <bgame/bg_misc.h>
 #include <server/sv_game.h>
@@ -20,6 +22,7 @@
 #include <xanim/xmodel.h>
 #include <qcommon/cm_load.h>
 #include <qcommon/cm_staticmodel.h>
+#include <qcommon/script_mover_scale.h>
 #include <DynEntity/DynEntity_client.h>
 #include <xanim/dobj.h>
 #include <xanim/dobj_utils.h>
@@ -397,6 +400,25 @@ static void G_m_dontinterpolate(scr_entref_t entref)
         return;
     }
     ent->s.lerp.eFlags ^= 2;
+}
+
+static void G_m_setscale(scr_entref_t entref)
+{
+    if (Scr_GetNumParam(SCRIPTINSTANCE_SERVER) != 1)
+    {
+        Scr_Error("SetScale requires one scale value", false);
+        return;
+    }
+    gentity_s *ent = GetEntity(entref);
+    if (!ent)
+        return;
+    if (!G_SP_IsZombieMode() || ent->s.eType != ET_SCRIPTMOVER || ent->classname != scr_const.script_model)
+    {
+        Scr_ObjectError("SetScale requires a single-player script model", SCRIPTINSTANCE_SERVER);
+        return;
+    }
+    if (!EncodeScriptMoverScale(Scr_GetFloat(0, SCRIPTINSTANCE_SERVER), ent->s.lerp.u.scriptMover.scale))
+        Scr_ParamError(0, "Scale is outside the supported positive range", SCRIPTINSTANCE_SERVER);
 }
 
 // zombies: getdestructiblename (SP 0x007F1DB0). The exported builtin metadata reports codeSize 1;
@@ -800,7 +822,7 @@ static void G_f_getvehiclenodearray()
 }
 
 // SP reads the vehicle info's model name at +0xF0C and the script vehicle's team at +0x1F4.
-static_assert(offsetof(vehicle_info_t, model) == 0xF0C, "vehicle_info_t::model moved");
+LAYOUT32_ASSERT(offsetof(vehicle_info_t, model) == 0xF0C, "vehicle_info_t::model moved");
 // KB's scr_vehicle_s has the MP layout (team is not at +0x1F4), so the team is matched by name.
 
 // zombies: SP 0x00809480, the script_vehicle check used by the compass methods.
@@ -1144,6 +1166,32 @@ static void G_f_snapshotacknowledged()
         Scr_ParamError(0, va("Parameter (%s) must be an array", Scr_GetTypeName(0, SCRIPTINSTANCE_SERVER)), SCRIPTINSTANCE_SERVER);
     unsigned int array = Scr_GetObject(0, SCRIPTINSTANCE_SERVER);
     unsigned int size = GetArraySize(SCRIPTINSTANCE_SERVER, array);
+    if (T4_ScriptCompatActive())
+    {
+        // Legacy scripts await a target sequence for each client slot, with
+        // the final entry in the array providing a timeout.
+        const auto clientCount = static_cast<unsigned int>(com_maxclients->current.integer);
+        const unsigned int deadline = FindArrayVariable(SCRIPTINSTANCE_SERVER, array, clientCount);
+        const bool expired = deadline && GetValueType(SCRIPTINSTANCE_SERVER, deadline) == VAR_INTEGER
+            && level.time >= GetVariableValueAddress(SCRIPTINSTANCE_SERVER, deadline)->u.intValue;
+        if (!expired)
+        {
+            for (unsigned int i = 0; i < clientCount && i < size; ++i)
+            {
+                const auto &client = svs.clients[i];
+                const unsigned int snapshot = FindArrayVariable(SCRIPTINSTANCE_SERVER, array, i);
+                if (snapshot && GetValueType(SCRIPTINSTANCE_SERVER, snapshot) == VAR_INTEGER
+                    && client.header.state == CS_ACTIVE
+                    && client.messageAcknowledge < GetVariableValueAddress(SCRIPTINSTANCE_SERVER, snapshot)->u.intValue)
+                {
+                    Scr_AddUndefined(SCRIPTINSTANCE_SERVER);
+                    return;
+                }
+            }
+        }
+        Scr_AddInt(1, SCRIPTINSTANCE_SERVER);
+        return;
+    }
     client_t *client = svs.clients;
     bool acknowledged = true;
     for (unsigned int i = 0; i < size; ++i, ++client)
@@ -1656,7 +1704,7 @@ struct pathnode_link_override_t
 };
 extern phys_simple_allocator<generic_avl_map_node_t> g_generic_avl_map_node_allocator;
 static phys_simple_allocator<pathnode_link_override_t> g_pathnodeLinkAllocator;
-static phys_inplace_avl_tree<unsigned int, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnodeLinkMap;
+static phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnodeLinkMap;
 static int g_pathnodeLinkRestore;
 
 // zombies: find or create the node's link record; the node then points at the record's copy (SP 0x005468e0).
@@ -1664,9 +1712,9 @@ static pathnode_link_override_t *Path_GetLinkOverride(pathnode_t *node)
 {
     for (generic_avl_map_node_t *t = g_pathnodeLinkMap.m_tree_root; t; )
     {
-        if ((unsigned int)node == t->m_avl_key)
+        if ((uintptr_t)node == t->m_avl_key)
             return (pathnode_link_override_t *)t->m_data;
-        t = (unsigned int)node >= t->m_avl_key ? t->m_avl_tree_node.m_right : t->m_avl_tree_node.m_left;
+        t = (uintptr_t)node >= t->m_avl_key ? t->m_avl_tree_node.m_right : t->m_avl_tree_node.m_left;
     }
     pathnode_link_override_t *rec = g_pathnodeLinkAllocator.allocate();
     rec->node = node;
@@ -1677,7 +1725,7 @@ static pathnode_link_override_t *Path_GetLinkOverride(pathnode_t *node)
     for (int i = 0; i < rec->count; ++i)
         rec->links[i] = rec->origLinks[i];
     node->constant.Links = rec->links;
-    generic_avl_map_add(&g_pathnodeLinkMap, rec, (unsigned int)node);
+    generic_avl_map_add(&g_pathnodeLinkMap, rec, (uintptr_t)node);
     return rec;
 }
 
@@ -2042,6 +2090,7 @@ const BuiltinMethodDef g_sp_entity_methods[] =
     { "stopsounds", G_m_stopsounds, 0 },
     { "trackscriptstate", G_m_trackscriptstate, 0 },
     { "dontinterpolate", G_m_dontinterpolate, 0 },
+    { "setscale", G_m_setscale, 0 },
     { "getdestructiblename", G_m_getdestructiblename, 0 },
     { "gib", G_m_gib, 0 },
     { "setphysparams", G_m_setphysparams, 0 },

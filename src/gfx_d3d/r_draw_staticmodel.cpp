@@ -1,3 +1,4 @@
+#include "r_add_staticmodel.h"
 #include "r_draw_staticmodel.h"
 #include "r_shade.h"
 #include "r_foliage.h"
@@ -23,7 +24,7 @@ void __cdecl R_DrawStaticModelSurfLit(
     drawStream.dynSModelView = 0;
     drawStream.dynSModelState = 0;
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -53,9 +54,9 @@ int __cdecl R_GetNextStaticModelSurf(GfxStaticModelDrawStream *drawStream, XSurf
     if ( !drawStream->smodelCount )
         return 0;
     primDrawSurfPos = drawStream->primDrawSurfPos;
-    drawStream->primDrawSurfPos += ((drawStream->smodelCount + 1) >> 1) + 1;
-    xsurf = (XSurface *)*primDrawSurfPos;
-    drawStream->smodelList = (const unsigned __int16 *)(primDrawSurfPos + 1);
+    drawStream->primDrawSurfPos += ((drawStream->smodelCount + 1) >> 1) + primDrawSurfPointerWords;
+    memcpy(&xsurf, primDrawSurfPos, sizeof(xsurf));
+    drawStream->smodelList = (const unsigned __int16 *)(primDrawSurfPos + primDrawSurfPointerWords);
     drawStream->localSurf = xsurf;
     if ( drawStream->primStats )
     {
@@ -89,7 +90,7 @@ void __cdecl R_DrawStaticModelSurf(
     drawStream.dynSModelView = 0;
     drawStream.dynSModelState = 0;
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -145,7 +146,7 @@ void __cdecl R_DrawStaticModelDrawSurfNonOptimized(GfxStaticModelDrawStream *dra
 
 void __cdecl R_SetStaticModelVertexBuffer(GfxCmdBufPrimState *primState, XSurface *xsurf)
 {
-    IDirect3DVertexBuffer9 *vb; // [esp+0h] [ebp-4h]
+    GfxBufferObj *vb; // [esp+0h] [ebp-4h]
 
     if ( !xsurf
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_draw_staticmodel.cpp", 548, 0, "%s", "xsurf") )
@@ -163,7 +164,7 @@ void __cdecl R_SetStaticModelVertexBuffer(GfxCmdBufPrimState *primState, XSurfac
 
 void __cdecl R_SetStaticModelIndexBuffer(GfxCmdBufPrimState *primState, XSurface *xsurf)
 {
-    IDirect3DIndexBuffer9 *ib; // [esp+0h] [ebp-4h]
+    GfxBufferObj *ib; // [esp+0h] [ebp-4h]
 
     if ( !xsurf
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_draw_staticmodel.cpp", 564, 0, "%s", "xsurf") )
@@ -290,7 +291,7 @@ void __cdecl R_DrawStaticModelSkinnedSurfLit(
     drawStream.dynSModelState = 0;
     R_SetupPassPerObjectArgs(context);
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -315,7 +316,7 @@ void __cdecl R_DrawStaticModelSkinnedSurfLit(
 void __cdecl R_DrawStaticModelsSkinnedDrawSurfLighting(GfxStaticModelDrawStream *drawStream, GfxCmdBufContext context)
 {
     const GfxStaticModelDrawInst *smodelDrawInst; // [esp+0h] [ebp-30h]
-    IDirect3DVertexBuffer9 *vb; // [esp+4h] [ebp-2Ch]
+    GfxBufferObj *vb; // [esp+4h] [ebp-2Ch]
     unsigned int vertexOffset; // [esp+8h] [ebp-28h]
     GfxStaticModelDrawInst *smodelDrawInsts; // [esp+Ch] [ebp-24h]
     const unsigned __int16 *list; // [esp+10h] [ebp-20h]
@@ -397,7 +398,7 @@ void __cdecl R_DrawStaticModelSkinnedSurf(
     drawStream.dynSModelState = 0;
     R_SetupPassPerObjectArgs(context);
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -430,7 +431,7 @@ void __cdecl R_DrawStaticModelSkinnedSurf(
 
 void __cdecl R_DrawStaticModelsSkinnedDrawSurf(GfxStaticModelDrawStream *drawStream, GfxCmdBufContext context)
 {
-    IDirect3DVertexBuffer9 *vb; // [esp+4h] [ebp-28h]
+    GfxBufferObj *vb; // [esp+4h] [ebp-28h]
     unsigned int vertexOffset; // [esp+8h] [ebp-24h]
     GfxStaticModelDrawInst *smodelDrawInsts; // [esp+Ch] [ebp-20h]
     const unsigned __int16 *list; // [esp+10h] [ebp-1Ch]
@@ -488,7 +489,7 @@ void __cdecl R_DrawStaticModelCachedSurfLit(const unsigned int *primDrawSurfPos,
     R_SetupCachedStaticModelLighting(context.source);
     R_SetupPassPerObjectArgs(context);
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -513,7 +514,8 @@ int __cdecl R_GetNextStaticModelCachedSurf(GfxStaticModelDrawStream *drawStream)
     ++drawStream->primDrawSurfPos;
     if ( !drawStream->smodelCount )
         return 0;
-    xsurf = (XSurface *)*drawStream->primDrawSurfPos++;
+    memcpy(&xsurf, drawStream->primDrawSurfPos, sizeof(xsurf));
+    drawStream->primDrawSurfPos += primDrawSurfPointerWords;
     drawStream->smodelList = (const unsigned __int16 *)drawStream->primDrawSurfPos;
     drawStream->primDrawSurfPos += (drawStream->smodelCount + 1) >> 1;
     smodelDrawInst = &rgp.world->dpvs.smodelDrawInsts[R_GetCachedSModelSurf(*drawStream->smodelList)->cachedSurf.smodelIndex];
@@ -636,7 +638,7 @@ void __cdecl R_DrawStaticModelCachedSurf(const unsigned int *primDrawSurfPos, Gf
     drawStream.dynSModelState = 0;
     R_SetupPassPerObjectArgs(context);
     data = context.source->input.data;
-    *((unsigned int *)&drawStream + 10) &= 0xFFFFFFFC;
+    drawStream.viewInfoIndex = 0;
     drawStream.primDrawSurfPos = primDrawSurfPos;
     drawStream.reflectionProbeTexture = context.state->samplerTexture[15];
     drawStream.customSamplerFlags = context.state->pass->customSamplerFlags;
@@ -769,7 +771,7 @@ void __cdecl R_DrawStaticModelsPreTessDrawSurfLighting(
                 unsigned int count,
                 GfxCmdBufContext context)
 {
-    IDirect3DIndexBuffer9 *ib; // [esp+0h] [ebp-28h]
+    GfxBufferObj *ib; // [esp+0h] [ebp-28h]
     const GfxStaticModelDrawInst *smodelDrawInst; // [esp+18h] [ebp-10h]
     GfxDrawPrimArgs args; // [esp+1Ch] [ebp-Ch] BYREF
 
@@ -859,7 +861,7 @@ void __cdecl R_DrawStaticModelsPreTessDrawSurf(
                 unsigned int count,
                 GfxCmdBufContext context)
 {
-    IDirect3DIndexBuffer9 *ib; // [esp+0h] [ebp-24h]
+    GfxBufferObj *ib; // [esp+0h] [ebp-24h]
     GfxDrawPrimArgs args; // [esp+18h] [ebp-Ch] BYREF
 
     if ( !count

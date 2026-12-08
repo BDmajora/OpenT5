@@ -188,7 +188,7 @@ char __cdecl LiveGroups_GetGroupID(char *path, int *offset, GroupSet **gs)
     v3 = strchr(path, 0x2Fu);
     if ( v3 )
     {
-        setLen = (unsigned int)v3 - (unsigned int)path;
+        setLen = (uintptr_t)v3 - (uintptr_t)path;
         groupName = (const char *)(v3 + 1);
         if ( !*(_BYTE *)(v3 + 1) )
             groupName = 0;
@@ -267,7 +267,7 @@ void __cdecl LiveGroups_JoinGroup(int localControllerIndex, char *path)
     if ( LiveGroups_GetGroupID(path, &offset, &v3) )
     {
         membership = &s_groupMembership[localControllerIndex];
-        memcpy(bits, membership, 0x80u);
+        memcpy(bits, membership->bits, sizeof(membership->bits));
         if ( v3->exclusive )
         {
             for ( id = v3->start; id < v3->capacity + v3->start; ++id )
@@ -275,10 +275,10 @@ void __cdecl LiveGroups_JoinGroup(int localControllerIndex, char *path)
         }
         if ( offset >= 0 )
             bits[(offset + v3->start) >> 5] |= 1 << ((offset + v3->start) & 0x1F);
-        if ( memcmp(bits, membership, 0x80u) )
+        if ( memcmp(bits, membership->bits, sizeof(membership->bits)) )
         {
             ++membership->dirty;
-            memcpy(membership, bits, 0x80u);
+            memcpy(membership->bits, bits, sizeof(membership->bits));
         }
     }
     else
@@ -310,7 +310,7 @@ void __cdecl LiveGroups_LeaveGroup(int localControllerIndex, char *path)
     if ( LiveGroups_GetGroupID(path, &offset, &v3) )
     {
         membership = &s_groupMembership[localControllerIndex];
-        memcpy(bits, membership, 0x80u);
+        memcpy(bits, membership->bits, sizeof(membership->bits));
         if ( offset < 0 )
         {
             for ( id = v3->start; id < v3->capacity + v3->start; ++id )
@@ -320,10 +320,10 @@ void __cdecl LiveGroups_LeaveGroup(int localControllerIndex, char *path)
         {
             bits[(offset + v3->start) >> 5] &= ~(1 << ((offset + v3->start) & 0x1F));
         }
-        if ( memcmp(bits, membership, 0x80u) )
+        if ( memcmp(bits, membership->bits, sizeof(membership->bits)) )
         {
             ++membership->dirty;
-            memcpy(membership, bits, 0x80u);
+            memcpy(membership->bits, bits, sizeof(membership->bits));
         }
     }
     else
@@ -370,7 +370,7 @@ void __cdecl LiveGroups_RegisterPlayer(int localControllerIndex)
     {
         __debugbreak();
     }
-    memset((unsigned __int8 *)&s_groupMembership[localControllerIndex], 0, 0x80u);
+    memset((unsigned __int8 *)s_groupMembership[localControllerIndex].bits, 0, sizeof(s_groupMembership[localControllerIndex].bits));
     LiveGroups_JoinGroup(localControllerIndex, (char*)"online/mp");
 }
 

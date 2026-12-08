@@ -143,7 +143,7 @@ void __cdecl R_Mapkit_GenerateVerts(const float *vieworg)
             }
         }
 
-        float4 *meshArgs = (float4 *)R_GetCodeMeshArgs(argOffset);
+        float4 *meshArgs = (float4 *)R_GetCodeMeshArgs(argOffset); // audit:align-ok GfxBackEndData::codeMeshArgs is alignas(16)
         meshArgs->u[0] = lightHandle;
         meshArgs->u[1] = lightHandle;
         meshArgs->u[2] = lightHandle;
@@ -175,14 +175,14 @@ namespace
     enum { MK_BMODEL_LIGHTMAPS = 32 };
     MkBModelLightmap s_mkBmLightmaps[MK_BMODEL_LIGHTMAPS];
     int s_mkBmLightmapCount;
-    IDirect3DDevice9 *s_mkBmDevice; // images belong to one device (a vid_restart makes a new one)
     unsigned int s_mkBmCursor;
+    rhi::Device *s_mkBmDevice; // the lightmaps belong to this device
 
     const MkBModelLightmap *Mapkit_BModelLightmap(unsigned short secPixel, unsigned short ambient16)
     {
-        if (s_mkBmDevice != dx.device)
+        if (s_mkBmDevice != Gfx_Rhi())
         {
-            s_mkBmDevice = dx.device;
+            s_mkBmDevice = Gfx_Rhi();
             s_mkBmLightmapCount = 0;
         }
         const unsigned int key = ((unsigned int)secPixel << 16) | ambient16;
@@ -207,9 +207,9 @@ namespace
         lm->secondaryB.name = "$mapkit_bmodel_secondaryb";
         lm->secondaryB.semantic = 1;
         unsigned short sec = secPixel;
-        Image_Generate2D(&lm->secondary, (unsigned __int8 *)&sec, 1, 1, D3DFMT_R5G6B5);
+        Image_Generate2D(&lm->secondary, (unsigned __int8 *)&sec, 1, 1, GFX_FORMAT_R5G6B5);
         unsigned int secB = ambient16; // G16R16: R (low 16 bits) = ambient, G = direct (none)
-        Image_Generate2D(&lm->secondaryB, (unsigned __int8 *)&secB, 1, 1, D3DFMT_G16R16);
+        Image_Generate2D(&lm->secondaryB, (unsigned __int8 *)&secB, 1, 1, GFX_FORMAT_G16R16);
         return lm;
     }
 }

@@ -1,3 +1,4 @@
+#include <qcommon/common.h>
 #include "cg_anim_commands.h"
 #include "cg_local_mp.h"
 #include "cg_ents_mp.h"
@@ -85,9 +86,8 @@ namespace
         cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
         int elapsed = (std::max)(0, cg->time - command.startTime);
         centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
-        // KB stores a RagdollBody pointer in the handle; SP 0x004A98D0 resolves an index.
-        if (cent->pose.isRagdoll && cent->pose.ragdollHandle > 0
-            && ((RagdollBody *)cent->pose.ragdollHandle)->state >= BS_RUNNING)
+        const auto *body = cent->pose.isRagdoll ? Ragdoll_HandleBody(cent->pose.ragdollHandle) : nullptr;
+        if (body && body->state >= BS_RUNNING)
             return;
         XAnimClientNotifyList notifies;
         DObjSetClientNotifies(&notifies);
@@ -189,7 +189,7 @@ void CL_SP_ResetAnimCommands(int localClientNum)
 // zombies: read snapshot command list into the 4096-command parse ring (SP 0x008851F0).
 void CL_SP_ParseAnimCommands(int localClientNum, msg_t *msg, int messageNum, int serverTime)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     ClientCommands &client = clients[localClientNum];
     ParsedCommands &parsed = client.parsed[messageNum & 31];
@@ -212,7 +212,7 @@ void CL_SP_ParseAnimCommands(int localClientNum, msg_t *msg, int messageNum, int
 // zombies: copy the parsed commands and clear applied flags (SP 0x005D7A30).
 bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snapshot)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return true;
     ClientCommands &client = clients[localClientNum];
     const ParsedCommands &parsed = client.parsed[messageNum & 31];
@@ -241,7 +241,7 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
 // (SP 0x004DEB90). This prevents equal-time commands being replayed in later snapshots.
 void CG_SP_ReplayAnimCommands(int localClientNum)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
     ClientCommands &client = clients[localClientNum];
@@ -320,7 +320,7 @@ void CG_SP_MeasureAnimScripted(int localClientNum, const centity_s *cent)
     static const dvar_s *enabled;
     if (!enabled)
         enabled = Dvar_FindVar("bo1_measure_animscripted_cl");
-    if (!enabled || !enabled->current.enabled || !zombiemode || !zombiemode->current.enabled)
+    if (!enabled || !enabled->current.enabled || !Com_IsSPLevel())
         return;
     const int number = cent->nextState.number;
     DObj *clientObj = Com_GetClientDObj(number, localClientNum);
@@ -350,7 +350,7 @@ void CG_SP_MeasureAnimScripted(int localClientNum, const centity_s *cent)
 // called by CG_ResetActorEntity 0x0050E3D0 after updating its DObj).
 void CG_SP_ReplayEntityAnimCommands(int localClientNum, int entnum)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
     Replay(localClientNum, cg->snap, entnum);

@@ -18,9 +18,7 @@ void __cdecl RB_SetInitialState()
 {
   memset((unsigned __int8 *)&gfxCmdBufInput, 0, sizeof(gfxCmdBufInput));
   R_InitCmdBufSourceState(&gfxCmdBufSourceState, &gfxCmdBufInput, 0);
-  gfxCmdBufState.prim.device = dx.device;
 
-  R_SetInitialContextState(dx.device);
   R_SetTexFilter();
   R_InitCmdBufState(&gfxCmdBufState);
   RB_InitSceneViewport();
@@ -50,14 +48,13 @@ void __cdecl RB_SetInitialState()
   iassert(gfxCmdBufState.vertexShader == NULL);
   iassert(gfxCmdBufState.material == NULL);
   iassert(gfxCmdBufState.technique == NULL);
-  iassert(gfxCmdBufState.alphaRef == 0);
 }
 
 void __cdecl RB_UnbindAllImages()
 {
     unsigned int samplerIndex; // [esp+0h] [ebp-8h]
 
-    if ( dx.device )
+    if ( Gfx_HasDevice() )
     {
         for ( samplerIndex = 0; samplerIndex < vidConfig.maxTextureMaps; ++samplerIndex )
             R_DisableSampler(&gfxCmdBufState, samplerIndex);

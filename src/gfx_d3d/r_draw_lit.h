@@ -20,7 +20,7 @@ void    R_SetDrawLitConstants(
                 GfxCmdBufSourceState *source,
                 const GfxViewInfo *viewInfo,
                 const GfxViewParms *viewParms);
-void    R_DrawCloakHDR(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, CloakPhaseID phase);
+void    R_DrawCloakHDR(const GfxViewInfo *viewInfo, CloakPhaseID phase);
 void __cdecl R_DrawCloakPrePassCallbackHDR(
                 const void *userData,
                 GfxCmdBufContext context,
@@ -31,10 +31,8 @@ void __cdecl R_DrawCloakPostEmissiveCallbackHDR(
                 GfxCmdBufContext prepassContext);
 void    R_DrawLit(
                 const GfxViewInfo *viewInfo,
-                GfxCmdBuf *cmdBuf,
-                GfxCmdBuf *prepassCmdBuf,
                 LitPhaseID phase);
 void __cdecl R_DrawLitCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_DrawLitPostResolveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
-void    R_DrawDecal(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, GfxCmdBuf *prepassCmdBuf);
+void    R_DrawDecal(const GfxViewInfo *viewInfo);
 void __cdecl R_DrawDecalCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);

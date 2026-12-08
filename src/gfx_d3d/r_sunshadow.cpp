@@ -83,7 +83,7 @@ void __cdecl R_SetupSunShadowMaps(const GfxViewParms *viewParms, GfxSunShadow *s
     {
         partition = &sunShadow->partition[partitionIndex];
         shadowViewParms = &partition->shadowViewParms;
-        memset((unsigned __int8 *)partition, 0xB0u, 0x140u);
+        memset((unsigned __int8 *)shadowViewParms, 0xB0u, sizeof(*shadowViewParms));
 
         shadowViewParms->origin[0] = -sunAxis[0][0];
         shadowViewParms->origin[1] = -sunAxis[0][1];
@@ -91,7 +91,7 @@ void __cdecl R_SetupSunShadowMaps(const GfxViewParms *viewParms, GfxSunShadow *s
 
         shadowViewParms->origin[3] = 0.0f;
         AxisCopy(sunAxis, shadowViewParms->axis);
-        memcpy(shadowViewParms, sunProj, 0x40u);
+        memcpy(shadowViewParms->viewMatrix.m, sunProj->viewMatrix, sizeof(sunProj->viewMatrix));
         R_SunShadowMapProjectionMatrix(
             snappedViewOrgInClipSpace[partitionIndex],
             sampleSizeNear,
@@ -793,13 +793,13 @@ void __cdecl R_SetupSunShadowMapViewMatrix(
                 const float (*sunAxis)[3],
                 GfxSunShadowProjection *sunProj)
 {
-    (sunProj->viewMatrix[0][0]) = (-(*sunAxis)[3]);
-    (sunProj->viewMatrix[1][0]) = (-(*sunAxis)[4]);
-    (sunProj->viewMatrix[2][0]) = (-(*sunAxis)[5]);
+    (sunProj->viewMatrix[0][0]) = (-sunAxis[1][0]);
+    (sunProj->viewMatrix[1][0]) = (-sunAxis[1][1]);
+    (sunProj->viewMatrix[2][0]) = (-sunAxis[1][2]);
     (sunProj->viewMatrix[3][0]) = -*snappedViewOrgInSunProj;
-    sunProj->viewMatrix[0][1] = (*sunAxis)[6];
-    sunProj->viewMatrix[1][1] = (*sunAxis)[7];
-    sunProj->viewMatrix[2][1] = (*sunAxis)[8];
+    sunProj->viewMatrix[0][1] = sunAxis[2][0];
+    sunProj->viewMatrix[1][1] = sunAxis[2][1];
+    sunProj->viewMatrix[2][1] = sunAxis[2][2];
     (sunProj->viewMatrix[3][1]) = -snappedViewOrgInSunProj[1];
     sunProj->viewMatrix[0][2] = (*sunAxis)[0];
     sunProj->viewMatrix[1][2] = (*sunAxis)[1];

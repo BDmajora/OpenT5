@@ -13,7 +13,7 @@ struct StreamAllocGlob // sizeof=0x109
 
 void __cdecl R_StreamAlloc_InitTempImages();
 GfxImage *__cdecl R_StreamAlloc_SetupTempImage(
-                _D3DFORMAT format,
+                GfxFormat format,
                 bool linear,
                 unsigned __int16 width,
                 unsigned __int16 height);

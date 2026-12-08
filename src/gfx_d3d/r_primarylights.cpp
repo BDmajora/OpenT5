@@ -7,6 +7,8 @@
 #include "r_debug.h"
 
 GfxShadowedLightHistory s_shadowHistory[4];
+// the history R_ChooseShadowedLights is ranking candidates against (R_AddPotentiallyShadowedLight's hysteresis)
+static const GfxShadowedLightHistory *s_rankingHistory;
 
 void __cdecl R_ClearShadowedPrimaryLightHistory(int localClientNum)
 {
@@ -113,6 +115,7 @@ void __cdecl R_ChooseShadowedLights(GfxViewInfo *viewInfo)
         R_FadeOutShadowHistoryEntries(shadowHistory, v4);
         memcpy(shadowableLightIsUsed, scene.shadowableLightIsUsed, sizeof(shadowableLightIsUsed));
         candidateLightCount = 0;
+        s_rankingHistory = shadowHistory;
         for ( scanIndex = 0; scanIndex != scanLimit; ++scanIndex )
         {
             usedBits = scene.shadowableLightIsUsed[scanIndex];
@@ -163,6 +166,39 @@ void __cdecl R_ChooseShadowedLights(GfxViewInfo *viewInfo)
             shadowHistory->entries[entryIndex].fade);
 }
 
+// mod: which primary spot lights get the sm_maxLights shadow maps was ranked by each light's colour this frame. Lights
+// that client scripts animate (_lights.csc fire_flicker / generic_flickering, a new value every 50 ms) changed rank
+// all the time: on Der Riese one light left and re-entered the shadowed set 181 times in 30 s with the camera still,
+// and every change starts a shadow fade, so the light's patch of lit and shadowed wall popped on and off. Primary
+// lights are now ranked by their map colour (dimmed only when a script has nearly switched them off), and a light
+// that already has a shadow keeps it until another outranks it by kShadowedLightStickiness (camera motion near a
+// tie no longer swaps them back and forth).
+static const float kShadowedLightStickiness = 1.3f;
+
+static float R_LightLuminance(const float *color)
+{
+    return color[0] * 0.299f + color[1] * 0.587f + color[2] * 0.114f;
+}
+
+static float R_StableShadowedLightScore(unsigned int shadowableLightIndex, float score)
+{
+    if ( shadowableLightIndex < Com_GetPrimaryLightCount() )
+    {
+        const float mapLuminance = R_LightLuminance(Com_GetPrimaryLight(shadowableLightIndex)->color);
+        const float liveLuminance = R_LightLuminance(frontEndDataOut->shadowableLights[shadowableLightIndex].color);
+        if ( liveLuminance > 0.0f && mapLuminance > 0.0f )
+        {
+            const float scale = liveLuminance < 0.05f * mapLuminance ? liveLuminance / mapLuminance : 1.0f;
+            score = score / liveLuminance * mapLuminance * scale;
+        }
+    }
+    if ( const GfxShadowedLightHistory *history = s_rankingHistory )
+        for ( unsigned int i = 0; i < history->entryCount; ++i )
+            if ( history->entries[i].shadowableLightIndex == shadowableLightIndex )
+                return score * kShadowedLightStickiness;
+    return score;
+}
+
 unsigned int __cdecl R_AddPotentiallyShadowedLight(
                 const GfxViewInfo *viewInfo,
                 unsigned int shadowableLightIndex,
@@ -185,6 +221,7 @@ unsigned int __cdecl R_AddPotentiallyShadowedLight(
         score = R_ShadowedSpotLightScore(
                             &viewInfo->cullViewInfo.viewParms,
                             &frontEndDataOut->shadowableLights[shadowableLightIndex]);
+        score = R_StableShadowedLightScore(shadowableLightIndex, score);
         for ( insertIndex = candidateLightCount; insertIndex && score > candidateLights[insertIndex - 1].score; --insertIndex )
         {
             v5 = candidateLights[insertIndex - 1].score;

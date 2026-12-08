@@ -37,6 +37,12 @@ enum scoreboardColumnType_t : __int32
     SB_TYPE_HEADSHOTS = 0x11,
     NUM_SB_TYPES = 0x12,
 };
+// zombies: Dead Ops Arcade's HUD values (SP score_s +0x2c lives, +0x28 boosters, +0x34 multiplier word) travel as
+// scoreboard columns of these types (G_PopulateMatchState). Above NUM_SB_TYPES, so the MP scoreboard skips them;
+// the column-type field has 5 bits.
+static const scoreboardColumnType_t SB_TYPE_SP_ZT_MULTIPLIER = (scoreboardColumnType_t)0x12;
+static const scoreboardColumnType_t SB_TYPE_SP_ZT_LIVES = (scoreboardColumnType_t)0x13;
+static const scoreboardColumnType_t SB_TYPE_SP_ZT_BOOSTERS = (scoreboardColumnType_t)0x14;
 
 struct score_s // sizeof=0x2C
 {                                                                             // XREF: clientState_s/r

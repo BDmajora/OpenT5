@@ -1,6 +1,6 @@
 #pragma once
 
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 
 enum MaterialUpdateFrequency : __int32;
 
@@ -15,8 +15,7 @@ struct GfxViewport;
 
 void __cdecl R_InitCmdBufSourceState(GfxCmdBufSourceState *source, const GfxCmdBufInput *input, int cameraView);
 void __cdecl R_InitCmdBufState(GfxCmdBufState *state);
-void __cdecl R_HW_ForceSamplerState(IDirect3DDevice9 *device, unsigned int samplerIndex, unsigned int samplerState);
-void __cdecl R_SetDefaultAlphaTestFunction(GfxCmdBufState *state);
+void __cdecl R_HW_ForceSamplerState(unsigned int samplerIndex, unsigned int samplerState);
 unsigned int __cdecl R_DecodeSamplerState(unsigned __int8 samplerState);
 void __cdecl R_SetDefaultStateBits(unsigned int *stateBits);
 void __cdecl R_InitCmdBufSamplerState(GfxCmdBufState *state);

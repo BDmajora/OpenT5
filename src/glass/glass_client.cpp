@@ -62,7 +62,7 @@ GlassesClient::GlassesClient(const Glasses *glss)
 
     this->numGlasses = glss->numGlasses;
     this->glasses = (GlassClient *)GlassesClient::Allocate(
-                                                                     12 * this->numGlasses,
+                                                                     sizeof(GlassClient) * this->numGlasses,
                                                                      "C:\\projects_pc\\cod\\codsrc\\src\\glass\\glass_client.cpp",
                                                                      80);
 
@@ -508,7 +508,7 @@ void __thiscall GlassClient::PlayShatterFX(
 
 int __cdecl compareOutlineEdges(float *s1, float *s2)
 {
-    if ( s1[5] <= s2[5] )
+    if ( s1[5] <= s2[5] ) // audit:size-ok OutlineEdge holds no pointers
         return 1;
     else
         return -1;
@@ -729,7 +729,7 @@ int __cdecl GlassClient::Outlines::CalcMemorySize(const GlassShard **shards, int
     numVerts = 0;
     for ( i = 0; i < numShards; ++i )
         numVerts += shards[i]->outline.numVerts;
-    return 12 * numShards + 8 * numVerts + 8;
+    return (int)(sizeof(GlassClient::Outlines::Outline) * numShards + 2 * sizeof(float) * numVerts + sizeof(GlassClient::Outlines));
 }
 
 GlassClient::Outlines::Outlines(

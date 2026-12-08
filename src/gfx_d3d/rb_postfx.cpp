@@ -4,6 +4,7 @@
 #include "r_state.h"
 #include "rb_draw3d.h"
 #include "rb_backend.h"
+#include <algorithm>
 
 bool __cdecl RB_UsingDepthOfFieldFX(const GfxViewInfo *viewInfo)
 {
@@ -447,7 +448,6 @@ void __cdecl RB_BloomStreak(const GfxViewInfo *viewInfo, GfxRenderTargetId *srcR
   {
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_STREAK);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_STREAK);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_STREAK);
     ib = viewInfo->bloom.bloomStreakXLevels1[0];
     if ( ib < viewInfo->bloom.bloomStreakXLevels1[1] )
       v4 = viewInfo->bloom.bloomStreakXLevels1[1];
@@ -682,7 +682,6 @@ void __cdecl RB_BloomStreak(const GfxViewInfo *viewInfo, GfxRenderTargetId *srcR
   {
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_STREAK);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_STREAK);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_STREAK);
     ib = viewInfo->bloom.bloomStreakYLevels1[0];
     if ( ib < viewInfo->bloom.bloomStreakYLevels1[1] )
       v3 = viewInfo->bloom.bloomStreakYLevels1[1];
@@ -1158,6 +1157,9 @@ void    RB_SetVisionSetColorCorrection(const GfxViewInfo *viewInfo)
     GfxMatrix hueMatrix; // [esp+1D0h] [ebp-BCh] BYREF
     GfxMatrix whiteTempMatrix; // [esp+210h] [ebp-7Ch] BYREF
 
+    const GfxFilm &film = viewInfo->film;
+    const float colorScale = 1.0f - 2.0f * film.invert;
+
     if (r_filmTweakRangeDebug->current.enabled)
     {
         R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL0, 0.25f, 0.5f, 0.25f, 0.0f);
@@ -1172,114 +1174,25 @@ void    RB_SetVisionSetColorCorrection(const GfxViewInfo *viewInfo)
     }
     else
     {
-        colorTempMatrix(whiteTempMatrix.m, viewInfo->film.filmColorTemp[0]);
-        colorHueMatrix(hueMatrix.m, viewInfo->film.filmHue[0]);
-        colorSaturationMatrix(saturationMatrix.m, viewInfo->film.filmSaturation[0]);
-        MatrixMultiply44(whiteTempMatrix.m, hueMatrix.m, tempMatrix.m);
-        MatrixMultiply44(tempMatrix.m, saturationMatrix.m, finalMatrix.m);
-        finalMatrix.m[0][0] = (float)(viewInfo->film.filmDarkTint[0] * viewInfo->film.filmContrast[0]) * finalMatrix.m[0][0];
-        finalMatrix.m[1][0] = (float)(viewInfo->film.filmDarkTint[0] * viewInfo->film.filmContrast[0]) * finalMatrix.m[1][0];
-        finalMatrix.m[2][0] = (float)(viewInfo->film.filmDarkTint[0] * viewInfo->film.filmContrast[0]) * finalMatrix.m[2][0];
-        finalMatrix.m[0][1] = (float)(viewInfo->film.filmDarkTint[1] * viewInfo->film.filmContrast[0]) * finalMatrix.m[0][1];
-        finalMatrix.m[1][1] = (float)(viewInfo->film.filmDarkTint[1] * viewInfo->film.filmContrast[0]) * finalMatrix.m[1][1];
-        finalMatrix.m[2][1] = (float)(viewInfo->film.filmDarkTint[1] * viewInfo->film.filmContrast[0]) * finalMatrix.m[2][1];
-        finalMatrix.m[0][2] = (float)(viewInfo->film.filmDarkTint[2] * viewInfo->film.filmContrast[0]) * finalMatrix.m[0][2];
-        finalMatrix.m[1][2] = (float)(viewInfo->film.filmDarkTint[2] * viewInfo->film.filmContrast[0]) * finalMatrix.m[1][2];
-        finalMatrix.m[2][2] = (float)(viewInfo->film.filmDarkTint[2] * viewInfo->film.filmContrast[0]) * finalMatrix.m[2][2];
+        const float *tints[] = {film.filmDarkTint, film.filmMidTint, film.filmLightTint};
+        for (int range = 0; range < 3; ++range)
+        {
+            colorTempMatrix(whiteTempMatrix.m, film.filmColorTemp[range]);
+            colorHueMatrix(hueMatrix.m, film.filmHue[range]);
+            colorSaturationMatrix(saturationMatrix.m, film.filmSaturation[range]);
+            MatrixMultiply44(whiteTempMatrix.m, hueMatrix.m, tempMatrix.m);
+            MatrixMultiply44(tempMatrix.m, saturationMatrix.m, finalMatrix.m);
 
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL0, 
-            finalMatrix.m[0][0], 
-            finalMatrix.m[1][0], 
-            finalMatrix.m[2][0], 
-            (float)(1.0 - viewInfo->film.filmContrast[0]) * 0.5
-        );
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL1,
-            finalMatrix.m[0][1],
-            finalMatrix.m[1][1],
-            finalMatrix.m[2][1],
-            (float)(1.0 - viewInfo->film.filmContrast[0]) * 0.5
-        );
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL2,
-            finalMatrix.m[0][2],
-            finalMatrix.m[1][2],
-            finalMatrix.m[2][2],
-            (float)(1.0 - viewInfo->film.filmContrast[0]) * 0.5
-        );
-
-        colorTempMatrix(whiteTempMatrix.m, viewInfo->film.filmColorTemp[1]);
-        colorHueMatrix(hueMatrix.m, viewInfo->film.filmHue[1]);
-        colorSaturationMatrix(saturationMatrix.m, viewInfo->film.filmSaturation[1]);
-        MatrixMultiply44(whiteTempMatrix.m, hueMatrix.m, tempMatrix.m);
-        MatrixMultiply44(tempMatrix.m, saturationMatrix.m, finalMatrix.m);
-        finalMatrix.m[0][0] = (float)(viewInfo->film.filmMidTint[0] * viewInfo->film.filmContrast[1]) * finalMatrix.m[0][0];
-        finalMatrix.m[1][0] = (float)(viewInfo->film.filmMidTint[0] * viewInfo->film.filmContrast[1]) * finalMatrix.m[1][0];
-        finalMatrix.m[2][0] = (float)(viewInfo->film.filmMidTint[0] * viewInfo->film.filmContrast[1]) * finalMatrix.m[2][0];
-        finalMatrix.m[0][1] = (float)(viewInfo->film.filmMidTint[1] * viewInfo->film.filmContrast[1]) * finalMatrix.m[0][1];
-        finalMatrix.m[1][1] = (float)(viewInfo->film.filmMidTint[1] * viewInfo->film.filmContrast[1]) * finalMatrix.m[1][1];
-        finalMatrix.m[2][1] = (float)(viewInfo->film.filmMidTint[1] * viewInfo->film.filmContrast[1]) * finalMatrix.m[2][1];
-        finalMatrix.m[0][2] = (float)(viewInfo->film.filmMidTint[2] * viewInfo->film.filmContrast[1]) * finalMatrix.m[0][2];
-        finalMatrix.m[1][2] = (float)(viewInfo->film.filmMidTint[2] * viewInfo->film.filmContrast[1]) * finalMatrix.m[1][2];
-        finalMatrix.m[2][2] = (float)(viewInfo->film.filmMidTint[2] * viewInfo->film.filmContrast[1]) * finalMatrix.m[2][2];
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL3,
-            finalMatrix.m[0][0],
-            finalMatrix.m[1][0],
-            finalMatrix.m[2][0],
-            (float)(1.0 - viewInfo->film.filmContrast[1]) * 0.5
-        );
-
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL4,
-            finalMatrix.m[0][1],
-            finalMatrix.m[1][1],
-            finalMatrix.m[2][1],
-            (float)(1.0 - viewInfo->film.filmContrast[1]) * 0.5
-        );
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL5,
-            finalMatrix.m[0][2],
-            finalMatrix.m[1][2],
-            finalMatrix.m[2][2],
-            (float)(1.0 - viewInfo->film.filmContrast[1]) * 0.5
-        );
-
-        colorTempMatrix(whiteTempMatrix.m, viewInfo->film.filmColorTemp[2]);
-        colorHueMatrix(hueMatrix.m, viewInfo->film.filmHue[2]);
-        colorSaturationMatrix(saturationMatrix.m, viewInfo->film.filmSaturation[2]);
-        MatrixMultiply44(whiteTempMatrix.m, hueMatrix.m, tempMatrix.m);
-        MatrixMultiply44(tempMatrix.m, saturationMatrix.m, finalMatrix.m);
-        finalMatrix.m[0][0] = (float)(viewInfo->film.filmLightTint[0] * viewInfo->film.filmContrast[2]) * finalMatrix.m[0][0];
-        finalMatrix.m[1][0] = (float)(viewInfo->film.filmLightTint[0] * viewInfo->film.filmContrast[2]) * finalMatrix.m[1][0];
-        finalMatrix.m[2][0] = (float)(viewInfo->film.filmLightTint[0] * viewInfo->film.filmContrast[2]) * finalMatrix.m[2][0];
-        finalMatrix.m[0][1] = (float)(viewInfo->film.filmLightTint[1] * viewInfo->film.filmContrast[2]) * finalMatrix.m[0][1];
-        finalMatrix.m[1][1] = (float)(viewInfo->film.filmLightTint[1] * viewInfo->film.filmContrast[2]) * finalMatrix.m[1][1];
-        finalMatrix.m[2][1] = (float)(viewInfo->film.filmLightTint[1] * viewInfo->film.filmContrast[2]) * finalMatrix.m[2][1];
-        finalMatrix.m[0][2] = (float)(viewInfo->film.filmLightTint[2] * viewInfo->film.filmContrast[2]) * finalMatrix.m[0][2];
-        finalMatrix.m[1][2] = (float)(viewInfo->film.filmLightTint[2] * viewInfo->film.filmContrast[2]) * finalMatrix.m[1][2];
-        finalMatrix.m[2][2] = (float)(viewInfo->film.filmLightTint[2] * viewInfo->film.filmContrast[2]) * finalMatrix.m[2][2];
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL6,
-            finalMatrix.m[0][0],
-            finalMatrix.m[1][0],
-            finalMatrix.m[2][0],
-            (float)(1.0 - viewInfo->film.filmContrast[2]) * 0.5
-        );
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL7,
-            finalMatrix.m[0][1],
-            finalMatrix.m[1][1],
-            finalMatrix.m[2][1],
-            (float)(1.0 - viewInfo->film.filmContrast[2]) * 0.5
-        );
-
-        R_SetCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL8,
-            finalMatrix.m[0][2],
-            finalMatrix.m[1][2],
-            finalMatrix.m[2][2],
-            (float)(1.0 - viewInfo->film.filmContrast[2]) * 0.5
-        );
+            const float contrast = film.filmContrast[range];
+            const float bias = (0.5f * (1.0f - contrast) + film.brightness) * colorScale + film.invert;
+            for (int channel = 0; channel < 3; ++channel)
+            {
+                const float tint = tints[range][channel] * contrast * colorScale;
+                const auto constant = static_cast<CodeConstant>(CONST_SRC_CODE_POSTFX_CONTROL0 + range * 3 + channel);
+                R_SetCodeConstant(&gfxCmdBufSourceState, constant, finalMatrix.m[0][channel] * tint,
+                    finalMatrix.m[1][channel] * tint, finalMatrix.m[2][channel] * tint, bias);
+            }
+        }
     }
 
     R_UpdateCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL9, viewInfo->film.filmBleach[0], viewInfo->film.filmBleach[1], viewInfo->film.filmBleach[2], 1.0);
@@ -1331,7 +1244,6 @@ void __cdecl RB_BloomLDR(const GfxViewInfo *viewInfo)
 
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP1);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP1);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP1);
     v10 = -2.0 / (float)gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].height;
     v11 = 2.0 / (float)gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].width;
     v12 = 2.0 / (float)gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].height;
@@ -1344,12 +1256,10 @@ void __cdecl RB_BloomLDR(const GfxViewInfo *viewInfo)
     RB_Filter(rgp.bloomDownsampleLDR, viewInfo);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP2);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP2);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP2);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP1].image);
     RB_Filter(rgp.resampleFinal, viewInfo);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP3);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3);
     v7 = -2.0 / (float)gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP2].height;
     v8 = 2.0 / (float)gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP2].width;
     v9 = 2.0 / (float)gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP2].height;
@@ -1362,7 +1272,6 @@ void __cdecl RB_BloomLDR(const GfxViewInfo *viewInfo)
     RB_Filter(rgp.bloomDownsampleConvolution, viewInfo);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP3_PING);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PING);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PING);
     RB_SetBloomConstants(viewInfo);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3].image);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x23u, gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3].image);
@@ -1370,13 +1279,11 @@ void __cdecl RB_BloomLDR(const GfxViewInfo *viewInfo)
     RB_SetBlurConstants(viewInfo->bloom.bloomBlurRadius, 1.0 / (float)gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3].width);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP3_PONG);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PONG);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PONG);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3_PING].image);
     RB_Filter(rgp.bloomBlurX, viewInfo);
     RB_SetBlurConstants(viewInfo->bloom.bloomBlurRadius, 1.0 / (float)gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3].height);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_BLOOM_MIP3_PING);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PING);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_BLOOM_MIP3_PING);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_BLOOM_MIP3_PONG].image);
     RB_Filter(rgp.bloomBlurY, viewInfo);
     srcRt = R_RENDERTARGET_BLOOM_MIP3_PING;
@@ -1400,7 +1307,6 @@ void __cdecl RB_BloomLDR(const GfxViewInfo *viewInfo)
     R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_POSTFX_CONTROL1);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, dstRt);
     R_SetRenderTarget(gfxCmdBufContext, dstRt);
-    R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, dstRt);
     R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[srcRt].image);
     RB_Filter(rgp.bloomSmoothA, viewInfo);
     tmp = srcRt;
@@ -1663,538 +1569,233 @@ void RB_PoisonFX(const GfxViewInfo *viewInfo)
 }
 
 // local variable allocation has failed, the output may be wrong!
+static_assert(CONST_SRC_CODE_CAMERA_LOOK == 180 && CONST_SRC_CODE_CAMERA_UP == 181 && CONST_SRC_CODE_CAMERA_SIDE == 182
+    && CONST_SRC_CODE_GENERIC_PARAM0 == 183 && CONST_SRC_CODE_GENERIC_PARAM3 == 186 && CONST_SRC_CODE_EYEOFFSET == 191
+    && CONST_SRC_CODE_DLIGHT_POSITION == 146 && CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_0 == 151
+    && CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_0 == 157, "code constant slots used by the generic filter");
+static_assert(CONST_SRC_CODE_DLIGHT_DIFFUSE == CONST_SRC_CODE_DLIGHT_POSITION + 1
+    && CONST_SRC_CODE_DLIGHT_SPECULAR == CONST_SRC_CODE_DLIGHT_POSITION + 2
+    && CONST_SRC_CODE_DLIGHT_ATTENUATION == CONST_SRC_CODE_DLIGHT_POSITION + 3
+    && CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_3 == CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_0 + 3
+    && CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_3 == CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_0 + 3
+    && CONST_SRC_CODE_GENERIC_PARAM1 == CONST_SRC_CODE_GENERIC_PARAM0 + 1
+    && CONST_SRC_CODE_GENERIC_PARAM2 == CONST_SRC_CODE_GENERIC_PARAM0 + 2, "contiguous code constant groups");
+
+static void RB_SetCodeConstant4(CodeConstant constant, float x, float y, float z, float w)
+{
+    float *slot = gfxCmdBufSourceState.input.consts[constant];
+    slot[0] = x;
+    slot[1] = y;
+    slot[2] = z;
+    slot[3] = w;
+    R_DirtyCodeConstant(&gfxCmdBufSourceState, constant);
+}
+
+static void RB_SetCodeConstantRow(CodeConstant constant, const float *row)
+{
+    RB_SetCodeConstant4(constant, row[0], row[1], row[2], row[3]);
+}
+
+// Which render targets one sampler of a generic filter pass reads: the target that has to be resolved before the pass
+// (0 = none) and the target whose image is bound as the code image.
+struct GenericFilterSampler
+{
+    unsigned __int8 resolveTarget;
+    unsigned __int8 imageTarget;
+};
+
 void    RB_GenericFilterFX(const GfxViewInfo *viewInfo)
 {
-  const char *v2; // eax
-  const char *v3; // eax
-  float v4; // [esp+3Ch] [ebp-228h] BYREF
-  int v5; // [esp+40h] [ebp-224h] OVERLAPPED
-  int v6; // [esp+44h] [ebp-220h]
-  float colorBlack[4]; // [esp+48h] [ebp-21Ch]
-  float Intensity; // [esp+58h] [ebp-20Ch]
-  float v9; // [esp+5Ch] [ebp-208h]
-  float v10; // [esp+60h] [ebp-204h]
-  float *v11; // [esp+64h] [ebp-200h]
-  float v12; // [esp+68h] [ebp-1FCh]
-  float v13; // [esp+6Ch] [ebp-1F8h]
-  float v14; // [esp+70h] [ebp-1F4h]
-  float v15; // [esp+74h] [ebp-1F0h]
-  float *v16; // [esp+78h] [ebp-1ECh]
-  float v17; // [esp+7Ch] [ebp-1E8h]
-  float v18; // [esp+80h] [ebp-1E4h]
-  float v19; // [esp+84h] [ebp-1E0h]
-  float v20; // [esp+88h] [ebp-1DCh]
-  float *v21; // [esp+8Ch] [ebp-1D8h]
-  float *v22; // [esp+90h] [ebp-1D4h]
-  int v23; // [esp+94h] [ebp-1D0h]
-  int v24; // [esp+98h] [ebp-1CCh]
-  int v25; // [esp+9Ch] [ebp-1C8h]
-  float v26; // [esp+A0h] [ebp-1C4h]
-  float *v27; // [esp+A4h] [ebp-1C0h]
-  int v28; // [esp+A8h] [ebp-1BCh]
-  int v29; // [esp+ACh] [ebp-1B8h]
-  int v30; // [esp+B0h] [ebp-1B4h]
-  float v31; // [esp+B4h] [ebp-1B0h]
-  float *v32; // [esp+B8h] [ebp-1ACh]
-  int v33; // [esp+BCh] [ebp-1A8h]
-  int v34; // [esp+C0h] [ebp-1A4h]
-  int v35; // [esp+C4h] [ebp-1A0h]
-  float v36; // [esp+C8h] [ebp-19Ch]
-  float *v37; // [esp+CCh] [ebp-198h]
-  int v38; // [esp+D0h] [ebp-194h]
-  int v39; // [esp+D4h] [ebp-190h]
-  int v40; // [esp+D8h] [ebp-18Ch]
-  float v41; // [esp+DCh] [ebp-188h]
-  float *v42; // [esp+E0h] [ebp-184h]
-  int v43; // [esp+E4h] [ebp-180h]
-  int v44; // [esp+E8h] [ebp-17Ch]
-  int v45; // [esp+ECh] [ebp-178h]
-  float v46; // [esp+F0h] [ebp-174h]
-  float *v47; // [esp+F4h] [ebp-170h]
-  int v48; // [esp+F8h] [ebp-16Ch]
-  int v49; // [esp+FCh] [ebp-168h]
-  int v50; // [esp+100h] [ebp-164h]
-  float v51; // [esp+104h] [ebp-160h]
-  float *v52; // [esp+108h] [ebp-15Ch]
-  int v53; // [esp+10Ch] [ebp-158h]
-  int v54; // [esp+110h] [ebp-154h]
-  int v55; // [esp+114h] [ebp-150h]
-  float v56; // [esp+118h] [ebp-14Ch]
-  float *v57; // [esp+11Ch] [ebp-148h]
-  int v58; // [esp+120h] [ebp-144h]
-  int v59; // [esp+124h] [ebp-140h]
-  int v60; // [esp+128h] [ebp-13Ch]
-  float v61; // [esp+12Ch] [ebp-138h]
-  float *v62; // [esp+130h] [ebp-134h]
-  int v63; // [esp+134h] [ebp-130h]
-  int v64; // [esp+138h] [ebp-12Ch]
-  int v65; // [esp+13Ch] [ebp-128h]
-  int v66; // [esp+140h] [ebp-124h]
-  float *v67; // [esp+144h] [ebp-120h]
-  int v68; // [esp+148h] [ebp-11Ch]
-  int v69; // [esp+14Ch] [ebp-118h]
-  int v70; // [esp+150h] [ebp-114h]
-  int v71; // [esp+154h] [ebp-110h]
-  float *v72; // [esp+158h] [ebp-10Ch]
-  int v73; // [esp+15Ch] [ebp-108h]
-  int v74; // [esp+160h] [ebp-104h]
-  int v75; // [esp+164h] [ebp-100h]
-  int v76; // [esp+168h] [ebp-FCh]
-  float *v77; // [esp+16Ch] [ebp-F8h]
-  int v78; // [esp+170h] [ebp-F4h]
-  int v79; // [esp+174h] [ebp-F0h]
-  int v80; // [esp+178h] [ebp-ECh]
-  int v81; // [esp+17Ch] [ebp-E8h]
-  float *v82; // [esp+180h] [ebp-E4h]
-  float v83; // [esp+184h] [ebp-E0h]
-  float v84; // [esp+188h] [ebp-DCh]
-  float v85; // [esp+18Ch] [ebp-D8h]
-  float *v86; // [esp+190h] [ebp-D4h]
-  int v87; // [esp+194h] [ebp-D0h]
-  int v88; // [esp+198h] [ebp-CCh]
-  float v89; // [esp+19Ch] [ebp-C8h]
-  float *v90; // [esp+1A0h] [ebp-C4h]
-  int v91; // [esp+1A4h] [ebp-C0h]
-  int v92; // [esp+1A8h] [ebp-BCh]
-  float v93; // [esp+1ACh] [ebp-B8h]
-  float *v94; // [esp+1B0h] [ebp-B4h]
-  int v95; // [esp+1B4h] [ebp-B0h]
-  int v96; // [esp+1B8h] [ebp-ACh]
-  float v97; // [esp+1BCh] [ebp-A8h]
-  float v98; // [esp+1C0h] [ebp-A4h]
-  float v99; // [esp+1C4h] [ebp-A0h]
-  float v100; // [esp+1C8h] [ebp-9Ch]
-  float Param0to4[4]; // [esp+1CCh] [ebp-98h]
-  IDirect3DSurface9 *Surface; // [esp+1E0h] [ebp-84h]
-  HRESULT hr; // [esp+1E4h] [ebp-80h]
-  int semaphore; // [esp+1E8h] [ebp-7Ch]
-  IDirect3DSurface9 *imageSurface; // [esp+1ECh] [ebp-78h]
-  unsigned __int8 v107; // [esp+1F2h] [ebp-72h]
-  char v108; // [esp+1F3h] [ebp-71h]
-  int v109; // [esp+1F4h] [ebp-70h] OVERLAPPED
-  GfxRenderTargetId v110; // [esp+1FBh] [ebp-69h]
-  int j; // [esp+1FCh] [ebp-68h] OVERLAPPED
-  char v112; // [esp+202h] [ebp-62h]
-  char v113; // [esp+203h] [ebp-61h]
-  int i; // [esp+204h] [ebp-60h] OVERLAPPED
-  _BYTE iPass[76]; // [esp+208h] [ebp-5Ch] OVERLAPPED BYREF
-  const GfxGenericFilter *p_genericFilter; // [esp+254h] [ebp-10h]
-  //const GfxMatrix *ProjMatrix; // [esp+258h] [ebp-Ch]
-  //const GfxMatrix *ViewMatrix; // [esp+25Ch] [ebp-8h]
-  //const GfxMatrix *retaddr; // [esp+264h] [ebp+0h]
+  const GfxGenericFilter *p_genericFilter = &viewInfo->genericFilter;
+  const float (*viewMatrix)[4] = viewInfo->viewParms.viewMatrix.m;
+  const float (*projectionMatrix)[4] = viewInfo->viewParms.projectionMatrix.m;
+  float viewProjectionMatrix[4][4];
+  MatrixMultiply44(viewMatrix, projectionMatrix, viewProjectionMatrix);
 
-  //ProjMatrix = a1;
-  //ViewMatrix = retaddr;
-  p_genericFilter = &viewInfo->genericFilter;
-  *(unsigned int *)&iPass[72] = (unsigned int)viewInfo;
-  *(unsigned int *)&iPass[68] = (unsigned int)&viewInfo->cullViewInfo.viewParms.projectionMatrix;
-  MatrixMultiply44(
-    viewInfo->cullViewInfo.viewParms.viewMatrix.m,
-    viewInfo->cullViewInfo.viewParms.projectionMatrix.m,
-    (float (*)[4])iPass);
-  for ( i = 0; i < 3; ++i )
+  for ( int i = 0; i < 3; ++i )
   {
-    v113 = 0;
-    v112 = 0;
-    for ( j = 0; j < 16; ++j )
+    bool flaresDrawn = false;
+    bool screenCleared = false;
+    for ( int j = 0; j < 16; ++j )
     {
-      if ( p_genericFilter->passEnabled[i][j]
-        && p_genericFilter->passMaterial[i][j]
-        && (p_genericFilter->passQuads[i][j] <= 0
-         || (float)(p_genericFilter->passParam[i][j][4] * p_genericFilter->passFlareOcclusion[i][j]) > 0.0)
-        && r_superFlare_enable->current.enabled )
+      if ( !p_genericFilter->passEnabled[i][j]
+        || !p_genericFilter->passMaterial[i][j]
+        || (p_genericFilter->passQuads[i][j] > 0
+         && !((float)(p_genericFilter->passParam[i][j][4] * p_genericFilter->passFlareOcclusion[i][j]) > 0.0))
+        || !r_superFlare_enable->current.enabled )
+        continue;
+
+      // Where the pass renders to: 1 and 2 are the post effect targets, 3 the scene; 4 (post sun) draws nothing.
+      GfxRenderTargetId target;
+      switch ( p_genericFilter->passTarget[i][j] )
       {
-        v110 = R_RENDERTARGET_NONE;
-        v109 = p_genericFilter->passTarget[i][j];
-        switch ( --v109 )
+        case 1:
+          target = R_RENDERTARGET_POST_EFFECT_0;
+          break;
+        case 2:
+          target = R_RENDERTARGET_POST_EFFECT_1;
+          break;
+        case 3:
+          target = R_RENDERTARGET_SCENE;
+          break;
+        default:
+          continue;
+      }
+
+      GenericFilterSampler sampler0 = { 0, 0 };
+      switch ( p_genericFilter->passSampler0[i][j] )
+      {
+        case 1:
+          sampler0.resolveTarget = R_RENDERTARGET_POST_EFFECT_0;
+          sampler0.imageTarget = R_RENDERTARGET_POST_EFFECT_0;
+          break;
+        case 2:
+          sampler0.resolveTarget = R_RENDERTARGET_POST_EFFECT_1;
+          sampler0.imageTarget = R_RENDERTARGET_POST_EFFECT_1;
+          break;
+        case 3:
+          sampler0.resolveTarget = R_RENDERTARGET_SCENE;
+          sampler0.imageTarget = R_RENDERTARGET_RESOLVED_SCENE;
+          break;
+        case 4:
+          sampler0.resolveTarget = R_RENDERTARGET_NONE;
+          sampler0.imageTarget = R_RENDERTARGET_RESOLVED_POST_SUN;
+          break;
+        default:
+          break;
+      }
+      GenericFilterSampler sampler1 = { 0, 0 };
+      switch ( p_genericFilter->passSampler1[i][j] )
+      {
+        case 1:
+          sampler1.resolveTarget = R_RENDERTARGET_POST_EFFECT_0;
+          sampler1.imageTarget = R_RENDERTARGET_POST_EFFECT_0;
+          break;
+        case 2:
+          sampler1.resolveTarget = R_RENDERTARGET_POST_EFFECT_1;
+          sampler1.imageTarget = R_RENDERTARGET_POST_EFFECT_1;
+          break;
+        case 3:
+          sampler1.resolveTarget = R_RENDERTARGET_SCENE;
+          sampler1.imageTarget = R_RENDERTARGET_RESOLVED_SCENE;
+          break;
+        case 4:
+          sampler1.resolveTarget = R_RENDERTARGET_NONE;
+          sampler1.imageTarget = R_RENDERTARGET_RESOLVED_POST_SUN;
+          break;
+        default:
+          break;
+      }
+
+      if ( sampler0.resolveTarget == R_RENDERTARGET_POST_EFFECT_0 || sampler1.resolveTarget == R_RENDERTARGET_POST_EFFECT_0 )
+      {
+        R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_0);
+        R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_0);
+        R_Resolve(gfxCmdBufContext, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_0].image);
+      }
+      if ( sampler0.resolveTarget == R_RENDERTARGET_POST_EFFECT_1 || sampler1.resolveTarget == R_RENDERTARGET_POST_EFFECT_1 )
+      {
+        R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_1);
+        R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
+        R_Resolve(gfxCmdBufContext, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_1].image);
+      }
+      if ( sampler0.resolveTarget == R_RENDERTARGET_SCENE || sampler1.resolveTarget == R_RENDERTARGET_SCENE )
+      {
+        R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_SCENE);
+        R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_SCENE);
+        GfxSurfaceObj *imageSurface = Image_GetSurface(gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].image);
+        iassert(imageSurface);
+        Gfx_CopySurface(gfxRenderTargets[gfxCmdBufContext.state->renderTargetId].surface.color, nullptr, imageSurface,
+                        nullptr, true);
+        Gfx_Release(imageSurface);
+      }
+      if ( sampler0.imageTarget )
+        R_SetCodeImageTexture(&gfxCmdBufSourceState, 0xDu, gfxRenderTargets[sampler0.imageTarget].image);
+      if ( sampler1.imageTarget )
+        R_SetCodeImageTexture(&gfxCmdBufSourceState, 0xEu, gfxRenderTargets[sampler1.imageTarget].image);
+      R_SetRenderTargetSize(&gfxCmdBufSourceState, target);
+      R_SetRenderTarget(gfxCmdBufContext, target);
+
+      float param0to3[4] = {
+        p_genericFilter->passParam[i][j][0],
+        p_genericFilter->passParam[i][j][1],
+        p_genericFilter->passParam[i][j][2],
+        p_genericFilter->passParam[i][j][3]
+      };
+      if ( p_genericFilter->passQuads[i][j] > 0
+        && p_genericFilter->passParam[i][j][0] == 0.0
+        && p_genericFilter->passParam[i][j][1] == 0.0
+        && p_genericFilter->passParam[i][j][2] == 0.0 )
+      {
+        param0to3[0] = p_genericFilter->sunPosition[0];
+        param0to3[1] = p_genericFilter->sunPosition[1];
+        param0to3[2] = p_genericFilter->sunPosition[2];
+      }
+      // The camera axes are the columns of the view matrix.
+      RB_SetCodeConstant4(CONST_SRC_CODE_CAMERA_SIDE, viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0], 0.0f);
+      RB_SetCodeConstant4(CONST_SRC_CODE_CAMERA_UP, viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1], 0.0f);
+      RB_SetCodeConstant4(CONST_SRC_CODE_CAMERA_LOOK, viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2], 0.0f);
+      RB_SetCodeConstant4(
+        CONST_SRC_CODE_EYEOFFSET,
+        viewInfo->viewParms.origin[0],
+        viewInfo->viewParms.origin[1],
+        viewInfo->viewParms.origin[2],
+        0.0f);
+      // The filter shaders read the matrices through the (unused here) spot light and shadow lookup slots.
+      for ( int row = 0; row < 4; ++row )
+      {
+        RB_SetCodeConstantRow((CodeConstant)(CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_0 + row), viewProjectionMatrix[row]);
+        RB_SetCodeConstantRow((CodeConstant)(CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_0 + row), viewMatrix[row]);
+        RB_SetCodeConstantRow((CodeConstant)(CONST_SRC_CODE_DLIGHT_POSITION + row), projectionMatrix[row]);
+      }
+      RB_SetCodeConstant4(CONST_SRC_CODE_GENERIC_PARAM0, param0to3[0], param0to3[1], param0to3[2], param0to3[3]);
+      RB_SetCodeConstant4(
+        CONST_SRC_CODE_GENERIC_PARAM1,
+        p_genericFilter->passParam[i][j][4],
+        p_genericFilter->passParam[i][j][5],
+        p_genericFilter->passParam[i][j][6],
+        p_genericFilter->passParam[i][j][7]);
+      RB_SetCodeConstant4(
+        CONST_SRC_CODE_GENERIC_PARAM2,
+        p_genericFilter->passParam[i][j][8],
+        p_genericFilter->passParam[i][j][9],
+        p_genericFilter->passParam[i][j][10],
+        p_genericFilter->passParam[i][j][11]);
+      RB_SetCodeConstant4(
+        CONST_SRC_CODE_GENERIC_PARAM3,
+        p_genericFilter->passParam[i][j][12],
+        p_genericFilter->passParam[i][j][13],
+        (float)gfxRenderTargets[target].width,
+        (float)gfxRenderTargets[target].height);
+      R_Set2D(&gfxCmdBufSourceState);
+      if ( p_genericFilter->passQuads[i][j] <= 0 )
+      {
+        RB_Filter(p_genericFilter->passMaterial[i][j], viewInfo);
+      }
+      else
+      {
+        const float flareIntensity = p_genericFilter->passParam[i][j][4] * p_genericFilter->passFlareOcclusion[i][j];
+        if ( !screenCleared )
         {
-          case 0:
-            v110 = R_RENDERTARGET_POST_EFFECT_0;
-            goto LABEL_18;
-          case 1:
-            v110 = R_RENDERTARGET_POST_EFFECT_1;
-            goto LABEL_18;
-          case 2:
-            v110 = R_RENDERTARGET_SCENE;
-LABEL_18:
-            v108 = 0;
-            v107 = 0;
-            imageSurface = (IDirect3DSurface9 *)p_genericFilter->passSampler0[i][j];
-            imageSurface = (IDirect3DSurface9 *)((char *)imageSurface - 1);
-            switch ( (unsigned int)imageSurface )
-            {
-              case 0u:
-                v108 = 12;
-                v107 = 12;
-                break;
-              case 1u:
-                v108 = 13;
-                v107 = 13;
-                break;
-              case 2u:
-                v108 = 3;
-                v107 = 6;
-                break;
-              case 3u:
-                v108 = 0;
-                v107 = 5;
-                break;
-              default:
-                break;
-            }
-            HIWORD(semaphore) = 0;
-            hr = p_genericFilter->passSampler1[i][j];
-            switch ( --hr )
-            {
-              case 0:
-                HIWORD(semaphore) = 3084;
-                break;
-              case 1:
-                HIWORD(semaphore) = 3341;
-                break;
-              case 2:
-                HIWORD(semaphore) = 774;
-                break;
-              case 3:
-                HIWORD(semaphore) = 5;
-                break;
-              default:
-                break;
-            }
-            if ( v108 == 12 || HIBYTE(semaphore) == 12 )
-            {
-              R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_0);
-              R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_0);
-              R_Resolve(gfxCmdBufContext, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_0].image);
-            }
-            if ( v108 == 13 || HIBYTE(semaphore) == 13 )
-            {
-              R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_1);
-              R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
-              R_Resolve(gfxCmdBufContext, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_1].image);
-            }
-            if ( v108 == 3 || HIBYTE(semaphore) == 3 )
-            {
-              R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_SCENE);
-              R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_SCENE);
-              Surface = Image_GetSurface(gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].image);
-              if ( !Surface
-                && !Assert_MyHandler(
-                      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp",
-                      3174,
-                      0,
-                      "%s",
-                      "imageSurface") )
-              {
-                __debugbreak();
-              }
-              if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint(
-                  "gfxCmdBufContext.state->prim.device->StretchRect( gfxRenderTargets[gfxCmdBufContext.state->renderTarge"
-                  "tId].surface.color, 0, imageSurface, 0, D3DTEXF_LINEAR )\n");
-              LODWORD(Param0to4[3]) = gfxCmdBufContext.state->prim.device->StretchRect(
-                                        gfxRenderTargets[gfxCmdBufContext.state->renderTargetId].surface.color,
-                                        0,
-                                        Surface,
-                                        0,
-                                        D3DTEXF_LINEAR);
-              if ( Param0to4[3] < 0.0 )
-              {
-                ++g_disableRendering;
-                v2 = R_ErrorDescription(SLODWORD(Param0to4[3]));
-                Com_Error(
-                  ERR_FATAL,
-                  "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp (%i) gfxCmdBufContext.state->prim.device->St"
-                  "retchRect( gfxRenderTargets[gfxCmdBufContext.state->renderTargetId].surface.color, 0, imageSurface, 0,"
-                  " D3DTEXF_LINEAR ) failed: %s\n",
-                  3175,
-                  v2);
-              }
-              if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("imageSurface->Release()\n");
-              LODWORD(Param0to4[1]) = Surface->Release();
-              if ( Param0to4[1] < 0.0 )
-              {
-                ++g_disableRendering;
-                v3 = R_ErrorDescription(SLODWORD(Param0to4[1]));
-                Com_Error(
-                  ERR_FATAL,
-                  "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp (%i) imageSurface->Release() failed: %s\n",
-                  3176,
-                  v3);
-              }
-            }
-            if ( v107 )
-              R_SetCodeImageTexture(&gfxCmdBufSourceState, 0xDu, gfxRenderTargets[v107].image);
-            if ( BYTE2(semaphore) )
-              R_SetCodeImageTexture(&gfxCmdBufSourceState, 0xEu, gfxRenderTargets[BYTE2(semaphore)].image);
-            if ( v110 == 3 )
-            {
-              R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_SCENE);
-              R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_SCENE);
-            }
-            else
-            {
-              R_SetRenderTargetSize(&gfxCmdBufSourceState, v110);
-              R_SetRenderTarget(gfxCmdBufContext, v110);
-            }
-            if ( v110 )
-            {
-              v98 = p_genericFilter->passParam[i][j][0];
-              v99 = p_genericFilter->passParam[i][j][1];
-              v100 = p_genericFilter->passParam[i][j][2];
-              Param0to4[0] = p_genericFilter->passParam[i][j][3];
-              if ( p_genericFilter->passQuads[i][j] > 0
-                && p_genericFilter->passParam[i][j][0] == 0.0
-                && p_genericFilter->passParam[i][j][1] == 0.0
-                && p_genericFilter->passParam[i][j][2] == 0.0 )
-              {
-                v98 = p_genericFilter->sunPosition[0];
-                v99 = p_genericFilter->sunPosition[1];
-                v100 = p_genericFilter->sunPosition[2];
-              }
-              v97 = **(float **)&iPass[72];
-              v96 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 16);
-              v95 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 32);
-              v94 = gfxCmdBufSourceState.input.consts[182];
-              gfxCmdBufSourceState.input.consts[182][0] = v97;
-              *((unsigned int *)v94 + 1) = v96;
-              *((unsigned int *)v94 + 2) = v95;
-              v94[3] = 0.0f;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_CAMERA_SIDE);
-              v93 = *(float *)(*(unsigned int *)&iPass[72] + 4);
-              v92 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 20);
-              v91 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 36);
-              v90 = gfxCmdBufSourceState.input.consts[181];
-              gfxCmdBufSourceState.input.consts[181][0] = v93;
-              *((unsigned int *)v90 + 1) = v92;
-              *((unsigned int *)v90 + 2) = v91;
-              v90[3] = 0.0f;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_CAMERA_UP);
-              v89 = *(float *)(*(unsigned int *)&iPass[72] + 8);
-              v88 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 24);
-              v87 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 40);
-              v86 = gfxCmdBufSourceState.input.consts[180];
-              gfxCmdBufSourceState.input.consts[180][0] = v89;
-              *((unsigned int *)v86 + 1) = v88;
-              *((unsigned int *)v86 + 2) = v87;
-              v86[3] = 0.0f;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_CAMERA_LOOK);
-              v85 = viewInfo->cullViewInfo.viewParms.origin[0];
-              v84 = viewInfo->cullViewInfo.viewParms.origin[1];
-              v83 = viewInfo->cullViewInfo.viewParms.origin[2];
-              v82 = gfxCmdBufSourceState.input.consts[191];
-              gfxCmdBufSourceState.input.consts[191][0] = v85;
-              v82[1] = v84;
-              v82[2] = v83;
-              v82[3] = 0.0f;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_EYEOFFSET);
-              v81 = *(unsigned int *)iPass;
-              v80 = *(unsigned int *)&iPass[4];
-              v79 = *(unsigned int *)&iPass[8];
-              v78 = *(unsigned int *)&iPass[12];
-              v77 = gfxCmdBufSourceState.input.consts[151];
-              gfxCmdBufSourceState.input.consts[151][0] = *(float *)iPass;
-              *((unsigned int *)v77 + 1) = v80;
-              *((unsigned int *)v77 + 2) = v79;
-              *((unsigned int *)v77 + 3) = v78;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_0);
-              v75 = *(unsigned int *)&iPass[20];
-              v76 = *(unsigned int *)&iPass[16];
-              v74 = *(unsigned int *)&iPass[24];
-              v73 = *(unsigned int *)&iPass[28];
-              v72 = gfxCmdBufSourceState.input.consts[152];
-              gfxCmdBufSourceState.input.consts[152][0] = *(float *)&iPass[16];
-              *((unsigned int *)v72 + 1) = v75;
-              *((unsigned int *)v72 + 2) = v74;
-              *((unsigned int *)v72 + 3) = v73;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_1);
-              v70 = *(unsigned int *)&iPass[36];
-              v71 = *(unsigned int *)&iPass[32];
-              v69 = *(unsigned int *)&iPass[40];
-              v68 = *(unsigned int *)&iPass[44];
-              v67 = gfxCmdBufSourceState.input.consts[153];
-              gfxCmdBufSourceState.input.consts[153][0] = *(float *)&iPass[32];
-              *((unsigned int *)v67 + 1) = v70;
-              *((unsigned int *)v67 + 2) = v69;
-              *((unsigned int *)v67 + 3) = v68;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_2);
-              v65 = *(unsigned int *)&iPass[52];
-              v66 = *(unsigned int *)&iPass[48];
-              v64 = *(unsigned int *)&iPass[56];
-              v63 = *(unsigned int *)&iPass[60];
-              v62 = gfxCmdBufSourceState.input.consts[154];
-              gfxCmdBufSourceState.input.consts[154][0] = *(float *)&iPass[48];
-              *((unsigned int *)v62 + 1) = v65;
-              *((unsigned int *)v62 + 2) = v64;
-              *((unsigned int *)v62 + 3) = v63;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_3);
-              v61 = **(float **)&iPass[72];
-              v60 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 4);
-              v59 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 8);
-              v58 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 12);
-              v57 = gfxCmdBufSourceState.input.consts[157];
-              gfxCmdBufSourceState.input.consts[157][0] = v61;
-              *((unsigned int *)v57 + 1) = v60;
-              *((unsigned int *)v57 + 2) = v59;
-              *((unsigned int *)v57 + 3) = v58;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_0);
-              v56 = *(float *)(*(unsigned int *)&iPass[72] + 16);
-              v55 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 20);
-              v54 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 24);
-              v53 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 28);
-              v52 = gfxCmdBufSourceState.input.consts[158];
-              gfxCmdBufSourceState.input.consts[158][0] = v56;
-              *((unsigned int *)v52 + 1) = v55;
-              *((unsigned int *)v52 + 2) = v54;
-              *((unsigned int *)v52 + 3) = v53;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_1);
-              v51 = *(float *)(*(unsigned int *)&iPass[72] + 32);
-              v50 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 36);
-              v49 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 40);
-              v48 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 44);
-              v47 = gfxCmdBufSourceState.input.consts[159];
-              gfxCmdBufSourceState.input.consts[159][0] = v51;
-              *((unsigned int *)v47 + 1) = v50;
-              *((unsigned int *)v47 + 2) = v49;
-              *((unsigned int *)v47 + 3) = v48;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_2);
-              v46 = *(float *)(*(unsigned int *)&iPass[72] + 48);
-              v45 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 52);
-              v44 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 56);
-              v43 = *(unsigned int *)(*(unsigned int *)&iPass[72] + 60);
-              v42 = gfxCmdBufSourceState.input.consts[160];
-              gfxCmdBufSourceState.input.consts[160][0] = v46;
-              *((unsigned int *)v42 + 1) = v45;
-              *((unsigned int *)v42 + 2) = v44;
-              *((unsigned int *)v42 + 3) = v43;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_3);
-              v41 = **(float **)&iPass[68];
-              v40 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 4);
-              v39 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 8);
-              v38 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 12);
-              v37 = gfxCmdBufSourceState.input.consts[146];
-              gfxCmdBufSourceState.input.consts[146][0] = v41;
-              *((unsigned int *)v37 + 1) = v40;
-              *((unsigned int *)v37 + 2) = v39;
-              *((unsigned int *)v37 + 3) = v38;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_POSITION);
-              v36 = *(float *)(*(unsigned int *)&iPass[68] + 16);
-              v35 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 20);
-              v34 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 24);
-              v33 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 28);
-              v32 = gfxCmdBufSourceState.input.consts[147];
-              gfxCmdBufSourceState.input.consts[147][0] = v36;
-              *((unsigned int *)v32 + 1) = v35;
-              *((unsigned int *)v32 + 2) = v34;
-              *((unsigned int *)v32 + 3) = v33;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_DIFFUSE);
-              v31 = *(float *)(*(unsigned int *)&iPass[68] + 32);
-              v30 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 36);
-              v29 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 40);
-              v28 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 44);
-              v27 = gfxCmdBufSourceState.input.consts[148];
-              gfxCmdBufSourceState.input.consts[148][0] = v31;
-              *((unsigned int *)v27 + 1) = v30;
-              *((unsigned int *)v27 + 2) = v29;
-              *((unsigned int *)v27 + 3) = v28;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_SPECULAR);
-              v26 = *(float *)(*(unsigned int *)&iPass[68] + 48);
-              v25 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 52);
-              v24 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 56);
-              v23 = *(unsigned int *)(*(unsigned int *)&iPass[68] + 60);
-              v22 = gfxCmdBufSourceState.input.consts[149];
-              gfxCmdBufSourceState.input.consts[149][0] = v26;
-              *((unsigned int *)v22 + 1) = v25;
-              *((unsigned int *)v22 + 2) = v24;
-              *((unsigned int *)v22 + 3) = v23;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DLIGHT_ATTENUATION);
-              v21 = gfxCmdBufSourceState.input.consts[183];
-              gfxCmdBufSourceState.input.consts[183][0] = v98;
-              v21[1] = v99;
-              v21[2] = v100;
-              v21[3] = Param0to4[0];
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_GENERIC_PARAM0);
-              v20 = p_genericFilter->passParam[i][j][4];
-              v19 = p_genericFilter->passParam[i][j][5];
-              v18 = p_genericFilter->passParam[i][j][6];
-              v17 = p_genericFilter->passParam[i][j][7];
-              v16 = gfxCmdBufSourceState.input.consts[184];
-              gfxCmdBufSourceState.input.consts[184][0] = v20;
-              v16[1] = v19;
-              v16[2] = v18;
-              v16[3] = v17;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_GENERIC_PARAM1);
-              v15 = p_genericFilter->passParam[i][j][8];
-              v14 = p_genericFilter->passParam[i][j][9];
-              v13 = p_genericFilter->passParam[i][j][10];
-              v12 = p_genericFilter->passParam[i][j][11];
-              v11 = gfxCmdBufSourceState.input.consts[185];
-              gfxCmdBufSourceState.input.consts[185][0] = v15;
-              v11[1] = v14;
-              v11[2] = v13;
-              v11[3] = v12;
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_GENERIC_PARAM2);
-              v10 = p_genericFilter->passParam[i][j][12];
-              v9 = p_genericFilter->passParam[i][j][13];
-              //Intensity = (float)gfxRenderTargets[v110].width;
-              //colorBlack[3] = (float)gfxRenderTargets[v110].height;
-              //LODWORD(colorBlack[2]) = gfxCmdBufSourceState.input.consts[186];
-              gfxCmdBufSourceState.input.consts[186][0] = v10;
-              gfxCmdBufSourceState.input.consts[186][1] = v9;
-              gfxCmdBufSourceState.input.consts[186][2] = gfxRenderTargets[v110].width;
-              gfxCmdBufSourceState.input.consts[186][3] = gfxRenderTargets[v110].height;
-              //*(float *)(LODWORD(colorBlack[2]) + 4) = v9;
-              //*(float *)(LODWORD(colorBlack[2]) + 8) = Intensity;
-              //*(float *)(LODWORD(colorBlack[2]) + 12) = colorBlack[3];
-              R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_GENERIC_PARAM3);
-              R_Set2D(&gfxCmdBufSourceState);
-              if ( p_genericFilter->passQuads[i][j] <= 0 )
-              {
-                RB_Filter(p_genericFilter->passMaterial[i][j], viewInfo);
-              }
-              else
-              {
-                colorBlack[1] = p_genericFilter->passParam[i][j][4] * p_genericFilter->passFlareOcclusion[i][j];
-                if ( !v112 )
-                {
-                  v4 = 0.0f;
-                  v5 = 0;// *(unsigned int *)&FLOAT_0_0;
-                  v6 = 0;// *(unsigned int *)&FLOAT_0_0;
-                  colorBlack[0] = 0.0f;
-                  R_ClearScreen(gfxCmdBufContext.state->prim.device, 1u, &v4, 0.0, 0, 0);
-                  v112 = 1;
-                }
-                gfxCmdBufSourceState.input.consts[180][0] = colorBlack[1];
-                gfxCmdBufSourceState.input.consts[180][1] = colorBlack[1];
-                gfxCmdBufSourceState.input.consts[180][2] = colorBlack[1];
-                gfxCmdBufSourceState.input.consts[180][3] = colorBlack[1];
-                R_DirtyCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_CAMERA_LOOK);
-                RB_DrawSW4Quads(p_genericFilter->passMaterial[i][j], p_genericFilter->passQuads[i][j]);
-                v113 = 1;
-              }
-            }
-            break;
-          case 3:
-            v110 = R_RENDERTARGET_RESOLVED_POST_SUN;
-            break;
-          default:
-            continue;
+          float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+          R_ClearScreen(1u, clearColor, 0.0, 0, 0);
+          screenCleared = true;
         }
+        RB_SetCodeConstant4(CONST_SRC_CODE_CAMERA_LOOK, flareIntensity, flareIntensity, flareIntensity, flareIntensity);
+        RB_DrawSW4Quads(p_genericFilter->passMaterial[i][j], p_genericFilter->passQuads[i][j]);
+        flaresDrawn = true;
       }
     }
-    if ( v113 )
+    if ( flaresDrawn )
     {
         RB_SetBlurConstants(viewInfo->bloom.bloomBlurRadius, 1.0 / gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_1].width);
         R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_1);
         R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
-        R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
         R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_0].image);
         RB_Filter(rgp.bloomBlurX, viewInfo);
         RB_SetBlurConstants(viewInfo->bloom.bloomBlurRadius, 1.0 / gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_0].height);
         R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_0);
         R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_0);
-        R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_0);
         R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x22u, gfxRenderTargets[R_RENDERTARGET_POST_EFFECT_1].image);
         RB_Filter(rgp.bloomBlurY, viewInfo);
         gfxCmdBufSourceState.input.codeImageRenderTargetControl[13].packed = 0xC800062;
@@ -2686,7 +2287,7 @@ void    RB_ApplyDepthOfField(const GfxViewInfo *viewInfo)
 
     iassert(RB_UsingDepthOfFieldFX(viewInfo));
     iassert(!viewInfo->isMissileCamera);
-    iassert(dx.supportsIntZ || viewInfo->needsFloatZ);
+    iassert(viewInfo->needsFloatZ);
 
     RB_GetSceneDepthOfFieldEquation(
         viewInfo->dof.nearStart,
@@ -2700,19 +2301,13 @@ void    RB_ApplyDepthOfField(const GfxViewInfo *viewInfo)
     dofEquation[3] = pow((float)(viewInfo->dof.farBlur / viewInfo->dof.nearBlur), r_dof_bias->current.value);
     R_UpdateCodeConstantFromVec4(&gfxCmdBufSourceState, CONST_SRC_CODE_DOF_EQUATION_VIEWMODEL_AND_FAR_BLUR, dofEquation);
     R_UpdateCodeConstant(&gfxCmdBufSourceState, CONST_SRC_CODE_DOF_ROW_DELTA, 0.0, 1.0 / (double)vidConfig.sceneHeight, 0.0, 0.0);
-    smallFrac = RB_GetDepthOfFieldBlurFraction(viewInfo, 1.4);
-    mediumFrac = RB_GetDepthOfFieldBlurFraction(viewInfo, 3.5999999);
-    if (smallFrac <= 0.0 || mediumFrac <= smallFrac || mediumFrac >= 1.0)
-    {
-        if (!Assert_MyHandler(
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp",
-            3928,
-            0,
-            "%s\n\t%s",
-            "0.0f < smallFrac && smallFrac < mediumFrac && mediumFrac < 1.0f",
-            va("%g, %g, %g, %i", smallFrac, mediumFrac, viewInfo->dof.nearBlur, vidConfig.sceneHeight)))
-            __debugbreak();
-    }
+    // Below the reference resolution, the medium kernel can already exceed
+    // the requested blur. Keep the interpolation intervals ordered at that scale.
+    constexpr float minBlendInterval = 0.001f;
+    mediumFrac = std::clamp(float(RB_GetDepthOfFieldBlurFraction(viewInfo, 3.6f)),
+                            2.0f * minBlendInterval, 1.0f - minBlendInterval);
+    smallFrac = std::clamp(float(RB_GetDepthOfFieldBlurFraction(viewInfo, 1.4f)),
+                           minBlendInterval, mediumFrac - minBlendInterval);
     R_UpdateCodeConstant(
         &gfxCmdBufSourceState,
         CONST_SRC_CODE_DOF_LERP_SCALE,
@@ -2730,10 +2325,7 @@ void    RB_ApplyDepthOfField(const GfxViewInfo *viewInfo)
     RB_GetDepthOfFieldInputImages(viewInfo->dof.nearBlur);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_FRAME_BUFFER);
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_FRAME_BUFFER);
-    if (dx.supportsIntZ)
-        RB_Filter(rgp.postFxDofNvIntzMaterial, viewInfo);
-    else
-        RB_Filter(rgp.postFxDofMaterial, viewInfo);
+    RB_Filter(rgp.postFxDofMaterial, viewInfo);
 }
 
 void __cdecl RB_GetSceneDepthOfFieldEquation(
@@ -2755,10 +2347,7 @@ void __cdecl RB_GetSceneDepthOfFieldEquation(
     {
         __debugbreak();
     }
-    if ( dx.supportsIntZ )
-        depthScale = zNear * 0.984375;
-    else
-        depthScale = 1.0f;
+    depthScale = 1.0f;
     v8 = nearOutOfFocus;
     v9 = nearInFocus;
     if ( (float)(nearOutOfFocus - zNear) < 0.0 )
@@ -2797,16 +2386,8 @@ void __cdecl RB_GetViewModelDepthOfFieldEquation(float outOfFocus, float inFocus
     float depthScale; // [esp+10h] [ebp-4h]
 
     nearClip = r_znear_depthhack->current.value;
-    if ( dx.supportsIntZ )
-    {
-        dofEquation[1] = 0.015625;
-        depthScale = nearClip * 0.015625;
-    }
-    else
-    {
-        dofEquation[1] = 0.0f;
-        depthScale = 1.0f;
-    }
+    dofEquation[1] = 0.0f;
+    depthScale = 1.0f;
     v4 = outOfFocus;
     v5 = inFocus;
     if ( (float)(outOfFocus - nearClip) < 0.0 )
@@ -2845,15 +2426,10 @@ void __cdecl RB_GetDepthOfFieldInputImages(float radius)
 {
   R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_1);
   R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
-  R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
-  if ( dx.supportsIntZ )
-    RB_FullScreenFilter(rgp.dofDownsampleNvIntzMaterial);
-  else
-    RB_FullScreenFilter(rgp.dofDownsampleMaterial);
+  RB_FullScreenFilter(rgp.dofDownsampleMaterial);
   RB_GaussianFilterImage(radius * 0.25, R_RENDERTARGET_POST_EFFECT_1, R_RENDERTARGET_POST_EFFECT_0);
   R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_PINGPONG_0);
   R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_PINGPONG_0);
-  R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, R_RENDERTARGET_PINGPONG_0);
   RB_FullScreenFilter(rgp.dofNearCocMaterial);
   R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_POST_EFFECT_1);
   R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_POST_EFFECT_1);
@@ -2884,12 +2460,8 @@ double __cdecl RB_GetBlurRadius(float blurRadiusFromCode)
 
 void __cdecl RB_BlurScreen(const GfxViewInfo *viewInfo, float blurRadius)
 {
-  const char *v2; // eax
-  const char *v3; // eax
-  int v5; // [esp+48h] [ebp-24h]
-  int hr; // [esp+50h] [ebp-1Ch]
   float blurRadiusMin; // [esp+54h] [ebp-18h]
-  IDirect3DSurface9 *imageSurface; // [esp+58h] [ebp-14h]
+  GfxSurfaceObj *imageSurface; // [esp+58h] [ebp-14h]
   unsigned int color; // [esp+64h] [ebp-8h]
 
   if ( !viewInfo
@@ -2907,43 +2479,8 @@ void __cdecl RB_BlurScreen(const GfxViewInfo *viewInfo, float blurRadius)
   }
   imageSurface = Image_GetSurface(gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].image);
   iassert(imageSurface);
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint(
-      "gfxCmdBufContext.state->prim.device->StretchRect( gfxRenderTargets[srcRtId].surface.color, 0, imageSurface, 0, D3DTEXF_LINEAR )\n");
-
-  //hr = gfxCmdBufContext.state->prim.device->StretchRect(
-  //       gfxCmdBufContext.state->prim.device,
-  //       (IDirect3DSurface9 *)dword_B50E870,
-  //       0,
-  //       imageSurface,
-  //       0,
-  //       D3DTEXF_LINEAR);
-
-  hr = gfxCmdBufContext.state->prim.device->StretchRect(gfxRenderTargets[R_RENDERTARGET_SCENE].surface.color, NULL, imageSurface, NULL, D3DTEXF_LINEAR);
-  if ( hr < 0 )
-  {
-    ++g_disableRendering;
-    v2 = R_ErrorDescription(hr);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp (%i) gfxCmdBufContext.state->prim.device->StretchRect( g"
-      "fxRenderTargets[srcRtId].surface.color, 0, imageSurface, 0, D3DTEXF_LINEAR ) failed: %s\n",
-      4256,
-      v2);
-  }
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint("imageSurface->Release()\n");
-  v5 = imageSurface->Release();
-  if ( v5 < 0 )
-  {
-    ++g_disableRendering;
-    v3 = R_ErrorDescription(v5);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_postfx.cpp (%i) imageSurface->Release() failed: %s\n",
-      4257,
-      v3);
-  }
+  Gfx_CopySurface(gfxRenderTargets[R_RENDERTARGET_SCENE].surface.color, nullptr, imageSurface, nullptr, true);
+  Gfx_Release(imageSurface);
   RB_GaussianFilterImage(blurRadius, R_RENDERTARGET_RESOLVED_SCENE, R_RENDERTARGET_POST_EFFECT_0);
   R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_SCENE);
   R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_SCENE);

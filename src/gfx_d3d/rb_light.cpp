@@ -588,7 +588,7 @@ unsigned __int8 __cdecl R_LightGridLookup(
             honorSuppression = 1;
             bestPrimaryLightWeight = cornerWeight[cornerIndex];
             primaryLightIndex = entry->primaryLightIndex;
-            memset((unsigned __int8 *)cornerEntry, 0, 4 * cornerIndex);
+            memset((unsigned __int8 *)cornerEntry, 0, sizeof(cornerEntry[0]) * cornerIndex);
             goto LABEL_10;
         }
         v10 = entry->primaryLightIndex;
@@ -765,9 +765,9 @@ void __cdecl R_UpdateVisHistory(const GfxLightGrid *lightGrid, const unsigned in
 void AllocAllMemoryNeeded()
 {
     if (!LightGridHashtable)
-        LightGridHashtable = (htab **)Z_VirtualAlloc(0x40001C, "initLightGridPoints", 0);
+        LightGridHashtable = (htab **)Z_VirtualAlloc((0x40001C / 4) * sizeof(htab *), "initLightGridPoints", 0); // 0x100007 buckets
     if (!LightGridMemory)
-        LightGridMemory = (htab *)Z_VirtualAlloc(0x1000000, "initLightGridMemory", 0);
+        LightGridMemory = (htab *)Z_VirtualAlloc(1048576 * sizeof(htab), "initLightGridMemory", 0);
 }
 
 void __cdecl R_GetLightGridSampleEntryQuad(

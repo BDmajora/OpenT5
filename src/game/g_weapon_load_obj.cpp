@@ -90,7 +90,8 @@ char __cdecl G_ParseWeaponAccurayGraphInternal(
         return 1;
     if ( !*graphName )
         return 1;
-    sprintf(string, "accuracy/%s/%s", dirName, graphName);
+    if (Com_sprintf(string, sizeof(string), "accuracy/%s/%s", dirName, graphName) < 0)
+        return 0;
     v6 = FS_FOpenFileByMode(string, &f, FS_READ);
     if ( v6 >= 0 )
     {

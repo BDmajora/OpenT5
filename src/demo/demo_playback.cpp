@@ -65,8 +65,8 @@ void __cdecl Demo_AllocatePlaybackMemory(unsigned int location)
     {
         PMem_BeginAlloc("SnapshotDemoPlaybackBuffer", location, TRACK_MISC);
         demo.playback = (demoPlayback *)_PMem_AllocNamed(
-                                                                            0x12DEE0u,
-                                                                            4u,
+                                                                            sizeof(demoPlayback),
+                                                                            alignof(demoPlayback),
                                                                             4,
                                                                             location,
                                                                             "SnapshotDemoPlaybackBuffer",
@@ -394,7 +394,7 @@ void __cdecl Demo_TagPlayers(int localClientNum, demoTagPlayers *players)
         for ( i = 0; i < demo.header.maxClients; ++i )
         {
             cent = CG_GetEntity(localClientNum, i);
-            if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 && i != cgameGlob->clientNum )
+            if ( ((cent->flagBits >> 1) & 1) != 0 && i != cgameGlob->clientNum )
             {
                 if ( CG_CanSeeFriendlyHead(localClientNum, cent) )
                 {
@@ -734,7 +734,7 @@ char __cdecl Demo_SwitchPlayer(int localClientNum, bool reverse, int forceClient
             {
                 if ( forceToLivePlayer )
                 {
-                    if ( ((*((unsigned int *)CG_GetEntity(localClientNum, clientNum) + 201) >> 1) & 1) != 0
+                    if ( (((CG_GetEntity(localClientNum, clientNum))->flagBits >> 1) & 1) != 0
                         && Demo_HasClientSpawnedIn(clientNum)
                         && oldClientNum != clientNum )
                     {
@@ -1906,7 +1906,7 @@ void __cdecl Demo_RunFirstFrameEvents(int localClientNum)
             Dvar_SetInt((dvar_s *)r_clipSize, 0);
             Dvar_SetInt((dvar_s *)r_clipCodec, 0);
             Dvar_SetInt((dvar_s *)r_clipFPS, 24);
-            FS_BuildOSPath((char *)fs_homepath->current.integer, (char*)"movies", (char *)"", ospath);
+            FS_BuildOSPath((char *)fs_homepath->current.string, (char*)"movies", (char *)"", ospath);
             FS_CreatePath(ospath);
             v1 = va("movie_start \"%s%s.avi\"\n", ospath, demo.demoName);
             Cbuf_AddText(localClientNum, v1);
@@ -2051,7 +2051,7 @@ void __cdecl Demo_ParseSnapshot(int localClientNum, msg_t *msg)
     int Bit; // eax
     const char *v9; // eax
     playerState_s result; // [esp+0h] [ebp-4D68h] BYREF
-    unsigned __int8 dst[9892]; // [esp+26ACh] [ebp-26BCh] BYREF
+    alignas(16) unsigned __int8 dst[sizeof(playerState_s)]; // retail: 9892, the 32-bit sizeof(playerState_s) // [esp+26ACh] [ebp-26BCh] BYREF
     clientActive_t *LocalClientGlobals; // [esp+4D50h] [ebp-18h]
     int v13; // [esp+4D54h] [ebp-14h]
     clientConnection_t *LocalClientConnection; // [esp+4D58h] [ebp-10h]
@@ -4623,7 +4623,9 @@ void __cdecl Demo_WriteRecordedClip(int localClientNum, unsigned __int16 slot)
     writeFileInfo.fileData = 0;
     writeFileInfo.fileSize = demo.playback->clipRecordBufIndex;
     writeFileInfo.tags = 0;
-    memset(&writeFileInfo.thumbData, 0, 12);
+    writeFileInfo.thumbData = 0;
+    writeFileInfo.thumbDataSize = 0;
+    writeFileInfo.numTags = 0;
     writeFileInfo.location = FILESHARE_LOCATION_USERSTORAGE;
     writeFileInfo.dataCallback = (unsigned int (__cdecl *)(void *, unsigned int, unsigned int))Demo_SendClipToStreamingBuffer;
     writeFileInfo.successCallback = Demo_UploadClipSuccess;

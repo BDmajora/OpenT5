@@ -1,0 +1,10 @@
+# LeakSanitizer suppressions for allocations the system libraries keep for the process lifetime (not renderer code):
+#   LSAN_OPTIONS=suppressions=tests/rhi/lsan.supp
+leak:libdbus-1.so
+leak:libnvidia-
+leak:libGLX_nvidia
+leak:libEGL_nvidia
+leak:libSDL3.so
+leak:libLLVM
+leak:libvulkan_lvp
+leak:libgallium

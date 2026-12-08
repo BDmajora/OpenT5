@@ -11,6 +11,7 @@
 #include <cgame_mp/cg_local_mp.h>
 #include <clientscript/cscr_vm.h>
 #include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 #include <gfx_d3d/r_rendercmds.h>
 
 XAnimInfo g_xAnimInfo[XANIM_INFO_MAX]; // mod: retail 4096 used unless bo1_mod_scriptvars (g_xAnimInfoCount)
@@ -22,7 +23,7 @@ XAnimServerNotifyList *g_currList;
 
 int __cdecl XAnimTreeSize()
 {
-    return 8;
+    return (int)sizeof(XAnimTree_s); // retail: 8, the 32-bit size; the anims pointer widens it, and `children` / `inst` sat past the 8 bytes allocated
 }
 
 bool __cdecl XAnimTreeHasInfo(const XAnimTree_s *tree)
@@ -97,9 +98,7 @@ XAnimParts *__cdecl XAnimPrecache(char *name, void *(__cdecl *Alloc)(int))
     XAnimParts *parts; // [esp+10h] [ebp-4h]
 
     if ( useFastFile->current.enabled )
-        result = (XAnimParts *)((int (__cdecl *)(char *, unsigned __int8 *(__cdecl *)(unsigned int)))XAnimFindData_FastFile)(
-                                                         name,
-                                                         (unsigned char*(*)(unsigned int))Hunk_AllocXAnimPrecache);
+        result = XAnimFindData_FastFile(name);
     else
         result = XAnimFindData_LoadObj(name, (void *(__cdecl *)(int))Hunk_AllocXAnimPrecache);
     if ( !result )
@@ -109,7 +108,7 @@ XAnimParts *__cdecl XAnimPrecache(char *name, void *(__cdecl *Alloc)(int))
         {
             Com_PrintWarning(19, "WARNING: Couldn't find xanim '%s', using default xanim '%s' instead\n", name, "void");
             if ( useFastFile->current.enabled )
-                Data_LoadObj = (XAnimParts *)((int (__cdecl *)(const char *, unsigned __int8 *(__cdecl *)(unsigned int)))XAnimFindData_FastFile)("void",(unsigned char *(*)(unsigned int))Hunk_AllocXAnimPrecache);
+                Data_LoadObj = XAnimFindData_FastFile("void");
             else
                 Data_LoadObj = XAnimFindData_LoadObj((char *)"void", (void *(__cdecl *)(int))Hunk_AllocXAnimPrecache);
             defaultParts = Data_LoadObj;
@@ -160,7 +159,7 @@ XAnimParts *__cdecl XAnimClone(XAnimParts *fromParts, void *(__cdecl *Alloc)(int
     __int16 notifyInfoIndex; // [esp+18h] [ebp-8h]
     unsigned __int16 *boneNames; // [esp+1Ch] [ebp-4h]
 
-    toParts = (XAnimParts *)Alloc(104);
+    toParts = (XAnimParts *)Alloc(sizeof(XAnimParts));
     memcpy(toParts, fromParts, sizeof(XAnimParts));
     boneNames = toParts->names;
     size = toParts->boneCount[9];
@@ -188,9 +187,7 @@ void __cdecl XAnimCreate(XAnim_s *anims, unsigned int animIndex, char *name)
     XAnimParts *parts; // [esp+30h] [ebp-4h]
 
     if ( useFastFile->current.enabled )
-        Data_LoadObj = (XAnimParts *)((int (__cdecl *)(char *, unsigned __int8 *(__cdecl *)(unsigned int)))XAnimFindData_FastFile)(
-                                                                     name,
-                                                                     (unsigned char *(*)(unsigned int))Hunk_AllocXAnimPrecache);
+        Data_LoadObj = XAnimFindData_FastFile(name);
     else
         Data_LoadObj = XAnimFindData_LoadObj(name, (void *(__cdecl *)(int))Hunk_AllocXAnimPrecache);
     parts = Data_LoadObj;
@@ -391,8 +388,10 @@ XAnim_s *__cdecl XAnimCreateAnimsWithValues(
         __debugbreak();
     if ( !Alloc && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\xanim\\xanim.cpp", 684, 0, "%s", "Alloc") )
         __debugbreak();
-    anims = (XAnim_s *)Alloc(16 * size + 20 * iTotalValueCount + 24);
-    memset((unsigned __int8 *)anims, 0, 16 * size + 20 * iTotalValueCount + 24);
+    // One allocation: the header, `size` entries, then iTotalValueCount named parameters (anims->params).
+    const size_t animBytes = offsetof(XAnim_s, entries) + sizeof(XAnimEntry) * size + sizeof(XAnimParam) * iTotalValueCount;
+    anims = (XAnim_s *)Alloc((int)animBytes);
+    memset((unsigned __int8 *)anims, 0, animBytes);
     anims->size = size;
     anims->paramSize = iTotalValueCount;
     if ( anims->paramSize )
@@ -409,8 +408,8 @@ XAnim_s *__cdecl XAnimCreateAnimsWithValues(
         }
         while ( v5 );
         anims->debugName = newDebugName;
-        anims->debugAnimNames = (const char **)Hunk_UserAlloc(g_DebugHunkUser, 4 * size, 4, "XAnimCreateAnims");
-        memset((unsigned __int8 *)anims->debugAnimNames, 0, 4 * size);
+        anims->debugAnimNames = (const char **)Hunk_UserAlloc(g_DebugHunkUser, sizeof(const char *) * size, alignof(const char *), "XAnimCreateAnims");
+        memset((unsigned __int8 *)anims->debugAnimNames, 0, sizeof(const char *) * size);
     }
     anims->wasLoggedIfMissing = (bool *)Hunk_UserAlloc(g_DebugHunkUser, size, 4, "XAnimCreateAnims");
     memset((unsigned __int8 *)anims->wasLoggedIfMissing, 0, size);
@@ -4302,14 +4301,31 @@ void __cdecl XAnimSetupSyncNodes_r(XAnim_s *anims, unsigned int animIndex, int p
                     if ( !useFastFile->current.enabled )
                         XAnimPrecache((char *)"void_loop", (void *(__cdecl *)(int))Hunk_AllocXAnimPrecache);
                     if ( useFastFile->current.enabled )
-                        Data_LoadObj = (XAnimParts *)((int (__cdecl *)(const char *, unsigned __int8 *(__cdecl *)(unsigned int)))XAnimFindData_FastFile)(
-                                                                                     "void_loop",
-                                                                                     (unsigned char*(*)(unsigned int))Hunk_AllocXAnimPrecache);
+                        Data_LoadObj = XAnimFindData_FastFile("void_loop");
                     else
                         Data_LoadObj = XAnimFindData_LoadObj((char*)"void_loop", (void *(__cdecl *)(int))Hunk_AllocXAnimPrecache);
                     anims->entries[animIndex].parts = Data_LoadObj;
                     if ( !anims->entries[animIndex].parts )
                         Com_Error(ERR_DROP, "Cannot find 'xanim/%s' that you should have", "void_loop");
+                }
+                else if (T4_ScriptCompatActive() && useFastFile->current.enabled)
+                {
+                    const auto *asset = DB_FindXAssetEntry(ASSET_TYPE_XANIMPARTS, parts->name);
+                    if (asset && T4_IsZone(asset->entry.zoneIndex))
+                    {
+                        // An imported clip can be shared by two trees with
+                        // different sync modes. Keep the original data and
+                        // apply the requested mode to this tree entry.
+                        auto *view = reinterpret_cast<XAnimParts *>(
+                            Hunk_Alloc(sizeof(XAnimParts), "WaW animation sync mode", 10));
+                        *view = *parts;
+                        view->bLoop = (parFlags & 1) != 0;
+                        anims->entries[animIndex].parts = view;
+                    }
+                    else
+                    {
+                        Com_Error(ERR_DROP, "animation '%s' has the wrong loop mode for its sync group", parts->name);
+                    }
                 }
                 else if ( (parFlags & 1) != 0 )
                 {

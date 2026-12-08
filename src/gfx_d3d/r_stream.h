@@ -18,7 +18,8 @@ enum stream_status : __int32
     STREAM_STATUS_EOF        = 0x6,
     STREAM_STATUS_FINISHED   = 0x7,
     STREAM_STATUS_USER1      = 0x8,
-    STREAM_STATUS_COUNT      = 0x9,
+    STREAM_STATUS_MISSING    = 0x9,
+    STREAM_STATUS_COUNT      = 0xA,
 };
 
 struct streamerHintInfo // sizeof=0x20
@@ -204,9 +205,6 @@ void __cdecl R_StreamUpdate_Idle();
 void __cdecl R_StreamUpdate_CompletePreload(void (__cdecl *pumpfunc)());
 char __cdecl R_StreamUpdate(const float *viewPos);
 void __cdecl R_Stream_AddImagePartImportance(int imagePartIndex, float importance);
-void __cdecl importance_swap_func(void **a, void **b);
-bool __cdecl importance_compare_func(void *a, void *b);
-void __cdecl importance_merge_sort(void **list, int list_count);
 void __cdecl R_StreamUpdate_EndQuery();
 void R_StreamUpdate_EndQuery_Internal();
 char __cdecl R_StreamRequestImageAllocation(

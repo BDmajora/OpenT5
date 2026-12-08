@@ -128,7 +128,10 @@ void *__cdecl Hunk_AllocXAnimClient(unsigned int size);
 
 extern struct cgMedia_t cgMedia;
 
-extern bool cg_fakeEntitiesInuseArray[512];
+// Fake (client-only) entities and weapon infos per local client; pools are sized, cleared and indexed with these.
+static const int CG_FAKE_ENTITY_COUNT = 512;
+static const int CG_WEAPON_INFO_COUNT = 2048;
+extern bool cg_fakeEntitiesInuseArray[CG_FAKE_ENTITY_COUNT];
 extern int cg_fakeEntitiesInuseCount[1];
 extern int cg_fakeEntitiesInuseCountFromMap;
 extern int cg_fakeEntitiesInuseCountFromLoadScript;

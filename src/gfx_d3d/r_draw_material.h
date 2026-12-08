@@ -6,7 +6,6 @@
 
 unsigned __int8 __cdecl RemoveSunShadowTech(unsigned __int8 srcTech);
 unsigned int __cdecl R_GfxDrawSurf_GetFade(const GfxDrawSurf *drawSurf);
-unsigned __int8 __cdecl R_Get_NvFloatZLitTech(const Material *material, unsigned __int8 originalTechType);
 unsigned __int8 __cdecl R_GetTechType(
                 GfxCmdBufContext context,
                 const GfxDrawSurfListInfo *info,

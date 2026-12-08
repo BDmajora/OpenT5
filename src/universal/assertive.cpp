@@ -13,7 +13,7 @@ int g_hiddenCount;
 bool g_inStackTrace;
 AddressInfo_s g_assertAddress[32];
 int g_assertAddressCount;
-unsigned __int8 *lineBufferEndPos;
+int lineBufferEndPos; // index into lineBuffer (a pointer type in the decompile)
 int lineBufferStartPos;
 char lineBuffer[4096];
 char message[1024];
@@ -185,63 +185,39 @@ int __cdecl LoadMapFiles(char *msg)
 
 void __cdecl LoadMapFilesForDir(const char *dir)
 {
-    char *v1; // eax
-    char *v2; // eax
-    char *v3; // eax
-    char v4; // [esp+13h] [ebp-1165h]
-    char *p_file; // [esp+18h] [ebp-1160h]
-    char *cFileName; // [esp+1Ch] [ebp-115Ch]
-    _WIN32_FIND_DATAA FindFileData; // [esp+20h] [ebp-1158h] BYREF
-    char file; // [esp+160h] [ebp-1018h] BYREF
-    _BYTE v9[3]; // [esp+161h] [ebp-1017h] BYREF
-    unsigned int baseAddress; // [esp+964h] [ebp-814h]
-    _iobuf *fp; // [esp+968h] [ebp-810h]
-    HANDLE hFindFile; // [esp+96Ch] [ebp-80Ch]
-    char string[2052]; // [esp+970h] [ebp-808h] BYREF
+    char directory[MAX_PATH * 2];
+    const int directoryLength = *dir
+        ? snprintf(directory, sizeof(directory), "%s%c%s", Sys_DefaultInstallPath(), PATH_SEP, dir)
+        : snprintf(directory, sizeof(directory), "%s", Sys_DefaultInstallPath());
+    if (directoryLength < 0 || static_cast<size_t>(directoryLength) >= sizeof(directory))
+        return;
 
-    if ( *dir )
+    char pattern[sizeof(directory) + sizeof("/*.map")];
+    snprintf(pattern, sizeof(pattern), "%s%c*.map", directory, PATH_SEP);
+    WIN32_FIND_DATAA data;
+    HANDLE files = FindFirstFileA(pattern, &data);
+    if (files == INVALID_HANDLE_VALUE)
+        return;
+
+    do
     {
-        v1 = Sys_DefaultInstallPath();
-        sprintf(string, "%s\\%s\\*.map", v1, dir);
-    }
-    else
-    {
-        v2 = Sys_DefaultInstallPath();
-        sprintf(string, "%s\\*.map", v2);
-    }
-    hFindFile = FindFirstFileA(string, &FindFileData);
-    if ( hFindFile != (HANDLE)-1 )
-    {
-        do
+        const uintptr_t baseAddress = reinterpret_cast<uintptr_t>(GetModuleBase(data.cFileName));
+        if (!baseAddress || baseAddress > UINT32_MAX)
+            continue;
+
+        char path[sizeof(directory) + MAX_PATH + 1];
+        snprintf(path, sizeof(path), "%s%c%s", directory, PATH_SEP, data.cFileName);
+        if (FILE *file = fopen(path, "rb"))
         {
-            baseAddress = (unsigned int)GetModuleBase(FindFileData.cFileName);
-            if ( baseAddress )
-            {
-                v3 = Sys_DefaultInstallPath();
-                sprintf(&file, "%s\\%s", v3, FindFileData.cFileName);
-                fp = fopen(&file, "rb");
-                if ( fp )
-                {
-                    cFileName = FindFileData.cFileName;
-                    p_file = &file;
-                    do
-                    {
-                        v4 = *cFileName;
-                        *p_file++ = *cFileName++;
-                    }
-                    while ( v4 );
-                    FindFileData.cAlternateFileName[&v9[strlen(&file)] - v9 + 12] = 0;
-                    ParseMapFile(fp, baseAddress, &file);
-                    fclose(fp);
-                }
-            }
+            ParseMapFile(file, static_cast<unsigned int>(baseAddress), data.cFileName);
+            fclose(file);
         }
-        while ( FindNextFileA(hFindFile, &FindFileData) );
-        FindClose(hFindFile);
     }
+    while (FindNextFileA(files, &data));
+    FindClose(files);
 }
 
-char __cdecl ParseMapFile(_iobuf *fp, unsigned int baseAddress, const char *mapName)
+char __cdecl ParseMapFile(FILE *fp, unsigned int baseAddress, const char *mapName)
 {
     const char *v4; // eax
     const char *v5; // eax
@@ -434,7 +410,7 @@ LABEL_91:
             return 0;
         }
         strncpy(filenameBuffer, pszNameStart + 1, v12 - pszNameStart - 1);
-        *((_BYTE *)&lineOffset[3] + (int)pszNameStop - (int)pszNameStart + 3) = 0;
+        *((_BYTE *)&lineOffset[3] + (intptr_t)pszNameStop - (intptr_t)pszNameStart + 3) = 0;
         filenameSubStr = filenameBuffer;
         if ( !SkipLines(1, fp) )
             return 0;
@@ -496,7 +472,7 @@ void __cdecl ParseError(const char *msg)
     MessageBoxA(ActiveWindow, msg, ".map parse error", 0x10u);
 }
 
-char __cdecl ReadLine(_iobuf *fp)
+char __cdecl ReadLine(FILE *fp)
 {
     signed int readSize; // [esp+0h] [ebp-Ch]
     int bytesRead; // [esp+4h] [ebp-8h]
@@ -504,7 +480,7 @@ char __cdecl ReadLine(_iobuf *fp)
 
 LABEL_1:
     lineBufferEndPos -= lineBufferStartPos;
-    if ( (int)lineBufferEndPos < 0
+    if ( lineBufferEndPos < 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\assertive.cpp",
                     306,
@@ -517,15 +493,15 @@ LABEL_1:
     memmove(
         (unsigned __int8 *)lineBuffer,
         (unsigned __int8 *)&lineBuffer[lineBufferStartPos],
-        (unsigned int)lineBufferEndPos);
+        lineBufferEndPos);
     lineBufferStartPos = 0;
     for ( i = 0; ; ++i )
     {
-        if ( i >= (int)lineBufferEndPos )
+        if ( i >= lineBufferEndPos )
         {
 LABEL_13:
-            readSize = 4096 - (unsigned int)lineBufferEndPos - 1;
-            bytesRead = fread(&lineBuffer[(unsigned int)lineBufferEndPos], 1u, readSize, fp);
+            readSize = 4096 - lineBufferEndPos - 1;
+            bytesRead = fread(&lineBuffer[lineBufferEndPos], 1u, readSize, fp);
             if ( bytesRead > readSize
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\universal\\assertive.cpp",
@@ -537,12 +513,12 @@ LABEL_13:
                 __debugbreak();
             }
             lineBufferEndPos += bytesRead;
-            lineBuffer[(unsigned int)lineBufferEndPos] = 0;
+            lineBuffer[lineBufferEndPos] = 0;
             if ( !bytesRead )
             {
                 if ( !lineBufferEndPos )
                     return 0;
-                lineBufferStartPos = (int)lineBufferEndPos;
+                lineBufferStartPos = lineBufferEndPos;
                 return 1;
             }
             goto LABEL_1;
@@ -550,7 +526,7 @@ LABEL_13:
         if ( lineBuffer[i] == 10 )
             break;
     }
-    if ( (unsigned __int8 *)(i + 1) == lineBufferEndPos )
+    if ( i + 1 == lineBufferEndPos )
         goto LABEL_13;
     lineBuffer[i] = 0;
     if (lineBuffer[i + 1] == 13)
@@ -560,7 +536,7 @@ LABEL_13:
     return 1;
 }
 
-char __cdecl SkipLines(int lineCount, _iobuf *fp)
+char __cdecl SkipLines(int lineCount, FILE *fp)
 {
     int i; // [esp+0h] [ebp-4h]
 
@@ -741,7 +717,7 @@ void __cdecl Assert_BuildAssertMessage(char *expr, char *filename, int line, int
     BuildVersion = Com_GetBuildVersion();
     BuildName = Com_GetBuildName();
     BuildDisplayName = Com_GetBuildDisplayName();
-    curPos = &message[sprintf(message, "Build: %s %s build %s %s\n", BuildDisplayName, BuildName, BuildVersion, "win-x86")];
+    curPos = &message[sprintf(message, "Build: %s %s build %s %s\n", BuildDisplayName, BuildName, BuildVersion, CPUSTRING)];
     startOfStackTrace = &curPos[sprintf(
                                                                 curPos,
                                                                 "Expression:\n        %s\n\nModule:        %s\nFile:        %s\nLine:        %d\n\n",

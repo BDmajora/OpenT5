@@ -1,6 +1,7 @@
 #include "db_memory.h"
 #include "db_file_load.h"
 #include "db_registry.h"
+#include "db_stream.h"
 #include <universal/physicalmemory.h>
 #include <universal/com_memory.h>
 #include <qcommon/common.h>
@@ -35,7 +36,9 @@ void __cdecl DB_AllocXBlocks(
     total_size = 0.0f;
     for ( blockIndex = 0; blockIndex < 7; ++blockIndex )
     {
-        buf.size = blockSize[blockIndex];
+        // blockSize is the fastfile's 32-bit image size; the loader expands the structs to their native layout. A zone
+        // that needs more than this is reported by DB_IncStreamPos instead of overrunning the block.
+        buf.size = DB_NativeBlockSize(blockIndex, blockSize[blockIndex]);
         if ( buf.size )
         {
             total_size = (double)buf.size + total_size;

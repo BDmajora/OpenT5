@@ -23,7 +23,12 @@ struct alignas(8) phys_slot_pool // sizeof=0x18
         phys_slot_pool *m_slot_pool_owner;
         void *m_allocation_owner;
     };
-    volatile tagged_void_pointer_t m_first_free_slot;
+    // Lock-free free list head: high 32 bits an ABA tag, low 32 bits the first free slot as an offset into the physics
+    // memory buffer (0 = empty). The 32-bit build kept {slot pointer, tag} here; a pointer no longer fits beside the
+    // tag in one 64-bit CAS. Each free slot's first 4 bytes hold the next free slot's offset.
+    volatile __int64 m_first_free_slot;
+    static unsigned int slot_offset(const char *slot);
+    static char *slot_from_offset(unsigned int offset);
     unsigned int m_map_key;
     phys_slot_pool *m_hash_next;
     volatile unsigned int m_total_slot_count;
@@ -46,7 +51,7 @@ struct alignas(8) phys_slot_pool // sizeof=0x18
     void  free_slot(unsigned __int8 *slot);
     char *allocate_slot();
 };
-static_assert(sizeof(phys_slot_pool) == 0x18);
+LAYOUT32_ASSERT(sizeof(phys_slot_pool) == 0x18);
 
 struct phys_memory_manager // sizeof=0x3D0
 {
@@ -70,12 +75,12 @@ struct phys_memory_manager // sizeof=0x3D0
 
     phys_memory_manager(char *memory_buffer, int memory_buffer_size);
 
-    int allocate(unsigned int size, unsigned int alignment);
+    char *allocate(unsigned int size, unsigned int alignment);
     phys_slot_pool *allocate_slot_pool();
     phys_slot_pool *get_slot_pool(unsigned int slot_size, unsigned int slot_alignment);
 };
 
-static_assert(sizeof(phys_memory_manager) == 0x3D0);
+LAYOUT32_ASSERT(sizeof(phys_memory_manager) == 0x3D0);
 
 void __cdecl phys_memory_manager_term();
 void __cdecl ppu_pmm_get_linear_buffer(char ***linear_buffer_cur, char **linear_buffer_end);

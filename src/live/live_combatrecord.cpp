@@ -752,16 +752,16 @@ int __cdecl LiveCombatRecord_CompareItemsByStats(float *arg0, float *arg1)
     itemGroup_t group0; // [esp+10h] [ebp-14h]
     itemGroup_t group1; // [esp+14h] [ebp-10h]
 
-    if ( arg0[1] == 2147483600.0 && arg1[1] == 2147483600.0 )
+    if ( arg0[1] == 2147483600.0 && arg1[1] == 2147483600.0 ) // audit:size-ok sortedItemsData_t is five 4-byte members
     {
         if ( *((unsigned int *)arg0 + 2) == *((unsigned int *)arg1 + 2) )
             return *(unsigned int *)arg0 - *(unsigned int *)arg1;
         else
             return *((unsigned int *)arg1 + 2) - *((unsigned int *)arg0 + 2);
     }
-    else if ( arg1[1] <= (float)(arg0[1] - 0.0000099999997) || (float)(arg0[1] + 0.0000099999997) <= arg1[1] )
+    else if ( arg1[1] <= (float)(arg0[1] - 0.0000099999997) || (float)(arg0[1] + 0.0000099999997) <= arg1[1] ) // audit:size-ok sortedItemsData_t is five 4-byte members
     {
-        if ( arg1[1] <= arg0[1] )
+        if ( arg1[1] <= arg0[1] ) // audit:size-ok sortedItemsData_t is five 4-byte members
             return -1;
         else
             return 1;
@@ -812,16 +812,16 @@ int __cdecl LiveCombatRecord_CompareItemsByStats(float *arg0, float *arg1)
 
 int __cdecl LiveCombatRecord_CompareMatchCount(float *arg0, float *arg1)
 {
-    if ( arg0[1] == 2147483600.0 && arg1[1] == 2147483600.0 )
+    if ( arg0[1] == 2147483600.0 && arg1[1] == 2147483600.0 ) // audit:size-ok sortedItemsData_t is five 4-byte members
     {
         if ( *((unsigned int *)arg0 + 2) == *((unsigned int *)arg1 + 2) )
             return *(unsigned int *)arg0 - *(unsigned int *)arg1;
         else
             return *((unsigned int *)arg1 + 2) - *((unsigned int *)arg0 + 2);
     }
-    else if ( arg1[1] <= (float)(arg0[1] - 0.0000099999997) || (float)(arg0[1] + 0.0000099999997) <= arg1[1] )
+    else if ( arg1[1] <= (float)(arg0[1] - 0.0000099999997) || (float)(arg0[1] + 0.0000099999997) <= arg1[1] ) // audit:size-ok sortedItemsData_t is five 4-byte members
     {
-        if ( arg1[1] <= arg0[1] )
+        if ( arg1[1] <= arg0[1] ) // audit:size-ok sortedItemsData_t is five 4-byte members
             return -1;
         else
             return 1;

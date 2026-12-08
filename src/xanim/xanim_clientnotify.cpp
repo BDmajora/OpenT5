@@ -14,10 +14,9 @@ XAnimClientNotifyList::~XAnimClientNotifyList()
     int iLoop; // [esp+4h] [ebp-8h]
     XAnimClientNotify *pNotify; // [esp+8h] [ebp-4h]
 
-    pNotify = (XAnimClientNotify *)this;
+    pNotify = this->Notifies();
     for (iLoop = 0; iLoop < this->m_numNotifies; ++iLoop)
     {
-        //XAnimClientNotify::~XAnimClientNotify(pNotify++);
         pNotify->~XAnimClientNotify();
         pNotify++;
     }
@@ -30,26 +29,15 @@ XAnimClientNotifyList *XAnimClientNotifyList::GetNotifyList()
 
 void XAnimClientNotifyList::AddNotify(const ClientNotifyData *notifyData)
 {
-    XAnimClientNotify *v3; // [esp+Ch] [ebp-10h]
-    int iInsertLoc; // [esp+18h] [ebp-4h]
+    XAnimClientNotify *list = this->Notifies();
+    int iInsertLoc;
 
-    if ( this->m_numNotifies < 64 )
+    if ( this->m_numNotifies < MAX_NOTIFIES )
     {
-        for ( iInsertLoc = this->m_numNotifies - 1;
-                    iInsertLoc >= 0 && notifyData->timeFrac < *(float *)&this->m_clientNotifyMemory[24 * iInsertLoc + 20];
-                    --iInsertLoc )
-        {
-            //XAnimClientNotify::swap(
-            //    (XAnimClientNotify *)this + iInsertLoc,
-            //    (XAnimClientNotify *)&this->m_clientNotifyMemory[24 * iInsertLoc + 24]);
-            ((XAnimClientNotify *)this + iInsertLoc)->swap((XAnimClientNotify *)&this->m_clientNotifyMemory[24 * iInsertLoc + 24]);
-        }
-        v3 = (XAnimClientNotify *)&this->m_clientNotifyMemory[24 * iInsertLoc + 24];
-        if (v3)
-        {
-            //XAnimClientNotify::XAnimClientNotify(v3, notifyData);
-            new (v3) XAnimClientNotify(notifyData);
-        }
+        // keep the list sorted by time: shift every later entry up one place, then construct the new one in the gap
+        for ( iInsertLoc = this->m_numNotifies - 1; iInsertLoc >= 0 && notifyData->timeFrac < list[iInsertLoc].timeFrac; --iInsertLoc )
+            list[iInsertLoc].swap(&list[iInsertLoc + 1]);
+        new (&list[iInsertLoc + 1]) XAnimClientNotify(notifyData);
         ++this->m_numNotifies;
     }
 }

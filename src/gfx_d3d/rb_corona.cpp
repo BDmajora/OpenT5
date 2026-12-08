@@ -460,7 +460,7 @@ void __cdecl RB_DrawCoronaQuerySprite(Corona *corona)
         {
             __debugbreak();
         }
-        queryIndex = r_glob.backEndFrameCount % (dx.gpuCount + 1);
+        queryIndex = r_glob.backEndFrameCount % 2; // the previous frame's results are read
         if ( queryIndex >= 5
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_corona.cpp",
@@ -521,14 +521,10 @@ void __cdecl RB_DrawCoronaQuerySprite(Corona *corona)
                 corona->targetVisibility = targetVisibility;
             RB_HW_BeginOcclusionQuery(corona->query[queryIndex]);
             RB_DrawCoronaSprite(corona, rgp.additiveMaterial, (GfxColor)-16777216, 10.0, 1);
-            corona->query[queryIndex]->Issue(1u);
+            Gfx_EndQuery(corona->query[queryIndex]);
             RB_HW_BeginOcclusionQuery(corona->queryMax[queryIndex]);
             RB_DrawCoronaSprite(corona, rgp.additiveMaterialNoDepth, (GfxColor)-16777216, 10.0, 1);
-            //((void (__thiscall *)(IDirect3DQuery9 *, IDirect3DQuery9 *, int))corona->queryMax[queryIndex]->Issue)(
-            //    corona->queryMax[queryIndex],
-            //    corona->queryMax[queryIndex],
-            //    1);
-            corona->queryMax[queryIndex]->Issue(1);
+            Gfx_EndQuery(corona->queryMax[queryIndex]);
             corona->queryIssued[queryIndex] = 1;
         }
         else
@@ -538,28 +534,19 @@ void __cdecl RB_DrawCoronaQuerySprite(Corona *corona)
     }
 }
 
-void __cdecl RB_HW_BeginOcclusionQuery(IDirect3DQuery9 *query)
+void __cdecl RB_HW_BeginOcclusionQuery(GfxQueryObj *query)
 {
     iassert(query);
-    query->Issue(D3DISSUE_BEGIN);
+    Gfx_BeginQuery(query);
 }
 
-unsigned int __cdecl RB_HW_ReadOcclusionQuery(IDirect3DQuery9 *query)
+// The number of pixels that passed, waiting for the GPU to finish; -1 when there is no result.
+unsigned int __cdecl RB_HW_ReadOcclusionQuery(GfxQueryObj *query)
 {
-    HRESULT hr; // [esp+4h] [ebp-8h]
-    unsigned int pixelCount; // [esp+8h] [ebp-4h] BYREF
-
-    while ( 1 )
-    {
-        hr = query->GetData(&pixelCount, 4, D3DGETDATA_FLUSH);
-        if ( hr != 1 )
-            break;
-        Sleep(0);
-    }
-    if ( hr >= 0 )
-        return pixelCount;
-    else
+    uint64_t pixelCount = 0;
+    if ( !Gfx_GetQueryResult(query, &pixelCount, true) )
         return -1;
+    return (unsigned int)pixelCount;
 }
 
 void __cdecl RB_ResetCoronas()
@@ -629,46 +616,19 @@ void __cdecl RB_FreeCoronaSpriteQueries()
 
 void __cdecl RB_FreeCoronaSpriteQuery(Corona *corona)
 {
-    IDirect3DSurface9 *var; // [esp+0h] [ebp-Ch]
-    IDirect3DQuery9 *varCopy; // [esp+4h] [ebp-8h]
     unsigned int queryIndex; // [esp+8h] [ebp-4h]
 
     for ( queryIndex = 0; queryIndex < 5; ++queryIndex )
     {
         if ( corona->queryMax[queryIndex] )
         {
-            do
-            {
-                if ( r_logFile && r_logFile->current.integer )
-                    RB_LogPrint("corona->queryMax[queryIndex]->Release()\n");
-                varCopy = corona->queryMax[queryIndex];
-                corona->queryMax[queryIndex] = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    (IDirect3DSurface9 *)varCopy,
-                    "corona->queryMax[queryIndex]",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_corona.cpp",
-                    609);
-            }
-            while ( alwaysfails );
+            Gfx_Release(corona->queryMax[queryIndex]);
+            corona->queryMax[queryIndex] = nullptr;
         }
         if ( corona->query[queryIndex] )
         {
-            do
-            {
-                if ( r_logFile )
-                {
-                    if ( r_logFile->current.integer )
-                        RB_LogPrint("corona->query[queryIndex]->Release()\n");
-                }
-                var = (IDirect3DSurface9 *)corona->query[queryIndex];
-                corona->query[queryIndex] = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    var,
-                    "corona->query[queryIndex]",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_corona.cpp",
-                    611);
-            }
-            while ( alwaysfails );
+            Gfx_Release(corona->query[queryIndex]);
+            corona->query[queryIndex] = nullptr;
         }
     }
 }

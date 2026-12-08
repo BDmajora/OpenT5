@@ -67,6 +67,7 @@ void __cdecl Com_BeginParseSession(const char *filename)
         for ( i = 0; i < parse->parseInfoNum; ++i )
             Com_Printf(24, "%i. %s\n", i, parse->parseInfo[i].parseFile);
         Com_Error(ERR_FATAL, "Com_BeginParseSession: session overflow trying to parse %s", filename);
+        return;
     }
     pi = &parse->parseInfo[++parse->parseInfoNum];
     Com_InitParseInfo(pi);
@@ -90,7 +91,7 @@ ParseThreadInfo *__cdecl Com_GetParseThreadInfo()
                     0,
                     "No parse context for current thread.") )
         __debugbreak();
-    return 0;
+    return &g_parse[0];
 }
 
 void __cdecl Com_EndParseSession()
@@ -99,7 +100,10 @@ void __cdecl Com_EndParseSession()
 
     parse = Com_GetParseThreadInfo();
     if ( !parse->parseInfoNum )
+    {
         Com_Error(ERR_FATAL, "Com_EndParseSession: session underflow");
+        return;
+    }
     --parse->parseInfoNum;
 }
 
@@ -239,7 +243,7 @@ const char *__cdecl Com_GetScriptWarningPrefix()
 void Com_ScriptErrorDrop(const char *msg, ...)
 {
     char string[4096]; // [esp+0h] [ebp-1010h] BYREF
-    char *ap; // [esp+1004h] [ebp-Ch]
+    va_list ap; // [esp+1004h] [ebp-Ch]
     parseInfo_t *v3; // [esp+1008h] [ebp-8h]
     ParseThreadInfo *ParseThreadInfo; // [esp+100Ch] [ebp-4h]
     va_list va; // [esp+101Ch] [ebp+Ch] BYREF
@@ -249,7 +253,7 @@ void Com_ScriptErrorDrop(const char *msg, ...)
     v3 = &ParseThreadInfo->parseInfo[ParseThreadInfo->parseInfoNum];
     va_copy(ap, va);
     _vsnprintf(string, 0x1000u, msg, va);
-    ap = 0;
+    va_end(ap);
     if ( ParseThreadInfo->parseInfoNum )
         Com_Error(ERR_DROP, "%sFile %s, line %i: %s", v3->errorPrefix, v3->parseFile, v3->lines, string);
     else
@@ -259,7 +263,7 @@ void Com_ScriptErrorDrop(const char *msg, ...)
 void Com_ScriptError(const char *msg, ...)
 {
     char string[4096]; // [esp+0h] [ebp-1010h] BYREF
-    char *ap; // [esp+1004h] [ebp-Ch]
+    va_list ap; // [esp+1004h] [ebp-Ch]
     parseInfo_t *v3; // [esp+1008h] [ebp-8h]
     ParseThreadInfo *ParseThreadInfo; // [esp+100Ch] [ebp-4h]
     va_list va; // [esp+101Ch] [ebp+Ch] BYREF
@@ -269,7 +273,7 @@ void Com_ScriptError(const char *msg, ...)
     v3 = &ParseThreadInfo->parseInfo[ParseThreadInfo->parseInfoNum];
     va_copy(ap, va);
     _vsnprintf(string, 0x1000u, msg, va);
-    ap = 0;
+    va_end(ap);
     if ( ParseThreadInfo->parseInfoNum )
         Com_PrintError(24, "%sFile %s, line %i: %s", v3->warningPrefix, v3->parseFile, v3->lines, string);
     else
@@ -279,7 +283,7 @@ void Com_ScriptError(const char *msg, ...)
 void Com_ScriptWarning(const char *msg, ...)
 {
     char string[4096]; // [esp+0h] [ebp-1010h] BYREF
-    char *ap; // [esp+1004h] [ebp-Ch]
+    va_list ap; // [esp+1004h] [ebp-Ch]
     parseInfo_t *v3; // [esp+1008h] [ebp-8h]
     ParseThreadInfo *ParseThreadInfo; // [esp+100Ch] [ebp-4h]
     va_list va; // [esp+101Ch] [ebp+Ch] BYREF
@@ -289,7 +293,7 @@ void Com_ScriptWarning(const char *msg, ...)
     v3 = &ParseThreadInfo->parseInfo[ParseThreadInfo->parseInfoNum];
     va_copy(ap, va);
     _vsnprintf(string, 0x1000u, msg, va);
-    ap = 0;
+    va_end(ap);
     if ( ParseThreadInfo->parseInfoNum )
         Com_PrintWarning(24, "%sFile %s, line %i: %s", v3->warningPrefix, v3->parseFile, v3->lines, string);
     else
@@ -320,6 +324,8 @@ void __cdecl Com_ParseSetMark(const char **text, com_parse_mark_t *mark)
         __debugbreak();
     if ( !mark && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_parse.cpp", 436, 0, "%s", "mark") )
         __debugbreak();
+    if ( !text || !mark )
+        return;
     mark->lines = pi->lines;
     mark->text = *text;
     mark->ungetToken = pi->ungetToken;
@@ -338,6 +344,8 @@ void __cdecl Com_ParseReturnToMark(const char **text, com_parse_mark_t *mark)
         __debugbreak();
     if ( !mark && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_parse.cpp", 460, 0, "%s", "mark") )
         __debugbreak();
+    if ( !text || !mark )
+        return;
     pi->lines = mark->lines;
     *text = mark->text;
     pi->ungetToken = mark->ungetToken != 0;
@@ -355,7 +363,8 @@ int __cdecl Com_Compress(char *data_p)
     size = 0;
     datao = data_p;
     datai = data_p;
-    if ( data_p )
+    if ( !data_p )
+        return 0;
     {
         while ( 1 )
         {
@@ -439,10 +448,12 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
     pi = &parse->parseInfo[parse->parseInfoNum];
     if ( !data_p && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\q_parse.cpp", 702, 0, "%s", "data_p") )
         __debugbreak();
-    data = *data_p;
     len = 0;
     pi->token[0] = 0;
     pi->tokenType = PARSE_TOKEN_UNKNOWN;
+    if ( !data_p )
+        return pi;
+    data = *data_p;
     if ( !data )
     {
         *data_p = 0;
@@ -500,7 +511,9 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
             {
                 if ( ca == 34 || !ca )
                 {
-                    if ( pi->keepStringQuotes )
+                    if ( !ca )
+                        --data;
+                    if ( pi->keepStringQuotes && len < 1023 )
                         pi->token[len++] = 34;
                     pi->token[len] = 0;
                     *data_p = data;
@@ -514,23 +527,7 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
                 pi->token[len++] = ca;
         }
     }
-    if ( c == -1 )
-    {
-        ++data;
-        while ( 1 )
-        {
-            cb = *data++;
-            if ( cb == -1 || !cb )
-                break;
-            if ( len < 1023 )
-                pi->token[len++] = cb;
-        }
-        pi->token[len] = 0;
-        *data_p = data;
-        pi->tokenType = PARSE_TOKEN_HASH;
-        return pi;
-    }
-    else if ( pi->spaceDelimited )
+    if ( pi->spaceDelimited )
     {
         do
         {
@@ -539,8 +536,6 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
             c = *++data;
         }
         while ( *data > 32 );
-        if ( len == 1024 )
-            len = 0;
         pi->token[len] = 0;
         *data_p = data;
         return pi;
@@ -575,8 +570,6 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
             }
             while ( *data >= 48 && cc <= 57 );
         }
-        if ( len == 1024 )
-            len = 0;
         pi->token[len] = 0;
         pi->tokenType = PARSE_TOKEN_NUMBER;
         *data_p = data;
@@ -591,8 +584,6 @@ parseInfo_t *__cdecl Com_ParseExt(const char **data_p, int allowLineBreaks)
             c = *++data;
         }
         while ( *data >= 97 && c <= 122 || c >= 65 && c <= 90 || c == 95 || c >= 48 && c <= 57 );
-        if ( len == 1024 )
-            len = 0;
         pi->token[len] = 0;
         pi->tokenType = PARSE_TOKEN_NAME;
         *data_p = data;
@@ -676,18 +667,20 @@ parseInfo_t *__cdecl Com_ParseCSV(const char **data_p, int allowLineBreaks)
         {
             for ( dataa = data + 1; ; dataa += 2 )
             {
-                while ( *dataa != 34 )
+                while ( *dataa && *dataa != 34 )
                 {
                     if ( len < 0x3FF )
                         pi->token[len++] = *dataa;
                     ++dataa;
                 }
+                if ( !*dataa )
+                    break;
                 if ( dataa[1] != 34 )
                     break;
                 if ( len < 0x3FF )
                     pi->token[len++] = 34;
             }
-            data = dataa + 1;
+            data = *dataa ? dataa + 1 : dataa;
         }
         else
         {

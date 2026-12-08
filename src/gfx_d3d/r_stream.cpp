@@ -1,4 +1,7 @@
 #include "r_stream.h"
+
+#include <algorithm>
+#include <bit>
 #include "r_dvars.h"
 #include <xanim/xanim.h>
 #include <xanim/xmodel_utils.h>
@@ -33,7 +36,7 @@ jqModule r_stream_sortModule =
     .Type = JQ_WORKER_GENERIC,
     .Code = (int(__cdecl *)(jqBatch *))r_stream_sortCallback,
 };
-jqWorkerCmd r_stream_sortWorkerCmd = { &r_stream_sortModule, 8u, 0, 0, &r_stream_sortLimit, NULL, 0u };
+jqWorkerCmd r_stream_sortWorkerCmd = { &r_stream_sortModule, sizeof(StreamSortCmd), 0, 0, &r_stream_sortLimit, NULL, 0u };
 
 
 volatile unsigned int r_stream_updateLimit = 1;
@@ -43,7 +46,7 @@ jqModule r_stream_updateModule =
     .Type = JQ_WORKER_GENERIC,
     .Code = (int(__cdecl *)(jqBatch *))r_stream_updateCallback,
 };
-jqWorkerCmd r_stream_updateWorkerCmd = { &r_stream_updateModule, 28u, 0, 0, &r_stream_updateLimit, NULL, 0u };
+jqWorkerCmd r_stream_updateWorkerCmd = { &r_stream_updateModule, sizeof(StreamUpdateCmd), 0, 0, &r_stream_updateLimit, NULL, 0u };
 
 
 volatile unsigned int r_stream_combineLimit = 1;
@@ -53,7 +56,7 @@ jqModule r_stream_combineModule =
     .Type = JQ_WORKER_GENERIC,
     .Code = (int(__cdecl *)(jqBatch *))r_stream_combineCallback,
 };
-jqWorkerCmd r_stream_combineWorkerCmd = { &r_stream_combineModule, 4u, 0, 0, &r_stream_combineLimit, NULL, 0u };
+jqWorkerCmd r_stream_combineWorkerCmd = { &r_stream_combineModule, sizeof(StreamCombineCmd), 0, 0, &r_stream_combineLimit, NULL, 0u };
 
 
 volatile unsigned int r_stream_update_staticmodelsLimit = 1;
@@ -106,6 +109,8 @@ StreamFrontendGlob streamFrontendGlob;
 // mod: the image pool is raised to POOLSIZE_IMAGE_MOD only with bo1_mod_zones on the command line (DB_InitXAssets,
 // same gate), so the streaming loops cover the mod pool then and the retail 4224 parts otherwise.
 StreamImageParts s_streamImages;
+// Avoid retrying an unavailable IWI every frame. Clear the result when its image is released.
+static unsigned int s_missingImageBits[(STREAM_MAX_IMAGE_PARTS_MOD + 31) / 32];
 int s_streamImageParts = I_stristr(GetCommandLineA(), "bo1_mod_zones") ? STREAM_MAX_IMAGE_PARTS_MOD : STREAM_MAX_IMAGE_PARTS;
 int s_streamImageWords = s_streamImageParts / 32;
 volatile unsigned int streamDisabledCount;
@@ -197,7 +202,7 @@ double __cdecl R_Stream_GetProgress()
     complete = 0;
     for (idx = 0; idx < s_streamImageWords; ++idx)
     {
-        bits = s_streamImages.initial[idx] | s_streamImages.force[idx];
+        bits = (s_streamImages.initial[idx] | s_streamImages.force[idx]) & ~s_missingImageBits[idx];
         total += CountBitsEnabled(bits);
         complete += CountBitsEnabled(s_streamImages.use[idx] & bits);
     }
@@ -247,7 +252,8 @@ void __cdecl R_StreamUpdate_ReadTextures()
     {
         unsigned __int8 *buffer = 0;
         int bufferSize = 0;
-        const bool loaded = Image_LoadToBuffer(&imageCopy, highMip, &buffer, &bufferSize) != 0;
+        bool missing;
+        const bool loaded = Image_LoadToBuffer(&imageCopy, highMip, &buffer, &bufferSize, &missing) != 0;
         R_StreamAlloc_Lock();
         if ( request->status == STREAM_STATUS_INPROGRESS )
         {
@@ -260,7 +266,7 @@ void __cdecl R_StreamUpdate_ReadTextures()
             }
             else
             {
-                request->status = STREAM_STATUS_CANCELLED;
+                request->status = missing ? STREAM_STATUS_MISSING : STREAM_STATUS_CANCELLED;
             }
         }
         else
@@ -306,9 +312,12 @@ bool __cdecl R_StreamUpdate_ProcessFileCallbacks()
             {
                 __debugbreak();
             }
+            if (request->status == STREAM_STATUS_MISSING)
+                s_missingImageBits[imageIndex >> 5] |= 1u << (imageIndex & 31);
             if (request->status == STREAM_STATUS_CANCELLED
                 || request->status == STREAM_STATUS_READFAILED
-                || request->status == STREAM_STATUS_EOF)
+                || request->status == STREAM_STATUS_EOF
+                || request->status == STREAM_STATUS_MISSING)
             {
                 s_streamImages.loading[imageIndex >> 5] &= ~(1 << (imageIndex & 0x1F));
                 Z_VirtualFree(request->buffer, 20);
@@ -338,10 +347,10 @@ bool __cdecl R_StreamUpdate_ProcessFileCallbacks()
                     // image back, skipping the use bits (SP jumps to 0x006F910D); otherwise release the old texture.
                     // KB released the old texture first and kept nothing on failure.
                     fileHeader = (GfxImageFileHeader *)request->buffer;
-                    IDirect3DBaseTexture9 *oldTexture = image->texture.basemap;
+                    GfxTextureObj *oldTexture = image->texture.basemap;
                     const GfxImage imageCopy = *image;
                     if (oldTexture)
-                        oldTexture->AddRef();
+                        Gfx_AddRef(oldTexture);
                     Image_Release(image);
                     Image_LoadFromData(image, fileHeader, (unsigned __int8 *)&fileHeader[1]);
                     Z_VirtualFree(request->buffer, 20);
@@ -353,7 +362,7 @@ bool __cdecl R_StreamUpdate_ProcessFileCallbacks()
                     }
                     else if (oldTexture)
                     {
-                        oldTexture->Release();
+                        Gfx_Release(oldTexture);
                     }
                 }
                 else
@@ -778,6 +787,7 @@ void __cdecl R_StreamInit()
 {
     int i; // [esp+0h] [ebp-4h]
 
+    memset(s_missingImageBits, 0, sizeof(s_missingImageBits));
     R_StreamAlloc_InitTempImages();
     streamFrontendGlob.frame = 0;
     streamFrontendGlob.queryInProgress = 0;
@@ -825,6 +835,7 @@ void __cdecl R_Stream_ReleaseImage(GfxImage *image, bool lock, bool delayDirty)
             //BG_EvalVehicleName();
         }
         imageIndex = DB_GetImageIndex(image);
+        s_missingImageBits[imageIndex >> 5] &= ~(1u << (imageIndex & 31));
         imagePartIndex = imageIndex;
         for (part = 0; part < 1; ++part)
         {
@@ -917,6 +928,13 @@ void R_Stream_Sync()
             s_streamImages.loading[imageIndex >> 5] &= ~(1 << (imageIndex & 0x1F));
             R_Stream_InvalidateRequest(request);
             break;
+        case STREAM_STATUS_MISSING:
+            imageIndexa = DB_GetImageIndex(request->image);
+            s_missingImageBits[imageIndexa >> 5] |= 1u << (imageIndexa & 31);
+            [[fallthrough]];
+        case STREAM_STATUS_CANCELLED:
+        case STREAM_STATUS_READFAILED:
+        case STREAM_STATUS_EOF:
         case STREAM_STATUS_FINISHED:
             imageIndexa = DB_GetImageIndex(request->image);
             s_streamImages.loading[imageIndexa >> 5] &= ~(1 << (imageIndexa & 0x1F));
@@ -1076,62 +1094,6 @@ void __cdecl R_Stream_AddImagePartImportance(int imagePartIndex, float importanc
     }
 }
 
-void __cdecl importance_swap_func(void **a, void **b)
-{
-    void *temp; // [esp+0h] [ebp-4h]
-
-    temp = *a;
-    *a = *b;
-    *b = temp;
-}
-
-bool __cdecl importance_compare_func(void *a, void *b)
-{
-    return *(const int *)&s_streamImages.importance[(unsigned int)a] > *(const int *)&s_streamImages.importance[(unsigned int)b];
-}
-
-void *aux_buffer[2113];
-void __cdecl importance_merge_sort(void **list, int list_count)
-{
-    void **t; // [esp+0h] [ebp-14h]
-    void **b; // [esp+8h] [ebp-Ch]
-    void **ba; // [esp+8h] [ebp-Ch]
-    void **a; // [esp+10h] [ebp-4h]
-    void **aa; // [esp+10h] [ebp-4h]
-
-    if ( list_count >= 3 )
-    {
-        importance_merge_sort(list, list_count / 2);
-        importance_merge_sort(&list[list_count / 2], list_count - list_count / 2);
-        b = &list[list_count / 2];
-        if ( importance_compare_func(*b, *(b - 1)) )
-        {
-            t = aux_buffer;
-            aux_buffer[0] = *(b - 1);
-            for ( a = &list[list_count / 2 - 2]; a >= list && importance_compare_func(*b, *a); --a )
-                *++t = *a;
-            aa = a + 1;
-            *aa = *b;
-            ba = b + 1;
-            while ( t >= aux_buffer && ba < &list[list_count] )
-            {
-                ++aa;
-                if ( importance_compare_func(*t, *ba) )
-                    *aa = *t--;
-                else
-                    *aa = *ba++;
-            }
-            while ( t >= aux_buffer )
-                *++aa = *t--;
-        }
-    }
-    else if ( list_count == 2 )
-    {
-        if ( importance_compare_func(list[1], *list) )
-            importance_swap_func(list, list + 1);
-    }
-}
-
 void __cdecl R_StreamUpdate_EndQuery()
 {
     iassert(streamFrontendGlob.queryInProgress == 1);
@@ -1188,7 +1150,8 @@ LABEL_3:
         while (sortedIndex < streamFrontendGlob.totalBytesWanted)
         {
             imagePartIndex = s_streamImages.sorted[sortedIndex];
-            if ((s_streamImages.use[imagePartIndex >> 5] & (1 << (imagePartIndex & 0x1F))) == 0)
+            if (((s_streamImages.use[imagePartIndex >> 5] | s_missingImageBits[imagePartIndex >> 5])
+                & (1u << (imagePartIndex & 31))) == 0)
             {
                 v0 = imagePartIndex & 0x80000000;
                 if (imagePartIndex < 0)
@@ -1255,6 +1218,9 @@ char __cdecl R_StreamRequestImageAllocation(
     }
     if (!image->streaming)
         return 0;
+    imageIndex = DB_GetImageIndex(image);
+    if (s_missingImageBits[imageIndex >> 5] & (1u << (imageIndex & 31)))
+        return 0;
     if (request->image
         && !Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_stream.cpp",
@@ -1282,7 +1248,7 @@ char __cdecl R_StreamRequestImageAllocation(
     request->bufferSize = 0;
     request->buffer = 0;
     request->highMip = highMip;
-    if (r_streamLog && r_streamLog->current.value > 0.0)
+    if (r_streamLog && r_streamLog->current.integer > 0)
     {
         v6 = va(
             "-STREAM-allocation complete. bytes=%d,image=%s,imagePart=%d,importance=%f\n",
@@ -1292,7 +1258,6 @@ char __cdecl R_StreamRequestImageAllocation(
             importance);
         Com_PrintMessage(16, v6, 0);
     }
-    imageIndex = DB_GetImageIndex(image);
     if ((s_streamImages.loading[imageIndex >> 5] & (1 << (imageIndex & 0x1F))) != 0
         && !Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_stream.cpp",
@@ -1975,11 +1940,11 @@ void __cdecl R_StreamUpdateDynamicModels(
             R_StreamUpdateForBModel(
                 viewPos,
                 frame,
-                *(unsigned __int16 *)&scene.glassBrushVisData[40 * entIndexd - 40924],
-                *(const GfxBrushModel **)&scene.glassBrushVisData[40 * entIndexd - 40932],
-                (const float *)&scene.glassBrushVisData[40 * entIndexd - 40944],
+                scene.glassBrush[entIndexd].info.surfId,
+                scene.glassBrush[entIndexd].bmodel,
+                scene.glassBrush[entIndexd].placement.origin,
                 maxDistSq,
-                *(Material **)&scene.glassBrushVisData[40 * entIndexd - 40928],
+                scene.glassBrush[entIndexd].altStreamingMaterial,
                 1,
                 distanceScale);
     }
@@ -2131,7 +2096,7 @@ void __cdecl R_Stream_UpdateStaticModelsCmd(char *data)
 
     StreamUpdateCmd *cmd = (StreamUpdateCmd *)data;
 
-    s_viewPos = *(float4 *)cmd->viewPos;
+    memcpy(&s_viewPos, cmd->viewPos, 3 * sizeof(float)); // a float[3] inside the command is not 16-byte aligned: it is not read as one vector
     for (unsigned int instId = 0; instId < g_worldDpvs->smodelCount; ++instId)
     {
         R_StreamUpdateStaticModel(instId, cmd->viewPos, cmd->maxDistSq, cmd->distanceScale);
@@ -2143,7 +2108,7 @@ void __cdecl R_Stream_UpdateStaticSurfacesCmd(char *data)
     PROF_SCOPED("R_Stream_UpdateStaticSurfacesCmd");
 
     StreamUpdateCmd *cmd = (StreamUpdateCmd *)data;
-    s_viewPos = *(float4 *)cmd->viewPos;
+    memcpy(&s_viewPos, cmd->viewPos, 3 * sizeof(float)); // a float[3] inside the command is not 16-byte aligned: it is not read as one vector
 
     for (unsigned int surfId = 0; surfId < g_worldDpvs->staticSurfaceCount; ++surfId)
     {
@@ -2243,7 +2208,7 @@ void __cdecl MultiplePointDistSqFromBounds(
     float4 v6; // [esp-20h] [ebp-120h]
     float4 v7; // [esp-10h] [ebp-110h]
 
-    if ( ((unsigned int)&s_viewPos & 0xF) != 0
+    if ( ((uintptr_t)&s_viewPos & 0xF) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_stream.cpp",
                     3465,
@@ -2253,7 +2218,7 @@ void __cdecl MultiplePointDistSqFromBounds(
     {
         __debugbreak();
     }
-    if ( ((unsigned __int8)mip0mins & 0xF) != 0
+    if ( ((unsigned __int8)(uintptr_t)mip0mins & 0xF) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_stream.cpp",
                     3469,
@@ -2263,7 +2228,7 @@ void __cdecl MultiplePointDistSqFromBounds(
     {
         __debugbreak();
     }
-    if ( ((unsigned __int8)mip0maxs & 0xF) != 0
+    if ( ((unsigned __int8)(uintptr_t)mip0maxs & 0xF) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_stream.cpp",
                     3470,
@@ -2385,7 +2350,12 @@ void __cdecl R_StreamUpdate_EndQuerySort(bool diskOrder)
     }
     else
     {
-        importance_merge_sort((void **)s_streamImages.sorted, streamFrontendGlob.totalBytesWanted);
+        std::stable_sort(s_streamImages.sorted, s_streamImages.sorted + streamFrontendGlob.totalBytesWanted,
+                         [](uint16_t left, uint16_t right)
+                         {
+                             return std::bit_cast<int32_t>(s_streamImages.importance[left])
+                                    > std::bit_cast<int32_t>(s_streamImages.importance[right]);
+                         });
     }
 }
 
@@ -2587,7 +2557,7 @@ int __cdecl r_stream_updateCallback(jqBatch *batch)
     if (batch->Module->Group.ExecutingBatchCount > 1)
         return 1;
     cmd = (StreamUpdateCmd *)jqLockData(batch);
-    s_viewPos = *(float4 *)cmd->viewPos;
+    memcpy(&s_viewPos, cmd->viewPos, 3 * sizeof(float)); // a float[3] inside the command is not 16-byte aligned: it is not read as one vector
     R_StreamUpdateStatic(cmd->viewPos, cmd->maxDistSq, cmd->distanceScale);
     jqUnlockData(batch);
     return 0;
@@ -2645,7 +2615,7 @@ void __cdecl R_StreamUpdateStatic(const float *viewPos, float maxDistSq, float *
 
     PROF_SCOPED("R_Stream update static");
 
-    s_viewPos = *(float4 *)viewPos;
+    memcpy(&s_viewPos, viewPos, 3 * sizeof(float)); // viewPos is a float[3]; an aligned 16-byte load of it faults
 
     if (rgp.world->streamInfo.aabbTreeCount > 0)
     {

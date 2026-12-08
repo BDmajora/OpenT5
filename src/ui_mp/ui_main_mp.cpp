@@ -229,7 +229,7 @@ void __cdecl UI_Project_Shutdown(int localClientNum)
 void __cdecl UI_UpdateListboxPos_f()
 {
     int i; // [esp+0h] [ebp-6Ch]
-    const char *max; // [esp+4h] [ebp-68h]
+    int max; // [esp+4h] [ebp-68h]
     itemDef_s *item; // [esp+8h] [ebp-64h]
     char menuName[68]; // [esp+Ch] [ebp-60h] BYREF
     int controllerIndex; // [esp+54h] [ebp-18h]
@@ -272,7 +272,7 @@ void __cdecl UI_UpdateListboxPos_f()
                                 }
                                 max = Item_ListBox_MaxScroll(0, contextIndex, item);
                                 viewmax = Item_ListBox_Viewmax(0, contextIndex, item);
-                                Item_ListBox_SetCursorPos(0, contextIndex, item, (int)max, viewmax, listPtr->cursorPos[contextIndex], 1);
+                                Item_ListBox_SetCursorPos(0, contextIndex, item, max, viewmax, listPtr->cursorPos[contextIndex], 1);
                                 return;
                             }
                         }
@@ -373,7 +373,7 @@ void __cdecl UI_GetGameTypeOnMapName(char *outputString, const char *inputMapNam
     ConversionArguments convArgs; // [esp+4h] [ebp-28h] BYREF
 
     gametypeOnMap = UI_SafeTranslateString("MPUI_GAMETYPE_ON_MAP");
-    memset(&convArgs.args[2], 0, 28);
+    memset(&convArgs.args[2], 0, sizeof(convArgs.args) - 2 * sizeof(convArgs.args[0]));
     convArgs.argCount = 2;
     convArgs.args[0] = UI_GetGameTypeName(inputGameType, 0);
     convArgs.args[1] = UI_GetMapName(inputMapName, 0);
@@ -1856,7 +1856,7 @@ void __cdecl UI_DrawReticlePreview(int localClientNum, int contextIndex, itemDef
                  item,
                  &ownerDraw->dataExp,
                  (char **)&reticleMaterial,
-                 (operandInternalDataUnion *)&reticleColorIndex) )
+                 &reticleColorIndex) )
     {
         if ( CG_GetWeaponOptionReticleColor(reticleColorIndex, reticleColor) )
         {
@@ -1896,7 +1896,7 @@ void __cdecl UI_DrawLensPreview(
                  item,
                  &ownerDraw->dataExp,
                  (char **)&lensMaterial,
-                 (operandInternalDataUnion *)&lensColorIndex) )
+                 &lensColorIndex) )
     {
         if ( CG_GetWeaponOptionLensColor(lensColorIndex, lensColor) )
         {
@@ -2151,7 +2151,7 @@ void __cdecl UI_DrawWagerTier(
     Int = Dvar_GetInt("scr_wagerTier");
     Com_sprintf(currentTierString, 5u, "%i", Int);
     Com_sprintf(numTiersString, 5u, "%i", 3);
-    memset(&convArgs.args[2], 0, 28);
+    memset(&convArgs.args[2], 0, sizeof(convArgs.args) - 2 * sizeof(convArgs.args[0]));
     convArgs.argCount = 2;
     convArgs.args[0] = currentTierString;
     convArgs.args[1] = numTiersString;

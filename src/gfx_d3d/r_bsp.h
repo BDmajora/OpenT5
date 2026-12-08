@@ -223,13 +223,13 @@ struct GfxCell // sizeof=0x38
 struct GfxWorldVertexData // sizeof=0x8
 {                                       // XREF: GfxWorldDraw/r
     GfxWorldVertex *vertices;           // XREF: R_LoadSurfaces+151/w
-    IDirect3DVertexBuffer9 *worldVb;    // XREF: R_LoadSurfaces+C0F/o
+    GfxBufferObj *worldVb;    // XREF: R_LoadSurfaces+C0F/o
 };
 
 struct GfxWorldVertexLayerData // sizeof=0x8
 {                                       // XREF: GfxWorldDraw/r
     unsigned __int8 *data;              // XREF: R_LoadSurfaces+10B/w
-    IDirect3DVertexBuffer9 *layerVb;    // XREF: R_LoadSurfaces+C29/o
+    GfxBufferObj *layerVb;    // XREF: R_LoadSurfaces+C29/o
 };
 
 union GfxTexture;

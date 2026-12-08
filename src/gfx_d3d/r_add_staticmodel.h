@@ -1,5 +1,7 @@
 #pragma once
 
+inline constexpr unsigned int primDrawSurfPointerWords = sizeof(void *) / sizeof(unsigned int);
+
 #include "r_gfx.h"
 
 struct XModel;

@@ -139,7 +139,7 @@ void __cdecl R_SortGfxAabbTree(GfxWorld *world, GfxAabbTree *tree)
                     ++count;
                 if ( smodelIndexCount )
                     ++count;
-                tree->childrenOffset = Hunk_AllocAlign(40 * count, 4, "R_SortGfxAabbTree", 22) - (unsigned __int8 *)tree;
+                tree->childrenOffset = (int)(Hunk_AllocAlign(sizeof(GfxAabbTree) * count, alignof(GfxAabbTree), "R_SortGfxAabbTree", 22) - (unsigned __int8 *)tree);
                 if ( tree->surfaceCount )
                 {
                     childTreeb = (GfxAabbTree *)((char *)&tree[tree->childCount++] + tree->childrenOffset);

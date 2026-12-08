@@ -93,9 +93,9 @@ void __cdecl SwapClients(int clientA, int clientB)
     connstate_t uiActiveTemp_8; // [esp+1Ch] [ebp-14h]
     int uiActiveTemp_12; // [esp+20h] [ebp-10h]
     unsigned __int8 *clientConnectionTemp; // [esp+24h] [ebp-Ch]
-    LargeLocal clientConnectionTemp_large_local(720712); // [esp+28h] [ebp-8h] BYREF
+    LargeLocal clientConnectionTemp_large_local(sizeof(clientConnection_t)); // [esp+28h] [ebp-8h] BYREF
 
-    //LargeLocal::LargeLocal(&clientConnectionTemp_large_local, 720712);
+    //LargeLocal::LargeLocal(&clientConnectionTemp_large_local, sizeof(clientConnection_t));
     //clientConnectionTemp = LargeLocal::GetBuf(&clientConnectionTemp_large_local);
     clientConnectionTemp = clientConnectionTemp_large_local.GetBuf();
     v2 = &clientUIActives[clientA];

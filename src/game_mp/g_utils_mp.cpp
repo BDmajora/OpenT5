@@ -1,4 +1,6 @@
 #include <qcommon/actor_model_state.h>
+#include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 #include <game_sp/g_sp_levelstart.h>
 #include "g_utils_mp.h"
 #include <game_sp/g_sp_ext.h>
@@ -196,9 +198,13 @@ int __cdecl G_ModelIndex(char *name)
             return i;
         }
     }
-    if ( !level.initializing )
+    if (!level.initializing)
     {
-        Scr_Error(va("model '%s' not precached", name), 0);
+        // Some imported maps only name a zone-resident model after a script wait.
+        // A model already in memory can be published through the normal configstring update.
+        const XAssetEntryPoolEntry *entry = T4_ScriptCompatActive() ? DB_FindXAssetEntry(ASSET_TYPE_XMODEL, name) : nullptr;
+        if (!entry || !entry->entry.zoneIndex || !entry->entry.asset.header.model)
+            Scr_Error(va("model '%s' not precached", name), 0);
     }
     bcassert(i, MAX_MODELS);
 
@@ -839,9 +845,10 @@ int __cdecl G_EntLinkToInternal(gentity_s *ent, gentity_s *parent, unsigned int 
         if ( !checkEnt->tagInfo )
             break;
     }
-    tagInfo = MT_Alloc(112, 17, SCRIPTINSTANCE_SERVER);
-    *(unsigned int *)tagInfo = (unsigned int)parent;
-    *((_WORD *)tagInfo + 4) = 0;
+    tagInfo_s *newTag = (tagInfo_s *)MT_Alloc(sizeof(tagInfo_s), 17, SCRIPTINSTANCE_SERVER);
+    tagInfo = (char *)newTag;
+    newTag->parent = parent;
+    newTag->name = 0;
     if ( tagName )
     {
         if ( !SL_IsLowercaseString(tagName, SCRIPTINSTANCE_SERVER) )
@@ -857,13 +864,13 @@ int __cdecl G_EntLinkToInternal(gentity_s *ent, gentity_s *parent, unsigned int 
                 __debugbreak();
         }
     }
-    Scr_SetString((unsigned __int16 *)tagInfo + 4, tagName, SCRIPTINSTANCE_SERVER);
-    *((unsigned int *)tagInfo + 1) = (unsigned int)parent->tagChildren;
-    *((unsigned int *)tagInfo + 3) = index;
-    memset((unsigned __int8 *)tagInfo + 16, 0, 0x30u);
+    Scr_SetString(&newTag->name, tagName, SCRIPTINSTANCE_SERVER);
+    newTag->next = parent->tagChildren;
+    newTag->index = index;
+    memset(newTag->axis, 0, sizeof(newTag->axis));
     parent->tagChildren = ent;
-    ent->tagInfo = (tagInfo_s *)tagInfo;
-    memset((unsigned __int8 *)tagInfo + 64, 0, 0x30u);
+    ent->tagInfo = newTag;
+    memset(newTag->parentInvAxis, 0, sizeof(newTag->parentInvAxis));
     ent->s.clientLinkInfo.parentEnt = 0;
     ent->s.clientLinkInfo.tagIndex = 0;
     if ( ent->client )
@@ -993,7 +1000,7 @@ void __cdecl G_EntUnlink(gentity_s *ent)
             }
         }
         Scr_SetString(&tagInfo->name, 0, SCRIPTINSTANCE_SERVER);
-        MT_Free((unsigned char*)tagInfo, 112, SCRIPTINSTANCE_SERVER);
+        MT_Free((unsigned char*)tagInfo, sizeof(tagInfo_s), SCRIPTINSTANCE_SERVER);
         G_UpdateClientLinkInfo(ent);
     }
 }
@@ -1109,15 +1116,15 @@ void __cdecl G_CalcTagParentAxis(gentity_s *ent, float (*parentAxis)[3])
         mat = &SV_DObjGetMatrixArray(parent)[tagInfo->index];
         ConvertQuatToMat(mat, axis);
         MatrixMultiply(axis, tempAxis, parentAxis);
-        MatrixTransformVector43(mat->trans, tempAxis, &(*parentAxis)[9]);
+        MatrixTransformVector43(mat->trans, tempAxis, &parentAxis[3][0]);
     }
     else
     {
         AnglesToAxis(parent->r.currentAngles, parentAxis);
         currentOrigin = parent->r.currentOrigin;
-        (*parentAxis)[9] = parent->r.currentOrigin[0];
-        (*parentAxis)[10] = currentOrigin[1];
-        (*parentAxis)[11] = currentOrigin[2];
+        parentAxis[3][0] = parent->r.currentOrigin[0];
+        parentAxis[3][1] = currentOrigin[1];
+        parentAxis[3][2] = currentOrigin[2];
     }
 }
 
@@ -1480,7 +1487,7 @@ int __cdecl G_DObjGetWorldTagMatrix(const gentity_s *ent, unsigned int tagName, 
     ent_axis[3][2] = ent->r.currentOrigin[2];
     ConvertQuatToMat(mat, axis);
     MatrixMultiply(axis, ent_axis, tagMat);
-    MatrixTransformVector43(mat->trans, ent_axis, &(*tagMat)[9]);
+    MatrixTransformVector43(mat->trans, ent_axis, &tagMat[3][0]);
     return 1;
 }
 
@@ -1581,7 +1588,7 @@ void __cdecl G_DObjGetWorldBoneIndexMatrix(const gentity_s *ent, int boneIndex, 
     ent_axis[3][2] = ent->r.currentOrigin[2];
     ConvertQuatToMat(mat, axis);
     MatrixMultiply(axis, ent_axis, tagMat);
-    MatrixTransformVector43(mat->trans, ent_axis, &(*tagMat)[9]);
+    MatrixTransformVector43(mat->trans, ent_axis, &tagMat[3][0]);
 }
 
 gentity_s *__cdecl G_Find(gentity_s *from, int fieldofs, unsigned __int16 match)
@@ -1872,7 +1879,7 @@ gentity_s *__cdecl G_Spawn()
             Com_Error(ERR_DROP, "G_Spawn: no free entities");
         }
         e = &level.gentities[level.num_entities++];
-        SV_LocateGameData(level.gentities, level.num_entities, 760, &level.clients->ps, 10720);
+        SV_LocateGameData(level.gentities, level.num_entities, sizeof(gentity_s), &level.clients->ps, sizeof(gclient_s));
     }
     G_InitGentity(e);
     return e;

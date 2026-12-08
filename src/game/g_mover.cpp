@@ -35,7 +35,7 @@ const char *hintStrings[8] =
   "HINT_TEAMPOT"
 };
 
-phys_inplace_avl_tree<unsigned int, generic_avl_map_node_t, generic_avl_map_node_t> g_mover_info_map;
+phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t, generic_avl_map_node_t> g_mover_info_map;
 phys_simple_allocator<mover_info_t> g_mover_info_allocator;
 
 mover_info_t *__cdecl get_mover_info(gentity_s *ent)
@@ -45,7 +45,7 @@ mover_info_t *__cdecl get_mover_info(gentity_s *ent)
     m_tree_root = g_mover_info_map.m_tree_root;
     while ( m_tree_root && ent != (gentity_s *)m_tree_root->m_avl_key )
     {
-        if ( (unsigned int)ent >= m_tree_root->m_avl_key )
+        if ( (uintptr_t)ent >= m_tree_root->m_avl_key )
             m_tree_root = m_tree_root->m_avl_tree_node.m_right;
         else
             m_tree_root = m_tree_root->m_avl_tree_node.m_left;
@@ -62,7 +62,7 @@ mover_info_t *__cdecl create_mover_info(gentity_s *ent)
 
     //mi = phys_simple_allocator<mover_info_t>::allocate(&g_mover_info_allocator);
     mi = g_mover_info_allocator.allocate();
-    generic_avl_map_add(&g_mover_info_map, mi, (unsigned int)ent);
+    generic_avl_map_add(&g_mover_info_map, mi, (uintptr_t)ent);
     return mi;
 }
 
@@ -73,49 +73,24 @@ bool __cdecl entity_is_a_mover(int entnum)
 
 void mover_info_t::apply_rotation(float *v)
 {
-    const phys_vec3 *v3; // eax
-    const phys_vec3 *v4; // [esp-30h] [ebp-50h]
-    phys_vec3 v5; // [esp-2Ch] [ebp-4Ch] BYREF
-    phys_vec3 v6; // [esp-1Ch] [ebp-3Ch] BYREF
-    unsigned int v7[3]; // [esp-Ch] [ebp-2Ch] BYREF
-    mover_info_t *v8; // [esp+10h] [ebp-10h]
-    int v9; // [esp+14h] [ebp-Ch]
-    //void *v10; // [esp+18h] [ebp-8h]
-    //void *retaddr; // [esp+20h] [ebp+0h]
-    //
-    //v9 = a2;
-    //v10 = retaddr;
-    v8 = this;
-    Phys_Vec3ToNitrousVec(v, (phys_vec3 *)v7);
-    v3 = phys_inv_multiply(&v6, &v8->m_prev_mat, (const phys_vec3 *)v7);
-    v4 = phys_multiply(&v5, &v8->m_mat, v3);
-    v7[0] = LODWORD(v4->x);
-    v7[1] = LODWORD(v4->y);
-    v7[2] = LODWORD(v4->z);
-    Phys_NitrousVecToVec3((const phys_vec3 *)v7, v);
+    phys_vec3 position;
+    phys_vec3 relative;
+    phys_vec3 rotated;
+
+    Phys_Vec3ToNitrousVec(v, &position);
+    const phys_vec3 *local = phys_inv_multiply(&relative, &m_prev_mat, &position);
+    Phys_NitrousVecToVec3(phys_multiply(&rotated, &m_mat, local), v);
 }
 
 void mover_info_t::apply_rotation_translation(float *v)
 {
-    phys_vec3 *v3; // eax
-    const phys_vec3 *v4; // [esp-30h] [ebp-50h]
-    phys_vec3 v5; // [esp-2Ch] [ebp-4Ch] BYREF
-    phys_vec3 v6; // [esp-1Ch] [ebp-3Ch] BYREF
-    unsigned int v7[3]; // [esp-Ch] [ebp-2Ch] BYREF
-    mover_info_t *v8; // [esp+10h] [ebp-10h]
-    unsigned int v9[2]; // [esp+14h] [ebp-Ch] BYREF
-    //_UNKNOWN *retaddr; // [esp+20h] [ebp+0h]
-    //
-    //v9[0] = a2;
-    //v9[1] = retaddr;
-    v8 = this;
-    Phys_Vec3ToNitrousVec(v, (phys_vec3 *)v7);
-    v3 = phys_full_inv_multiply(&v6, &v8->m_prev_mat, (const phys_vec3 *)v7);
-    v4 = phys_full_multiply(&v5, &v8->m_mat, v3);
-    v7[0] = LODWORD(v4->x);
-    v7[1] = LODWORD(v4->y);
-    v7[2] = LODWORD(v4->z);
-    Phys_NitrousVecToVec3((const phys_vec3 *)v7, v);
+    phys_vec3 position;
+    phys_vec3 relative;
+    phys_vec3 moved;
+
+    Phys_Vec3ToNitrousVec(v, &position);
+    const phys_vec3 *local = phys_full_inv_multiply(&relative, &m_prev_mat, &position);
+    Phys_NitrousVecToVec3(phys_full_multiply(&moved, &m_mat, local), v);
 }
 
 void __cdecl G_PushEntity(gentity_s *check, gentity_s *pusher, const float *move, const float *amove, mover_info_t *mi)
@@ -304,7 +279,7 @@ void    CreateConstraint(PhysConstraint *constraint)
                 &rb2_anchor_loc_,
                 0.0,
                 constraint->distance);
-            constraint->constraintHandle = (int)phys_constraint;
+            constraint->constraintHandle = reinterpret_cast<uintptr_t>(phys_constraint);
         }
     }
 }
@@ -637,11 +612,11 @@ void __cdecl G_CreatePhysicsObject(gentity_s *ent)
         //collision_visitor.__vftable = (create_gjk_geom_collision_visitor_vtbl *)&create_gjk_geom_collision_visitor::`vftable';
         collision_visitor.gjk_geom_list = &gjk_geom_list;
         create_gjk_geom(ent, &collision_visitor, 0, 0x280EC93, 1);
-        physObjId = (int)Phys_ObjCreate(0, position, quat, velocity, physPreset, &gjk_geom_list, 1, ent->s.number);
+        physObjId = Phys_GetObjectId(Phys_ObjCreate(0, position, quat, velocity, physPreset, &gjk_geom_list, 1, ent->s.number));
         ent->physObjId = physObjId;
         if ( physObjId )
         {
-            userData = (PhysObjUserData *)physObjId;
+            userData = Phys_GetUserData(physObjId);
             if ( userData->refcount == 1 )
             {
                 direction[0] = ent->s.lerp.apos.trDelta[0];

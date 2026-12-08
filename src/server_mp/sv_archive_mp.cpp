@@ -51,10 +51,15 @@ void __cdecl SV_ArchiveSnapshot(msg_t *msg)
     int savedregs; // [esp+2890h] [ebp+0h] BYREF
 
     v37 = 0;
-    *(unsigned int *)&snapInfo.fromBaseline = 256;
+    snapInfo.clientNum = 0;
+    snapInfo.client = 0;
+    snapInfo.snapshotDeltaTime = 0;
+    snapInfo.fromBaseline = false;
+    snapInfo.archived = true;
+    snapInfo.entJustUnlinked = false;
+    snapInfo.demoSnapshot = false;
     snapInfo.packetEntityType = ANALYZE_DATATYPE_ENTITYTYPE_GENERALENTITY;
-    *(unsigned int *)&snapInfo.packetEntityTypeArchived = 0;
-    memset(&snapInfo, 0, 12);
+    snapInfo.packetEntityTypeArchived = false;
     if ( !svsHeaderValid
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\server_mp\\sv_archive_mp.cpp",
@@ -399,7 +404,7 @@ LABEL_84:
                 }
                 v21 = &svsHeader.cachedSnapshotEntities[svsHeader.nextCachedSnapshotEntities
                                                                                             % svsHeader.numCachedSnapshotEntities];
-                memcpy(v21, p_number, 0xE0u);
+                memcpy(&v21->s, p_number, sizeof(v21->s));
                 v21->r.svFlags = *((unsigned __int8 *)p_number + 226);
                 if ( *((unsigned int *)p_number + 59) )
                     v21->r.svFlags |= 8u;

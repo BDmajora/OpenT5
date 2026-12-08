@@ -46,7 +46,7 @@ void __cdecl LiveMeetPlayer_Init();
 int __cdecl LiveMeetPlayer_GetXUIDPosInMetPlayerList(int localControllerIndex, unsigned __int64 currentPlayerXuid);
 int __cdecl LiveMeetPlayer_GetNoOfMetPlayers(int localControllerIndex);
 void __cdecl LiveMeetPlayer_SortMetPlayers(int localControllerIndex, unsigned int noOfPlayers);
-int __cdecl LiveMeetPlayer_MetPlayerCompare(_QWORD *arg0, _QWORD *arg1);
+int __cdecl LiveMeetPlayer_MetPlayerCompare(const void *a, const void *b);
 void __cdecl LiveMeetPlayer_UpdateMeetPlayerList(
                 int localControllerIndex,
                 unsigned __int64 playeruid,

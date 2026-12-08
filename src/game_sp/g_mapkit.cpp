@@ -1,4 +1,5 @@
 #include <qcommon/cm_mapkit.h>
+#include <platform/pcompat_paths.h>
 #include <qcommon/cm_load.h>
 #include <qcommon/common.h>
 #include <game/g_bsp.h>
@@ -377,7 +378,7 @@ void G_Mapkit_f_dump()
     sprintf_s(osPath, "%s/%s/%s", home && home->current.string ? home->current.string : ".",
         game && game->current.string && *game->current.string ? game->current.string : "main", file);
     FILE *f = 0;
-    if (fopen_s(&f, osPath, "wb") || !f)
+    if (!(f = Sys_PlatFopen(osPath, "wb")))
     {
         Com_PrintWarning(24, "mapkit: cannot write %s\n", osPath);
         return;

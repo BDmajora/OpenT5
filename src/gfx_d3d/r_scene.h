@@ -472,7 +472,7 @@ void __cdecl R_AddXModelSurfacesCamera(
                 unsigned int reflectionProbeIndex,
                 unsigned int constantSetIndex,
                 char visLightsMask);
-const XSurface *__cdecl R_GetXSurface(unsigned int *modelSurf, surfaceType_t surfType);
+const XSurface *__cdecl R_GetXSurface(const void *modelSurf, surfaceType_t surfType);
 GfxDrawSurf *__cdecl R_AddXModelSurfaces(
                 XModelDrawInfo *modelInfo,
                 const XModel *model,
@@ -493,7 +493,6 @@ GfxDrawSurf *__cdecl R_AddDObjSurfaces(
                 GfxDrawSurf *drawSurf,
                 GfxDrawSurf *lastDrawSurf);
 void __cdecl R_SetCharacterPrimaryLightScaleInfo(GfxViewInfo *viewInfo, const GfxSceneParms *sceneParms);
-bool __cdecl R_EndFencePending();
 bool __cdecl R_DynamicFencePending();
 void __cdecl R_SetEndTime(int endTime);
 void __cdecl R_WaitEndTime();
@@ -510,7 +509,7 @@ void __cdecl R_ClearScene_For_ExtraCam(int localClientNum);
 int __cdecl R_GetLocalClientNum();
 void __cdecl R_SetLodOrigin(const refdef_s *refdef);
 void __cdecl R_UpdateFrameFog(unsigned int localClientNum);
-double __cdecl lerp(float from, float to, float t);
+double __cdecl R_Lerp(float from, float to, float t);
 void __cdecl R_SetViewParmsForScene(const refdef_s *refdef, GfxViewParms *viewParms);
 void __cdecl R_SetupProjection(float tanHalfFovX, float tanHalfFovY, GfxViewParms *viewParms);
 void R_UpdateFrameSun();

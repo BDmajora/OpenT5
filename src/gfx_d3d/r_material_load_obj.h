@@ -2,9 +2,6 @@
 
 #include "r_material.h"
 
-struct _D3DXSHADER_CONSTANTTABLE;
-class ID3DXBuffer;
-struct _D3DXSEMANTIC;
 
 enum MtlParseSuccess : __int32
 {                                       // XREF: Material_ParseRuleSetCondition/r
@@ -257,6 +254,12 @@ struct CodeConstantSource // sizeof=0x14
     int arrayStride;
 };
 
+// mod (T4 maps): the shader-parameter name tables, also used to remap World at War shaders' code arguments by name
+extern const CodeSamplerSource s_codeSamplers[28];
+extern const CodeSamplerSource s_defaultCodeSamplers[27];
+extern const CodeConstantSource s_codeConsts[185];
+extern const CodeConstantSource s_defaultCodeConsts[26];
+
 struct ShaderArgumentDest // sizeof=0x10
 {
     ShaderIndexRange indexRange;
@@ -411,19 +414,6 @@ char __cdecl Material_LoadPassVertexShader(
                 unsigned int argLimit,
                 unsigned int *argCount,
                 MaterialShaderArgument *args);
-MaterialVertexShader *__cdecl Material_RegisterVertexShader(char *shaderName);
-MaterialVertexShader *__cdecl Material_LoadVertexShader(char *shaderName);
-ID3DXBuffer *__cdecl Material_CompileShader(
-                char *shaderName,
-                MaterialShaderType shaderType,
-                char *entryPoint,
-                char *target);
-unsigned int __cdecl Material_GenerateShaderString(
-                GfxAssembledShaderText *prog,
-                const char *shaderName,
-                MaterialShaderType shaderType,
-                char *shaderString,
-                unsigned int sizeofShaderString);
 void __cdecl Material_EmitShaderString(GfxAssembledShaderText *prog, const char *string);
 int __cdecl Material_MemCopyAndReturnLines(char *destString, const char *srcString, int len);
 void __cdecl Material_AddShaderFile(GfxAssembledShaderText *prog, const char *shaderFileName, unsigned int srcLine);
@@ -436,206 +426,7 @@ bool __cdecl Material_GenerateShaderString_r(
 void __cdecl Material_EmitShaderChar(GfxAssembledShaderText *prog, char ch);
 bool __cdecl Material_IncludeShader(GfxAssembledShaderText *prog, char *includeName, bool isInLibDir);
 char __cdecl Material_FindCachedShaderText(const char *filename, const char **data, unsigned int *byteCount);
-void __cdecl Material_FileIncludeFileAndLineNumber(
-                GfxAssembledShaderText *prog,
-                char *errorMessage,
-                char **fileName,
-                unsigned int *lineNumber);
-bool __cdecl Material_ParseLineNumber(char *errorMessage, unsigned int *lineNumber);
-char __cdecl Material_FindCachedShaderDX(
-                char *shaderText,
-                unsigned int shaderTextLen,
-                const char *entryPoint,
-                const char *target,
-                ID3DXBuffer **shader,
-                const char *shaderName,
-                int useUPDB);
-char __cdecl Material_FindCachedShader(
-                const char *shaderText,
-                unsigned int shaderTextLen,
-                const char *filename,
-                void **cachedShader,
-                unsigned int *shaderLen);
-void Material_DeleteOldCachedShaders();
-void __cdecl Material_DeleteOldFilesInDirectory(const char *dirname, unsigned __int16 daysOld);
-void __cdecl Material_SubtractDays(_SYSTEMTIME *sysTime, unsigned __int16 daysOld);
-void __cdecl Material_DeleteDirectory(const char *dirname);
-char __cdecl Material_CopyTextToDXBuffer(unsigned __int8 *cachedShader, unsigned int shaderLen, ID3DXBuffer **shader);
-void __cdecl Material_CacheShaderDX(
-                char *shaderText,
-                unsigned int shaderTextLen,
-                const char *entryPoint,
-                const char *target,
-                ID3DXBuffer *shader,
-                int useUPDB);
-void __cdecl Material_CacheShader(
-                const char *shaderText,
-                unsigned int shaderTextLen,
-                const char *filename,
-                const void *shaderBuffer,
-                unsigned int shaderLen);
-void __cdecl Material_GetShaderTargetString(char *target, unsigned int maxChars, const char *prefix);
-char __cdecl Material_GetVertexShaderHashIndex(const char *shaderName, unsigned int *foundHashIndex);
 int __cdecl Material_ParseShaderVersion(const char **text);
-char __cdecl Material_SetPassShaderArguments_DX(
-                char **text,
-                char *shaderName,
-                MaterialShaderType shaderType,
-                const DWORD *program,
-                unsigned __int16 *techFlags,
-                ShaderParameterSet *paramSet,
-                unsigned int argLimit,
-                unsigned int *argCount,
-                MaterialShaderArgument *args);
-unsigned int __cdecl Material_PrepareToParseShaderArguments(
-                _D3DXSHADER_CONSTANTTABLE *constantTable,
-                ShaderUniformDef *paramTable);
-unsigned int __cdecl R_SetParameterDefArray(
-                _D3DXSHADER_CONSTANTTABLE *constantTable,
-                unsigned int constantIndex,
-                ShaderUniformDef *paramDef);
-char *__cdecl BufferOffset(char *buffer, int offset);
-char __cdecl Material_ParseShaderArguments(
-                char **text,
-                char *shaderName,
-                MaterialShaderType shaderType,
-                ShaderUniformDef *paramTable,
-                unsigned int paramCount,
-                unsigned __int16 *techFlags,
-                unsigned int argLimit,
-                unsigned int *argCount,
-                MaterialShaderArgument *args);
-bool __cdecl Material_ParseIndexRange(const char **text, unsigned int arrayCount, ShaderIndexRange *indexRange);
-unsigned int __cdecl Material_ElemCountForParamName(
-                const char *shaderName,
-                const ShaderUniformDef *paramTable,
-                unsigned int paramCount,
-                const char *name,
-                ShaderParamType *paramType);
-bool __cdecl Material_ParseArgumentSource(
-                MaterialShaderType shaderType,
-                const char **text,
-                const char *shaderName,
-                ShaderParamType paramType,
-                ShaderArgumentSource *argSource);
-bool __cdecl Material_ParseSamplerSource(const char **text, ShaderArgumentSource *argSource);
-const char *__cdecl Material_RegisterString(char *string);
-bool __cdecl Material_CodeSamplerSource_r(
-                const char **text,
-                int offset,
-                const CodeSamplerSource *sourceTable,
-                ShaderArgumentSource *argSource);
-char __cdecl Material_ParseArrayOffset(const char **text, int arrayCount, int arrayStride, int *offset);
-bool __cdecl Material_ParseConstantSource(
-                MaterialShaderType shaderType,
-                const char **text,
-                ShaderArgumentSource *argSource);
-float *__cdecl Material_RegisterLiteral(float *literal);
-char __cdecl Material_ParseLiteral(const char **text, const char *token, float *literal);
-bool __cdecl Material_ParseVector(const char **text, int elemCount, float *vector);
-bool __cdecl Material_ParseCodeConstantSource_r(
-                MaterialShaderType shaderType,
-                const char **text,
-                int offset,
-                const CodeConstantSource *sourceTable,
-                ShaderArgumentSource *argSource);
-bool __cdecl Material_DefaultArgumentSource(
-                MaterialShaderType shaderType,
-                const char *constantName,
-                ShaderParamType paramType,
-                const ShaderIndexRange *indexRange,
-                ShaderArgumentSource *argSource);
-bool __cdecl Material_DefaultSamplerSource(
-                const char *constantName,
-                const ShaderIndexRange *indexRange,
-                ShaderArgumentSource *argSource);
-char __cdecl Material_DefaultSamplerSourceFromTable(
-                const char *constantName,
-                const ShaderIndexRange *indexRange,
-                const CodeSamplerSource *sourceTable,
-                ShaderArgumentSource *argSource);
-char __cdecl Material_DefaultIndexRange(
-                const ShaderIndexRange *indexRangeRef,
-                unsigned int arrayCount,
-                ShaderIndexRange *indexRangeSet);
-bool __cdecl Material_DefaultConstantSource(
-                MaterialShaderType shaderType,
-                const char *constantName,
-                const ShaderIndexRange *indexRange,
-                ShaderArgumentSource *argSource);
-char __cdecl Material_DefaultConstantSourceFromTable(
-                MaterialShaderType shaderType,
-                const char *constantName,
-                const ShaderIndexRange *indexRange,
-                const CodeConstantSource *sourceTable,
-                ShaderArgumentSource *argSource);
-bool __cdecl Material_UnknownShaderworksConstantSource(
-                MaterialShaderType shaderType,
-                const char *constantName,
-                const ShaderIndexRange *indexRange,
-                ShaderArgumentSource *argSource);
-char __cdecl Material_SetShaderArguments(
-                unsigned int usedCount,
-                MaterialShaderArgument *localArgs,
-                unsigned int argLimit,
-                unsigned int *argCount,
-                MaterialShaderArgument *args);
-int __cdecl Material_CompareShaderArgumentsForCombining(unsigned __int16 *e0, unsigned __int16 *e1);
-unsigned int __cdecl Material_CombineShaderArguments(unsigned int usedCount, MaterialShaderArgument *localArgs);
-char __cdecl Material_AttemptCombineShaderArguments(MaterialShaderArgument *arg0, const MaterialShaderArgument *arg1);
-bool __cdecl Material_AddShaderArgument(
-                const char *shaderName,
-                MaterialShaderType shaderType,
-                ShaderArgumentSource *argSource,
-                const ShaderArgumentDest *argDest,
-                ShaderUniformDef *paramTable,
-                unsigned int paramCount,
-                unsigned int *usedCount,
-                MaterialShaderArgument *argTable,
-                char (*registerUsage)[64]);
-ShaderUniformDef *__cdecl Material_GetShaderArgumentDest(
-                const char *paramName,
-                unsigned int paramIndex,
-                ShaderUniformDef *paramTable,
-                unsigned int paramCount);
-char __cdecl Material_AddShaderArgumentFromLiteral(
-                const char *shaderName,
-                const char *paramName,
-                unsigned __int16 type,
-                const float *literal,
-                ShaderUniformDef *dest,
-                MaterialShaderArgument *arg,
-                char (*registerUsage)[64]);
-char __cdecl MaterialAddShaderArgument(
-                const char *shaderName,
-                const char *paramName,
-                MaterialShaderArgument *arg,
-                char (*registerUsage)[64]);
-char __cdecl Material_AddShaderArgumentFromCodeConst(
-                const char *shaderName,
-                const char *paramName,
-                unsigned __int16 type,
-                unsigned int codeIndex,
-                __int16 offset,
-                ShaderUniformDef *dest,
-                MaterialShaderArgument *arg,
-                char (*registerUsage)[64]);
-void __cdecl Material_AddShaderArgumentFromCodeSampler(
-                unsigned __int16 type,
-                unsigned int codeSampler,
-                ShaderUniformDef *dest,
-                MaterialShaderArgument *arg);
-char __cdecl Material_AddShaderArgumentFromMaterial(
-                const char *shaderName,
-                const char *paramName,
-                unsigned __int16 type,
-                char *name,
-                ShaderUniformDef *dest,
-                MaterialShaderArgument *arg,
-                char (*registerUsage)[64]);
-char __cdecl CodeConstIsOneOf(unsigned __int16 constCodeIndex, const unsigned __int16 *consts, int numConsts);
-void __cdecl Material_SetVaryingParameterDef(const _D3DXSEMANTIC *semantic, ShaderVaryingDef *paramDef);
-unsigned __int8 __cdecl Material_GetStreamDestForSemantic(const _D3DXSEMANTIC *semantic);
 char __cdecl Material_LoadDeclTypes(const char **text, MaterialPass *pass);
 char __cdecl Material_LoadPassPixelShader(
                 const char **text,
@@ -645,9 +436,6 @@ char __cdecl Material_LoadPassPixelShader(
                 unsigned int argLimit,
                 unsigned int *argCount,
                 MaterialShaderArgument *args);
-MaterialPixelShader *__cdecl Material_RegisterPixelShader(char *shaderName);
-MaterialPixelShader *__cdecl Material_LoadPixelShader(char *shaderName);
-char __cdecl Material_GetPixelShaderHashIndex(const char *shaderName, unsigned int *foundHashIndex);
 bool __cdecl Material_ValidateShaderLinkage(
                 const ShaderVaryingDef *vertexOutputs,
                 unsigned int vertexOutputCount,

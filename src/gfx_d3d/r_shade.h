@@ -32,7 +32,6 @@ void __cdecl R_SetPassShaderObjectArguments(const GfxCmdBufContext context, unsi
 void __cdecl R_SetPassPixelShaderStableArguments( const GfxCmdBufContext context, unsigned int argCount, const MaterialShaderArgument *arg);
 void __cdecl R_SetPixelShaderConstantFromLiteral(GfxCmdBufState *state, unsigned int dest, const float *literal);
 void __cdecl R_HW_SetPixelShaderConstant(
-                IDirect3DDevice9 *device,
                 unsigned int dest,
                 const float *data,
                 unsigned int rowCount);

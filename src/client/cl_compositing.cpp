@@ -16,16 +16,15 @@ CompositeJob s_jobs[4];
 
 int s_jobID = 1;
 
-IDirect3DQuery9 *s_compositingFence;
 
-void __cdecl CL_CompositeSetupImageCallback(unsigned int *param)
+void __cdecl CL_CompositeSetupImageCallback(GfxImage **param)
 {
-    *param = (unsigned int)CL_CompositeSetupImage();
+    *param = CL_CompositeSetupImage();
 }
 
 GfxImage *__cdecl CL_CompositeSetupImage()
 {
-    return R_StreamAlloc_SetupTempImage(D3DFMT_A8R8G8B8, 0, 0x80u, 0x80u);
+    return R_StreamAlloc_SetupTempImage(GFX_FORMAT_A8R8G8B8, 0, 0x80u, 0x80u);
 }
 
 void __cdecl CL_CompositeReleaseImage(GfxImage *image)
@@ -179,7 +178,6 @@ void __cdecl CL_CompositeEmblemCallback(GfxImage *result)
 {
     int idx; // [esp+Ch] [ebp-4h]
 
-    R_HW_InsertFence(&s_compositingFence);
     for ( idx = 0; idx < 4; ++idx )
     {
         if ( s_jobs[idx].state == COMPOSITE_STATE_RENDERING )
@@ -205,28 +203,6 @@ void __cdecl CL_CompositeEmblemCallback(GfxImage *result)
                     0,
                     "emblem render callback without active emblem render") )
         __debugbreak();
-}
-
-void __cdecl R_HW_InsertFence(IDirect3DQuery9 **fence)
-{
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-8h]
-
-    *fence = dx.fencePool[dx.nextFence];
-    dx.nextFence = (dx.nextFence + 1) % 8;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("(*fence)->Issue( (1 << 0) )\n");
-    hr = (*fence)->Issue(D3DISSUE_END);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_fence_pc.h (%i) (*fence)->Issue( (1 << 0) ) failed: %s\n",
-            17,
-            v1);
-    }
 }
 
 void __cdecl CL_PCCopyImageGenMIPCallback(unsigned int *job)
@@ -294,16 +270,13 @@ void __cdecl CL_CompositeRender()
 
                 renderBusy = 1;
 
-                if (!R_HW_IsFencePending(&s_compositingFence))
-                {
-                    iassert(job->renderImage != NULL);
-                    iassert(job->resultImage != NULL);
+                iassert(job->renderImage != NULL);
+                iassert(job->resultImage != NULL);
 
-                    job->state = COMPOSITE_STATE_PC_WAITING_FOR_GPU;
-                    R_BeginCompositingCmdList();
-                    R_AddCmdPCCopyImageGenMIP((void(__cdecl *)(void *))CL_PCCopyImageGenMIPCallback, job->resultImage, job);
-                    R_AddCmdEndOfList();
-                }
+                job->state = COMPOSITE_STATE_PC_WAITING_FOR_GPU;
+                R_BeginCompositingCmdList();
+                R_AddCmdPCCopyImageGenMIP((void(__cdecl *)(void *))CL_PCCopyImageGenMIPCallback, job->resultImage, job);
+                R_AddCmdEndOfList();
             }
         }
     }
@@ -348,23 +321,6 @@ void __cdecl CL_CompositeRender()
 }
 
 // changed to blops2011
-bool __cdecl R_HW_IsFencePending(IDirect3DQuery9 *const *fence)
-{
-    HRESULT hr; // [esp+4h] [ebp-Ch]
-    unsigned int data; // [esp+8h] [ebp-8h] BYREF
-
-    if ( *fence )
-    {
-        //hr = (*(int (__stdcall **)(unsigned int, unsigned int *, int, int))(**(unsigned int **)fence + 28))(*fence, &data, 4, 1);
-        hr = (*fence)->GetData(&data, 4, D3DGETDATA_FLUSH);
-        return hr && hr != -2005530520;
-    }
-    else
-    {
-        return 0;
-    }
-}
-
 // local variable allocation has failed, the output may be wrong!
 //char    CL_CompositeDrawEmblemPhysical(
 //                float x,

@@ -5,6 +5,11 @@
 #include <cgame_mp/cg_ents_mp.h>
 #include "rb_backend.h"
 
+namespace
+{
+void SetT4SpotFactors(const GfxCmdBufSourceState *source, const GfxLight *light, float spotShadowFade);
+}
+
 // local variable allocation has failed, the output may be wrong!
 void    R_SetLightProperties(
                 GfxCmdBufSourceState *source,
@@ -238,12 +243,11 @@ void    R_SetLightProperties(
         R_UpdateCodeConstant(source, CONST_SRC_CODE_LIGHT_CONE_CONTROL2, light->aAbB[0] * light->aAbB[2], light->aAbB[1] * light->aAbB[3], -2.0, 3.0);
         v42 = light->aAbB[0];
         v41 = light->aAbB[1];
-        updateLight = (GfxLight *)LODWORD(light->aAbB[2]);
         x = light->aAbB[3];
         y = source->input.consts[12];
         source->input.consts[12][0] = v42;
         y[1] = v41;
-        *((_DWORD *)y + 2) = (DWORD)updateLight;
+        y[2] = light->aAbB[2];
         y[3] = x;
         R_DirtyCodeConstant(source, CONST_SRC_CODE_LIGHT_SPOT_AABB);
         z = light;
@@ -337,6 +341,61 @@ void    R_SetLightProperties(
         source->input.consts[4][3] = spotShadowFade;
         R_DirtyCodeConstant(source, CONST_SRC_CODE_LIGHT_SPOTFACTORS);
     }
+    SetT4SpotFactors(source, light, spotShadowFade); // mod (T4 maps); versioned with LIGHT_POSITION, dirtied above
+}
+
+namespace
+{
+// World at War shaders read lightSpotFactors as (spotDotScale, spotDotBias, exponent, shadowFade) and raise the spot
+// term to the exponent (exp2(exponent * log2(term))). The engine's constant of that name holds spot cookie terms, and
+// for an omni light without a shadow map it is never set at all: with a zero term the WaW shader computed
+// 0 * log2(0) = NaN and drew every model lit by a lamp black, ambient included. Kept per source state.
+struct T4SpotFactors
+{
+    const GfxCmdBufSourceState *source;
+    float value[4];
+};
+T4SpotFactors s_t4SpotFactors[8];
+unsigned int s_t4SpotFactorsNext;
+
+float *T4SpotFactorsSlot(const GfxCmdBufSourceState *source)
+{
+    for (T4SpotFactors &slot : s_t4SpotFactors)
+        if (slot.source == source)
+            return slot.value;
+    T4SpotFactors &slot = s_t4SpotFactors[s_t4SpotFactorsNext++ % ARRAY_COUNT(s_t4SpotFactors)];
+    slot.source = source;
+    slot.value[0] = 0.0f;
+    slot.value[1] = 1.0f;
+    slot.value[2] = 0.0f;
+    slot.value[3] = 0.0f;
+    return slot.value;
+}
+
+void SetT4SpotFactors(const GfxCmdBufSourceState *source, const GfxLight *light, float spotShadowFade)
+{
+    float *out = T4SpotFactorsSlot(source);
+    if (light->type == 2) // spot
+    {
+        const float range = light->cosHalfFovInner - light->cosHalfFovOuter;
+        const float scale = range > 0.0f ? 1.0f / range : 1048576.0f;
+        out[0] = scale;
+        out[1] = -light->cosHalfFovOuter * scale;
+        out[2] = light->exponent;
+    }
+    else // omni: a spot term of 1 (0 * dot + 1), exponent 0
+    {
+        out[0] = 0.0f;
+        out[1] = 1.0f;
+        out[2] = 0.0f;
+    }
+    out[3] = spotShadowFade;
+}
+} // namespace
+
+const float *R_T4LightSpotFactors(const GfxCmdBufSourceState *source)
+{
+    return T4SpotFactorsSlot(source);
 }
 
 void __cdecl R_SetShadowableLight(GfxCmdBufSourceState *source, unsigned int shadowableLightIndex)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "phys_local.h"
+#include <algorithm>
 #include "phys_traverse.h"
 #include "phys_colgeom.h"
 #include <tl/tl_system.h>
@@ -21,8 +22,8 @@ struct CollisionPartition;
 
 struct phys_gjk_geom_id_pair_key // sizeof=0x8
 {                                       // XREF: phys_gjk_cache_info/r
-    unsigned int m_id1;                 // XREF: phys_heap_gjk_cache_system_avl_tree::get_gjk_cache_info(uint,uint,bool)+8B/w
-    unsigned int m_id2;                 // XREF: phys_heap_gjk_cache_system_avl_tree::get_gjk_cache_info(uint,uint,bool)+91/w
+    uintptr_t m_id1;                    // runtime identities; XREF: phys_heap_gjk_cache_system_avl_tree::get_gjk_cache_info(uint,uint,bool)+8B/w
+    uintptr_t m_id2;                    // XREF: phys_heap_gjk_cache_system_avl_tree::get_gjk_cache_info(uint,uint,bool)+91/w
 };
 
 struct broad_phase_environment_info // sizeof=0x24
@@ -100,7 +101,7 @@ struct bpei_database_t // sizeof=0x10
 };
 
 
-const struct cached_simplex_info // sizeof=0x30
+struct cached_simplex_info // sizeof=0x30
 {                                                                             // XREF: phys_gjk_cache_info/r
     phys_vec3 m_indices[3];
 
@@ -237,7 +238,7 @@ struct phys_heap_gjk_cache_system_avl_tree // sizeof=0x10
         phys_inplace_avl_tree_node<phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal> m_avl_tree_node;
         phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal *m_next_gjk_ci;
     };
-    static_assert(sizeof(phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal) == 0x90);
+    LAYOUT32_ASSERT(sizeof(phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal) == 0x90);
 
     phys_simple_allocator<phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal> m_list_phys_gjk_cache_info_internal;
     phys_inplace_avl_tree<phys_gjk_geom_id_pair_key, phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal, phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal::avl_tree_accessor> m_search_tree;
@@ -251,13 +252,13 @@ struct phys_heap_gjk_cache_system_avl_tree // sizeof=0x10
     }
 
     phys_gjk_cache_info_internal *get_gjk_cache_info(
-        unsigned int id1,
-        unsigned int id2,
+        uintptr_t id1,
+        uintptr_t id2,
         bool __formal);
 
     phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal *get_gjk_cache_info_mutex(
-        unsigned int id1,
-        unsigned int id2,
+        uintptr_t id1,
+        uintptr_t id2,
         struct tlAtomicReadWriteMutex *query_mutex,
         bool __formal);
 
@@ -318,7 +319,7 @@ struct __declspec(align(16)) gjk_geom_info_t // sizeof=0x40
     struct gjk_entity_info_t *get_xform();
 };
 
-const struct __declspec(align(16)) gjk_query_input // sizeof=0x80
+struct __declspec(align(16)) gjk_query_input // sizeof=0x80
 {                                       // XREF: gjk_trace_input_t/r
                                         // ?cached_query_resize@gjk_query_output@@QAEX_NPAV?$colgeom_visitor_inlined_t@$0MI@@@H@Z/r
     phys_vec3 m_cg_aabb_min;
@@ -608,7 +609,7 @@ struct gjk_query_output : gjk_collision_visitor // sizeof=0x150
     }
 
     //// VIRTUALS ////
-    virtual void *allocate(int size, int alignment, bool no_error);
+    void *allocate(int size, int alignment, bool no_error) override;
     virtual bool is_query() override // re-used in binary as "gjk_obb_t::is_polyhedron()"  ..i.,
     {
         return true;
@@ -642,7 +643,7 @@ struct gjk_query_output : gjk_collision_visitor // sizeof=0x150
     void calc_query_aabb(const gjk_query_input *input);
     void query_epilog();
 
-    broad_phase_environment_info *get_ent_info(unsigned int ent_id);
+    broad_phase_environment_info *get_ent_info(uintptr_t ent_id);
     void set_local_query_info(
         const gjk_query_input &input,
         gjk_entity_info_t *ent_info);
@@ -752,15 +753,15 @@ struct __declspec(align(16)) gjk_trace_input_t // sizeof=0xB0
 struct generic_avl_map_node_t // sizeof=0x14
 {
     void *m_data;
-    unsigned int m_avl_key;
+    uintptr_t m_avl_key;
     phys_inplace_avl_tree_node<generic_avl_map_node_t> m_avl_tree_node;
 
-    static inline bool less(unsigned int key, const generic_avl_map_node_t *node)
+    static inline bool less(uintptr_t key, const generic_avl_map_node_t *node)
     {
         return key < node->m_avl_key;
     }
 
-    static inline bool less(const generic_avl_map_node_t *node, unsigned int key)
+    static inline bool less(const generic_avl_map_node_t *node, uintptr_t key)
     {
         return node->m_avl_key < key;
     }
@@ -771,12 +772,12 @@ struct generic_avl_map_node_t // sizeof=0x14
     }
 
     // aislop hacky shit
-    static inline bool equals(const generic_avl_map_node_t *node, unsigned int key)
+    static inline bool equals(const generic_avl_map_node_t *node, uintptr_t key)
     {
         return node->m_avl_key == key;
     }
 
-    static inline void set_key(generic_avl_map_node_t *node, unsigned int key)
+    static inline void set_key(generic_avl_map_node_t *node, uintptr_t key)
     {
         node->m_avl_key = key;
     }
@@ -785,7 +786,7 @@ struct generic_avl_map_node_t // sizeof=0x14
 struct __declspec(align(4)) gjkcc_info_database_t // sizeof=0x10
 {                                       // XREF: .data:gjkcc_info_database_t g_gjkcc_info_client_database/r
                                         // .data:gjkcc_info_database_t g_gjkcc_info_server_database/r
-    phys_inplace_avl_tree<unsigned int,generic_avl_map_node_t,generic_avl_map_node_t> m_map;
+    phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t,generic_avl_map_node_t> m_map;
                                         // XREF: _dynamic_initializer_for__g_gjkcc_info_client_database__+3/w
                                         // _dynamic_initializer_for__g_gjkcc_info_server_database__+3/w
     volatile unsigned int m_token;                        // XREF: _dynamic_initializer_for__g_gjkcc_info_client_database__+D/w
@@ -806,24 +807,24 @@ struct __declspec(align(4)) gjkcc_info_database_t // sizeof=0x10
     }
 
     gjkcc_info *gjkcc_info_find_or_create(
-        unsigned int gjkcc_id,
+        uintptr_t gjkcc_id,
         bool is_server_thread,
         const float *origin);
     void Lock();
     void Unlock();
     void verify_internal(bool is_server_thread);
     gjkcc_info *gjkcc_info_find(
-        unsigned int gjkcc_id,
+        uintptr_t gjkcc_id,
         bool is_server_thread);
     void gjkcc_info_destroy(
-        unsigned int gjkcc_id,
+        uintptr_t gjkcc_id,
         bool is_server_thread);
 };
 
 struct gjkcc_input_t // sizeof=0x20
 {                                       // XREF: ?Actor_Physics_z@@YAHPAUactor_physics_t@@@Z/r
                                         // Actor_CallThink/r ...
-    unsigned int gjkcc_id;              // XREF: ai_physics_trace(trace_t *,float const * const,float const * const,float const * const,float const * const,int,int,actor_physics_t *):loc_912994/w
+    uintptr_t gjkcc_id;              // XREF: ai_physics_trace(trace_t *,float const * const,float const * const,float const * const,float const * const,int,int,actor_physics_t *):loc_912994/w
     bool is_server_thread;              // XREF: ai_physics_trace(trace_t *,float const * const,float const * const,float const * const,float const * const,int,int,actor_physics_t *)+5B/w
     // padding byte
     // padding byte
@@ -863,7 +864,7 @@ struct __declspec(align(16)) gjk_trace_output_t // sizeof=0x50
     // padding byte
     // padding byte
 };
-static_assert(sizeof(gjk_trace_output_t) == 80);
+LAYOUT32_ASSERT(sizeof(gjk_trace_output_t) == 80);
 
 struct __declspec(align(4)) gjk_slide_move_input_t // sizeof=0x2C
 {                                       // XREF: ai_gjk_slide_move_input_t/r
@@ -999,8 +1000,16 @@ struct phys_gjk_info // sizeof=0x3A0
     };
 
     phys_gjk_info()
+        : cg2_to_cg1_xform(&PHYS_ZERO_VEC, &PHYS_ZERO_VEC, &PHYS_ZERO_VEC, &PHYS_ZERO_VEC),
+          m_cg1_relative_translation_loc(PHYS_ZERO_VEC),
+          cg1_cinfo_loc{PHYS_ZERO_VEC, PHYS_ZERO_VEC, PHYS_ZERO_VEC},
+          m_gjk_origin(PHYS_ZERO_VEC), m_support_dir(PHYS_ZERO_VEC)
     {
-        memset(this, 0, sizeof(*this)); // ADD
+        std::fill_n(m_w_verts, 4, PHYS_ZERO_VEC);
+        std::fill_n(m_a_verts, 4, PHYS_ZERO_VEC);
+        std::fill_n(m_b_verts, 4, PHYS_ZERO_VEC);
+        std::fill_n(m_a_inds, 4, PHYS_ZERO_VEC);
+        std::fill_n(m_b_inds, 4, PHYS_ZERO_VEC);
     }
 
     gjk_retval_e gjk(const phys_gjk_input *d, const phys_vec3 *initial_support_dir, bool in_separation_loop);
@@ -1028,7 +1037,7 @@ struct phys_gjk_info // sizeof=0x3A0
 
     phys_mat44 cg2_to_cg1_xform;
     phys_vec3 m_cg1_relative_translation_loc;
-    float m_continuous_collision_lambda;
+    float m_continuous_collision_lambda = 0;
     // padding byte
     // padding byte
     // padding byte
@@ -1049,18 +1058,18 @@ struct phys_gjk_info // sizeof=0x3A0
     phys_vec3 m_a_inds[4];
     phys_vec3 m_b_inds[4];
     phys_vec3 m_support_dir;
-    float m_geom_radii_sum;
-    int m_cc_reset_iter;
-    int m_flags; // 8 = use_ray_cast?
-    int m_w_set;
-    int m_last_w_set;
-    int m_gjk_iter;
-    float m_gjk_sep_thresh;
-    float m_gjk_pen_thresh_sq;
-    float m_upper_dist_sq;
-    float m_lower_dist_sq;
-    float m_dot_ij[4][4]; // unused
-    phys_gjk_info::phys_gjk_set_info m_set_list[16];
+    float m_geom_radii_sum = 0;
+    int m_cc_reset_iter = 0;
+    int m_flags = 0; // 8 = use_ray_cast?
+    int m_w_set = 0;
+    int m_last_w_set = 0;
+    int m_gjk_iter = 0;
+    float m_gjk_sep_thresh = 0;
+    float m_gjk_pen_thresh_sq = 0;
+    float m_upper_dist_sq = 0;
+    float m_lower_dist_sq = 0;
+    float m_dot_ij[4][4]{}; // unused
+    phys_gjk_info::phys_gjk_set_info m_set_list[16]{};
     // padding byte
     // padding byte
     // padding byte

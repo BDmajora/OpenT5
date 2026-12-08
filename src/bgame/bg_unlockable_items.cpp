@@ -684,7 +684,7 @@ void BG_UnlockablesBuildDefaultClasses()
     }
     if ( defaultGlobalItemNum )
     {
-        qsort(killStreakItems, defaultGlobalItemNum, 4u, BG_UnlockablesCompareItemsBySortKey);
+        qsort(killStreakItems, defaultGlobalItemNum, sizeof(*(killStreakItems)), BG_UnlockablesCompareItemsBySortKey);
         for ( killStreakCount = 0; killStreakCount < defaultGlobalItemNum; ++killStreakCount )
             s_unlockableItems.defaultGlobalItems[killStreakCount] = killStreakItems[killStreakCount]->index;
     }
@@ -722,9 +722,11 @@ int __cdecl BG_UnlockablesCompareItemsBySortKey(const void *arg0, const void *ar
 {
     int returnValue; // [esp+0h] [ebp-Ch]
 
-    returnValue = *(unsigned int *)(*(unsigned int *)arg0 + 264) - *(unsigned int *)(*(unsigned int *)arg1 + 264);
+    const itemInfo_t *item0 = *(const itemInfo_t *const *)arg0;
+    const itemInfo_t *item1 = *(const itemInfo_t *const *)arg1;
+    returnValue = item0->sortKey - item1->sortKey;
     if ( !returnValue )
-        return **(unsigned int **)arg0 - **(unsigned int **)arg1;
+        return item0->index - item1->index;
     return returnValue;
 }
 
@@ -1439,7 +1441,7 @@ int __cdecl BG_UnlockablesGetItemSellPrice(int itemIndex)
     itemInfo = BG_UnlockablesGetItemInfo(itemIndex);
     if ( !itemInfo )
         return 0;
-    if ( itemSellFactor && itemSellFactor->current.enabled )
+    if ( itemSellFactor && itemSellFactor->current.value != 0.0f ) // a float dvar: .enabled read its low byte (0 for 1.0)
         return (int)(float)((float)itemInfo->cost * itemSellFactor->current.value);
     return 0;
 }
@@ -1849,7 +1851,7 @@ void __cdecl BG_UnlockablesSellItem(int controllerIndex, int itemIndex)
                     if ( DDL_SetInt(&searchState, 0, (char *)buffer) )
                     {
                         sellBackAmount = 0;
-                        if ( itemSellFactor && itemSellFactor->current.enabled )
+                        if ( itemSellFactor && itemSellFactor->current.value != 0.0f ) // a float dvar: .enabled read its low byte (0 for 1.0)
                             sellBackAmount = (int)(float)((float)itemInfo->cost * itemSellFactor->current.value);
                         LiveStats_SpendCurrency(controllerIndex, -sellBackAmount, POINTSSPENT_UNLOCKABLE_SELL, itemIndex);
                         for ( classIndex = CUSTOM_CLASS_1; classIndex < CUSTOM_CLASS_COUNT; ++classIndex )
@@ -2853,15 +2855,8 @@ bool __cdecl BG_UnlockablesIsItemEquippedInAnyCustomClass(int controllerIndex, i
         if ( customClassName && BG_UnlockablesIsItemEquipped(controllerIndex, customClassName, itemIndex) )
         {
             String = Dvar_GetString(customClassName);
-            v8 = (unsigned int)&String[strlen(String) + 1];
-            p_isEquipped = &isEquipped;
-            while ( *++p_isEquipped )
-                ;
-            memcpy(p_isEquipped, String, v8 - (unsigned int)String);
-            v4 = &isEquipped;
-            while ( *++v4 )
-                ;
-            strcpy((char *)v4, "\n");
+            I_strncat(tempString, sizeof(tempString), String);
+            I_strncat(tempString, sizeof(tempString), "\n");
             isEquipped = 1;
         }
     }
@@ -3026,7 +3021,7 @@ int __cdecl BG_UnlockablesBuildItemListForGroup(itemGroup_t group)
             }
         }
     }
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 
@@ -3056,7 +3051,7 @@ int __cdecl BG_UnlockablesBuildItemListForGroupForWeaponTable(itemGroup_t group)
             }
         }
     }
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 
@@ -4937,7 +4932,7 @@ int __cdecl BG_UnlockablesBuildItemListForSlotName(int controllerIndex, const ch
         }
     }
     s_unlockableItems.numPurchasedItemsInSlot = BG_UnlockablesGetNumPurchasedItemsInCurrentList(controllerIndex);
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 
@@ -5017,7 +5012,7 @@ int __cdecl BG_UnlockablesBuildItemListForChallengesPerks(int controllerIndex, c
         }
     }
     s_unlockableItems.numPurchasedItemsInSlot = BG_UnlockablesGetNumPurchasedItemsInCurrentList(controllerIndex);
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 
@@ -5105,7 +5100,7 @@ int __cdecl BG_UnlockablesBuildItemListForGroupName(int controllerIndex, const c
             s_unlockableItems.numItemsInSlot = BG_UnlockablesBuildItemListForGroup(group);
     }
     s_unlockableItems.numPurchasedItemsInSlot = BG_UnlockablesGetNumPurchasedItemsInCurrentList(controllerIndex);
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 
@@ -5198,7 +5193,7 @@ int __cdecl BG_UnlockablesBuildItemListForSlotNameAndGroup(
         }
     }
     s_unlockableItems.numPurchasedItemsInSlot = BG_UnlockablesGetNumPurchasedItemsInCurrentList(controllerIndex);
-    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, 4u, BG_UnlockablesCompareItemsBySortKey);
+    qsort(s_unlockableItems.itemsInSlot, s_unlockableItems.numItemsInSlot, sizeof(*(s_unlockableItems.itemsInSlot)), BG_UnlockablesCompareItemsBySortKey);
     return s_unlockableItems.numItemsInSlot;
 }
 

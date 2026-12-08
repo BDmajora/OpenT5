@@ -1,6 +1,8 @@
 #include "yuv.h"
 
-#include <d3d9.h>
+#include <vector>
+
+#include <gfx_d3d/r_device.h>
 #include <gfx_d3d/r_dvars.h>
 #include <gfx_d3d/r_init.h>
 #include <gfx_d3d/rb_logfile.h>
@@ -705,280 +707,64 @@ struct //$9B0FD635EC932744DEFCA28AAEF2899C // sizeof=0x3C
     unsigned __int8 *outU;              // XREF: yuv_init_internal(void)+83/w
     unsigned __int8 *outV;              // XREF: yuv_init_internal(void)+D9/w
                                         // yuv_init_internal(void)+F5/r ...
-    IDirect3DTexture9 *renderTarget1;   // XREF: yuv_init_internal(void)+13F/o
-    IDirect3DTexture9 *renderTarget2;   // XREF: yuv_init_internal(void)+207/o
-    IDirect3DTexture9 *srcTexture;      // XREF: yuv_init_internal(void)+2BE/o
-    IDirect3DTexture9 *dstTexture;      // XREF: yuv_init_internal(void)+377/o
-    IDirect3DPixelShader9 *pixelShader; // XREF: yuv_init_internal(void)+95F/o
-    IDirect3DVertexShader9 *vertexShader;
-    IDirect3DVertexBuffer9 *vertexBuffer;
-    IDirect3DVertexDeclaration9 *vertexDeclaration;
+    GfxTextureObj *renderTarget1;   // XREF: yuv_init_internal(void)+13F/o
+    GfxTextureObj *renderTarget2;   // XREF: yuv_init_internal(void)+207/o
+    GfxTextureObj *srcTexture;      // XREF: yuv_init_internal(void)+2BE/o
+    GfxSurfaceObj *readback;        // CPU copy of a converted frame
+    GfxShaderObj *pixelShader; // XREF: yuv_init_internal(void)+95F/o
+    GfxShaderObj *vertexShader;
+    GfxBufferObj *vertexBuffer;
+    GfxVertexLayoutObj *vertexDeclaration;
 } yuv_globals;
+
+// The conversion shaders are stored as bytes; the device takes SM3 tokens.
+static GfxShaderObj *yuv_create_shader(rhi::ShaderStage stage, const unsigned __int8 *code, size_t bytes)
+{
+    std::vector<uint32_t> tokens(bytes / sizeof(uint32_t));
+    memcpy(tokens.data(), code, tokens.size() * sizeof(uint32_t));
+    return Gfx_CreateShader(stage, tokens.data(),
+                            static_cast<uint32_t>(rhi::DxsoByteLength(tokens.data(), tokens.size())));
+}
+
+static GfxTextureObj *yuv_create_target(int width, int height)
+{
+    return Gfx_CreateTexture(rhi::TextureType::Tex2D, width, height, 1, 1, GFX_FORMAT_A8R8G8B8, GFX_USAGE_RENDERTARGET,
+                             "video capture");
+}
 
 void __cdecl yuv_init_internal()
 {
-    const char *v0; // eax
-    const char *v1; // eax
-    const char *v2; // eax
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v5; // eax
-    const char *v6; // eax
-    const char *v7; // eax
-    const char *v8; // eax
-    const char *v9; // eax
-    int v11; // [esp+10h] [ebp-74h]
-    int v13; // [esp+18h] [ebp-6Ch]
-    int v15; // [esp+20h] [ebp-64h]
-    int v17; // [esp+28h] [ebp-5Ch]
-    int v19; // [esp+30h] [ebp-54h]
-    int v21; // [esp+38h] [ebp-4Ch]
-    int v23; // [esp+40h] [ebp-44h]
-    int v25; // [esp+48h] [ebp-3Ch]
-    int v27; // [esp+50h] [ebp-34h]
-    int hr; // [esp+58h] [ebp-2Ch]
-    _D3DVERTEXELEMENT9 VertexElements[3]; // [esp+5Ch] [ebp-28h] BYREF
-    int width; // [esp+74h] [ebp-10h]
-    int height; // [esp+78h] [ebp-Ch]
-    float *vtx; // [esp+7Ch] [ebp-8h] BYREF
+    // position (x, y, z, w) and texture coordinate of a full screen quad, as a fan
+    static const float quad[4][6] = {
+        { -1.0f, -1.0f, 0.0f, 1.0f, 0.0f, 1.0f },
+        { 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 1.0f },
+        { 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f },
+        { -1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f },
+    };
+    static const GfxVertexElement elements[2] = {
+        { 0, 0, rhi::VertexFormat::Float4, GFX_DECLUSAGE_POSITION, 0 },
+        { 0, 16, rhi::VertexFormat::Float2, GFX_DECLUSAGE_TEXCOORD, 0 },
+    };
+    const int width = yuv_globals.width;
+    const int height = yuv_globals.height;
 
-    width = yuv_globals.width;
-    height = yuv_globals.height;
     yuv_globals.outY = (unsigned __int8 *)operator new[](width * (height + 16));
     memset(yuv_globals.outY, 0, width * (height + 16));
     yuv_globals.outU = (unsigned __int8 *)operator new[](width * (height + 16) / 4);
     memset(yuv_globals.outU, 0, width * (height + 16) / 4);
     yuv_globals.outV = (unsigned __int8 *)operator new[](width * (height + 16) / 4);
     memset(yuv_globals.outV, 0, width * (height + 16) / 4);
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint(
-            "dx.device->CreateTexture(width, height, 1, (0x00000001L), D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.renderTarget1, 0)\n");
-    hr = dx.device->CreateTexture(
-                 width,
-                 height,
-                 1u,
-                 1u,
-                 D3DFMT_A8R8G8B8,
-                 D3DPOOL_DEFAULT,
-                 &yuv_globals.renderTarget1,
-                 0);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v0 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateTexture(width, height, 1, (0x00000001L), D"
-            "3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.renderTarget1, 0) failed: %s\n",
-            45,
-            v0);
-    }
+    yuv_globals.renderTarget1 = yuv_create_target(width, height);
     if ( yuv_globals.double_buffer )
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint(
-                "dx.device->CreateTexture(width, height, 1, (0x00000001L), D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.renderTarget2, 0)\n");
-        //v27 = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, int, int, int, int, unsigned int, IDirect3DTexture9 **, unsigned int))dx.device->CreateTexture)(
-        //                dx.device,
-        //                dx.device,
-        //                width,
-        //                height,
-        //                1,
-        //                1,
-        //                21,
-        //                0,
-        //                &yuv_globals.renderTarget2,
-        //                0);
-        v27 = dx.device->CreateTexture(width, height, 1, 1, (D3DFORMAT)21, D3DPOOL_DEFAULT, &yuv_globals.renderTarget2, NULL);
-        if ( v27 < 0 )
-        {
-            ++g_disableRendering;
-            v1 = R_ErrorDescription(v27);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateTexture(width, height, 1, (0x00000001L),"
-                " D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.renderTarget2, 0) failed: %s\n",
-                47,
-                v1);
-        }
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint(
-            "dx.device->CreateTexture(width, height, 1, (0x00000001L), D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.srcTexture, 0)\n");
-    v25 = dx.device->CreateTexture(
-                    width,
-                    height,
-                    1u,
-                    1u,
-                    D3DFMT_A8R8G8B8,
-                    D3DPOOL_DEFAULT,
-                    &yuv_globals.srcTexture,
-                    0);
-    if ( v25 < 0 )
-    {
-        ++g_disableRendering;
-        v2 = R_ErrorDescription(v25);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateTexture(width, height, 1, (0x00000001L), D"
-            "3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &yuv_globals.srcTexture, 0) failed: %s\n",
-            48,
-            v2);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &yuv_globals.dstTexture, 0)\n");
-    v23 = dx.device->CreateTexture(
-                    width,
-                    height,
-                    1u,
-                    0,
-                    D3DFMT_A8R8G8B8,
-                    D3DPOOL_SYSTEMMEM,
-                    &yuv_globals.dstTexture,
-                    0);
-    if ( v23 < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(v23);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8"
-            "B8, D3DPOOL_SYSTEMMEM, &yuv_globals.dstTexture, 0) failed: %s\n",
-            49,
-            v3);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateVertexBuffer(24 * 4, 0, 0, D3DPOOL_MANAGED, &yuv_globals.vertexBuffer, 0)\n");
-    v21 = dx.device->CreateVertexBuffer(96u, 0, 0, D3DPOOL_MANAGED, &yuv_globals.vertexBuffer, 0);
-    if ( v21 < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(v21);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateVertexBuffer(24 * 4, 0, 0, D3DPOOL_MANAGED"
-            ", &yuv_globals.vertexBuffer, 0) failed: %s\n",
-            50,
-            v4);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("yuv_globals.vertexBuffer->Lock(0, 0, (void**)&vtx, 0)\n");
-    v19 = yuv_globals.vertexBuffer->Lock(0, 0, (void **)&vtx, 0);
-    if ( v19 < 0 )
-    {
-        ++g_disableRendering;
-        v5 = R_ErrorDescription(v19);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) yuv_globals.vertexBuffer->Lock(0, 0, (void**)&vtx, 0) failed: %s\n",
-            53,
-            v5);
-    }
-    *vtx = -1.0f;
-    vtx[1] = -1.0f;
-    vtx[2] = 0.0f;
-    vtx[3] = 1.0f;
-    vtx[4] = 0.0f;
-    vtx[5] = 1.0f;
-    vtx[6] = 1.0f;
-    vtx[7] = -1.0f;
-    vtx[8] = 0.0f;
-    vtx[9] = 1.0f;
-    vtx[10] = 1.0f;
-    vtx[11] = 1.0f;
-    vtx[12] = 1.0f;
-    vtx[13] = 1.0f;
-    vtx[14] = 0.0f;
-    vtx[15] = 1.0f;
-    vtx[16] = 1.0f;
-    vtx[17] = 0.0f;
-    vtx[18] = -1.0f;
-    vtx[19] = 1.0f;
-    vtx[20] = 0.0f;
-    vtx[21] = 1.0f;
-    vtx[22] = 0.0f;
-    vtx[23] = 0.0f;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("yuv_globals.vertexBuffer->Unlock()\n");
-    //v17 = ((int (__thiscall *)(IDirect3DVertexBuffer9 *, IDirect3DVertexBuffer9 *))yuv_globals.vertexBuffer->Unlock)(
-    //                yuv_globals.vertexBuffer,
-    //                yuv_globals.vertexBuffer);
-    v17 = yuv_globals.vertexBuffer->Unlock();
-    if ( v17 < 0 )
-    {
-        ++g_disableRendering;
-        v6 = R_ErrorDescription(v17);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) yuv_globals.vertexBuffer->Unlock() failed: %s\n",
-            58,
-            v6);
-    }
-    VertexElements[0].Stream = 0;
-    VertexElements[0].Offset = 0;
-    VertexElements[0].Type = 3;
-    VertexElements[0].Method = 0;
-    VertexElements[0].Usage = 0;
-    VertexElements[0].UsageIndex = 0;
-    VertexElements[1].Stream = 0;
-    VertexElements[1].Offset = 16;
-    VertexElements[1].Type = 1;
-    VertexElements[1].Method = 0;
-    VertexElements[1].Usage = 5;
-    VertexElements[1].UsageIndex = 0;
-    VertexElements[2].Stream = 255;
-    VertexElements[2].Offset = 0;
-    VertexElements[2].Type = 17;
-    VertexElements[2].Method = 0;
-    VertexElements[2].Usage = 0;
-    VertexElements[2].UsageIndex = 0;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateVertexDeclaration(VertexElements, &yuv_globals.vertexDeclaration)\n");
-    //v15 = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, _D3DVERTEXELEMENT9 *, IDirect3DVertexDeclaration9 **))dx.device->CreateVertexDeclaration)(
-    //                dx.device,
-    //                dx.device,
-    //                VertexElements,
-    //                &yuv_globals.vertexDeclaration);
-    v15 = dx.device->CreateVertexDeclaration(VertexElements, &yuv_globals.vertexDeclaration);
-    if ( v15 < 0 )
-    {
-        ++g_disableRendering;
-        v7 = R_ErrorDescription(v15);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateVertexDeclaration(VertexElements, &yuv_glo"
-            "bals.vertexDeclaration) failed: %s\n",
-            67,
-            v7);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateVertexShader((DWORD*)g_vs30_mjpeg_shader_vtx, &yuv_globals.vertexShader)\n");
-    v13 = dx.device->CreateVertexShader((const DWORD*)g_vs30_mjpeg_shader_vtx, &yuv_globals.vertexShader);
-    if ( v13 < 0 )
-    {
-        ++g_disableRendering;
-        v8 = R_ErrorDescription(v13);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreateVertexShader((DWORD*)g_vs30_mjpeg_shader_v"
-            "tx, &yuv_globals.vertexShader) failed: %s\n",
-            68,
-            v8);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreatePixelShader((DWORD*)g_ps30_mjpeg_shader_yuv, &yuv_globals.pixelShader)\n");
-    v11 = dx.device->CreatePixelShader((const DWORD*)g_ps30_mjpeg_shader_yuv, &yuv_globals.pixelShader);
-    if ( v11 < 0 )
-    {
-        ++g_disableRendering;
-        v9 = R_ErrorDescription(v11);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->CreatePixelShader((DWORD*)g_ps30_mjpeg_shader_yu"
-            "v, &yuv_globals.pixelShader) failed: %s\n",
-            69,
-            v9);
-    }
+        yuv_globals.renderTarget2 = yuv_create_target(width, height);
+    yuv_globals.srcTexture = yuv_create_target(width, height);
+    yuv_globals.readback = Gfx_CreateReadbackSurface(width, height, GFX_FORMAT_A8R8G8B8);
+    yuv_globals.vertexBuffer = Gfx_CreateVertexBuffer(sizeof(quad), 0, quad);
+    yuv_globals.vertexDeclaration = Gfx_CreateVertexLayout(elements, ARRAY_COUNT(elements));
+    yuv_globals.vertexShader = yuv_create_shader(rhi::ShaderStage::Vertex, g_vs30_mjpeg_shader_vtx,
+                                                 sizeof(g_vs30_mjpeg_shader_vtx));
+    yuv_globals.pixelShader = yuv_create_shader(rhi::ShaderStage::Pixel, g_ps30_mjpeg_shader_yuv,
+                                                sizeof(g_ps30_mjpeg_shader_yuv));
     yuv_globals.init = 1;
 }
 
@@ -1004,123 +790,39 @@ void __cdecl yuv_init(int width, int height, bool double_buffer)
 
 char __cdecl yuv_encode_frame()
 {
-    const char *v1; // eax
-    IDirect3DTexture9 *renderTarget2; // [esp+0h] [ebp-5Ch]
-    IDirect3DTexture9 *renderTarget1; // [esp+4h] [ebp-58h]
-    unsigned __int8 *pixel3; // [esp+Ch] [ebp-50h]
-    unsigned __int8 *pixel1; // [esp+10h] [ebp-4Ch]
-    _D3DLOCKED_RECT lockedRect; // [esp+18h] [ebp-44h] BYREF
-    unsigned __int8 *outV; // [esp+20h] [ebp-3Ch]
-    int width; // [esp+24h] [ebp-38h]
-    int height; // [esp+28h] [ebp-34h]
-    unsigned __int8 *outY; // [esp+2Ch] [ebp-30h]
-    unsigned __int8 *outU; // [esp+30h] [ebp-2Ch]
-    int row; // [esp+34h] [ebp-28h]
-    int col; // [esp+38h] [ebp-24h]
-    HRESULT hr; // [esp+40h] [ebp-1Ch]
-    IDirect3DSurface9 *dstSurface; // [esp+44h] [ebp-18h] BYREF
-    IDirect3DSurface9 *imageSurface; // [esp+48h] [ebp-14h] BYREF
-    unsigned __int8 *pixels; // [esp+4Ch] [ebp-10h]
-    IDirect3DTexture9 *renderTarget; // [esp+54h] [ebp-8h]
-    IDirect3DSurface9 *srcSurface; // [esp+58h] [ebp-4h]
-
     if ( !yuv_globals.init )
         return 0;
-    //((void (__thiscall *)(IDirect3DTexture9 *, IDirect3DTexture9 *, unsigned int, IDirect3DSurface9 **))yuv_globals.srcTexture->GetSurfaceLevel)(
-    //    yuv_globals.srcTexture,
-    //    yuv_globals.srcTexture,
-    //    0,
-    //    &dstSurface);
-    yuv_globals.srcTexture->GetSurfaceLevel(0, &dstSurface);
-    srcSurface = gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->StretchRect(srcSurface, 0, dstSurface, 0, D3DTEXF_NONE)\n");
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, IDirect3DSurface9 *, unsigned int, IDirect3DSurface9 *, unsigned int, unsigned int))dx.device->StretchRect)(
-    //             dx.device,
-    //             dx.device,
-    //             srcSurface,
-    //             0,
-    //             dstSurface,
-    //             0,
-    //             0);
-    hr = dx.device->StretchRect(srcSurface, 0, dstSurface, 0, D3DTEXF_NONE);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp (%i) dx.device->StretchRect(srcSurface, 0, dstSurface, 0, D3DTEX"
-            "F_NONE) failed: %s\n",
-            112,
-            v1);
-    }
-    //((void (__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))dstSurface->Release)(dstSurface, dstSurface);
-    dstSurface->Release();
-    dx.device->SetTexture(0, yuv_globals.srcTexture);
-    dx.device->SetVertexShader(yuv_globals.vertexShader);
-    //((void (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, IDirect3DVertexBuffer9 *, unsigned int, int))dx.device->SetStreamSource)(
-    //    dx.device,
-    //    dx.device,
-    //    0,
-    //    yuv_globals.vertexBuffer,
-    //    0,
-    //    24);
-    dx.device->SetStreamSource(0, yuv_globals.vertexBuffer, 0, 24);
-    dx.device->SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-    dx.device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, 0);
-    //((void (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, unsigned int))dx.device->SetRenderState)(
-    //    dx.device,
-    //    dx.device,
-    //    15,
-    //    0);
-    dx.device->SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    dx.device->SetRenderState(D3DRS_ZENABLE, 0);
-    dx.device->SetRenderState(D3DRS_CULLMODE, 1u);
-    //((void (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, unsigned int))dx.device->SetRenderState)(
-    //    dx.device,
-    //    dx.device,
-    //    52,
-    //    0);
-    dx.device->SetRenderState(D3DRS_STENCILENABLE, 0);
-    dx.device->SetSamplerState(0, D3DSAMP_ADDRESSU, 3u);
-    dx.device->SetSamplerState(0, D3DSAMP_ADDRESSV, 3u);
-    dx.device->SetVertexDeclaration(yuv_globals.vertexDeclaration);
-    if ( yuv_globals.double_buffer )
-    {
-        if ( (yuv_globals.frame & 1) != 0 )
-            renderTarget1 = yuv_globals.renderTarget1;
-        else
-            renderTarget1 = yuv_globals.renderTarget2;
-        renderTarget = renderTarget1;
-    }
-    else
-    {
-        renderTarget = yuv_globals.renderTarget1;
-    }
-    //((void (__thiscall *)(IDirect3DTexture9 *, IDirect3DTexture9 *, unsigned int, IDirect3DSurface9 **))renderTarget->GetSurfaceLevel)(
-    //    renderTarget,
-    //    renderTarget,
-    //    0,
-    //    &imageSurface);
-    renderTarget->GetSurfaceLevel(0, &imageSurface);
-    dx.device->BeginScene();
-    //((void (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, IDirect3DSurface9 *))dx.device->SetRenderTarget)(
-    //    dx.device,
-    //    dx.device,
-    //    0,
-    //    imageSurface);
-    dx.device->SetRenderTarget(0, imageSurface);
-    dx.device->SetPixelShader(yuv_globals.pixelShader);
-    //((void (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, unsigned int, int))dx.device->DrawPrimitive)(
-    //    dx.device,
-    //    dx.device,
-    //    6,
-    //    0,
-    //    2);
-    dx.device->DrawPrimitive(D3DPT_TRIANGLEFAN, 0, 2);
-    dx.device->EndScene();
-    imageSurface->Release();
+    Gfx_CopySurface(gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color, nullptr,
+                    Gfx_TextureSurface(yuv_globals.srcTexture, 0, 0), nullptr, false);
+
+    // with two targets the frame converted now is read back next frame
+    GfxTextureObj *drawTarget = yuv_globals.renderTarget1;
+    if ( yuv_globals.double_buffer && (yuv_globals.frame & 1) == 0 )
+        drawTarget = yuv_globals.renderTarget2;
+
+    rhi::SamplerDesc sampler;
+    sampler.mipFilter = rhi::MipFilter::None;
+    sampler.addressU = sampler.addressV = sampler.addressW = rhi::AddressMode::Clamp;
+    const rhi::StencilFaceState face;
+    Gfx_BeginScene();
+    Gfx_SetDepthStencil(nullptr);
+    Gfx_SetRenderTarget(0, Gfx_TextureSurface(drawTarget, 0, 0));
+    Gfx_SetBlend(false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendFactor::One,
+                 rhi::BlendFactor::Zero, rhi::BlendOp::Add);
+    Gfx_SetColorWriteMask(0xF);
+    Gfx_SetAlphaTest(false, rhi::CompareFunc::Always, 0);
+    Gfx_SetDepth(false, false, rhi::CompareFunc::Always);
+    Gfx_SetStencil(false, false, face, face, 0xFF, 0xFF);
+    Gfx_SetCull(rhi::CullMode::None);
+    Gfx_SetScissorEnable(false);
+    Gfx_SetTexture(0, yuv_globals.srcTexture);
+    Gfx_SetSampler(0, sampler);
+    Gfx_SetVertexShader(yuv_globals.vertexShader);
+    Gfx_SetPixelShader(yuv_globals.pixelShader);
+    Gfx_SetVertexLayout(yuv_globals.vertexDeclaration);
+    Gfx_SetStream(0, yuv_globals.vertexBuffer, 0, 24);
+    Gfx_Draw(rhi::PrimitiveTopology::TriangleFan, 0, 2);
+
     if ( yuv_globals.double_buffer && !yuv_globals.frame )
     {
         memset(yuv_globals.outY, 0, yuv_globals.height * yuv_globals.width);
@@ -1129,46 +831,36 @@ char __cdecl yuv_encode_frame()
     }
     else
     {
-        if ( yuv_globals.double_buffer )
+        GfxTextureObj *readTarget = yuv_globals.renderTarget1;
+        if ( yuv_globals.double_buffer && (yuv_globals.frame & 1) != 0 )
+            readTarget = yuv_globals.renderTarget2;
+        uint32_t pitch = 0;
+        const unsigned __int8 *pixels = nullptr;
+        if ( Gfx_ReadSurface(Gfx_TextureSurface(readTarget, 0, 0), yuv_globals.readback) )
+            pixels = (const unsigned __int8 *)Gfx_LockSurface(yuv_globals.readback, &pitch);
+        if ( pixels )
         {
-            if ( (yuv_globals.frame & 1) != 0 )
-                renderTarget2 = yuv_globals.renderTarget2;
-            else
-                renderTarget2 = yuv_globals.renderTarget1;
-            renderTarget = renderTarget2;
-        }
-        else
-        {
-            renderTarget = yuv_globals.renderTarget1;
-        }
-        renderTarget->GetSurfaceLevel(0, &imageSurface);
-        yuv_globals.dstTexture->GetSurfaceLevel(0, &dstSurface);
-        dx.device->GetRenderTargetData(imageSurface, dstSurface);
-        imageSurface->Release();
-        dstSurface->LockRect(&lockedRect, 0, 16u);
-        pixels = (unsigned __int8 *)lockedRect.pBits;
-        outY = yuv_globals.outY;
-        outU = yuv_globals.outU;
-        outV = yuv_globals.outV;
-        width = yuv_globals.width;
-        height = yuv_globals.height;
-        for ( row = 0; row < height; row += 2 )
-        {
-            for ( col = 0; col < width; col += 2 )
+            unsigned __int8 *outY = yuv_globals.outY;
+            unsigned __int8 *outU = yuv_globals.outU;
+            unsigned __int8 *outV = yuv_globals.outV;
+            const int width = yuv_globals.width;
+            const int height = yuv_globals.height;
+            for ( int row = 0; row < height; row += 2 )
             {
-                pixel1 = &pixels[4 * col + 4 * width * row];
-                pixel3 = &pixels[4 * col + 4 * width * (row + 1)];
-                outY[col + width * row] = pixel1[2];
-                outY[col + 1 + width * row] = pixel1[6];
-                outY[col + width * (row + 1)] = pixel3[2];
-                outY[col + 1 + width * (row + 1)] = pixel3[6];
-                *outU++ = pixel3[5] + pixel3[1] + pixel1[5] + pixel1[1];
-                *outV++ = pixel3[4] + *pixel3 + pixel1[4] + *pixel1;
+                for ( int col = 0; col < width; col += 2 )
+                {
+                    const unsigned __int8 *pixel1 = &pixels[4 * col + (size_t)pitch * row];
+                    const unsigned __int8 *pixel3 = &pixels[4 * col + (size_t)pitch * (row + 1)];
+                    outY[col + width * row] = pixel1[2];
+                    outY[col + 1 + width * row] = pixel1[6];
+                    outY[col + width * (row + 1)] = pixel3[2];
+                    outY[col + 1 + width * (row + 1)] = pixel3[6];
+                    *outU++ = pixel3[5] + pixel3[1] + pixel1[5] + pixel1[1];
+                    *outV++ = pixel3[4] + *pixel3 + pixel1[4] + *pixel1;
+                }
             }
+            Gfx_UnlockSurface(yuv_globals.readback);
         }
-        dstSurface->UnlockRect();
-        //((void (__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))dstSurface->Release)(dstSurface, dstSurface);
-        dstSurface->Release();
     }
     R_InitCmdBufState(&gfxCmdBufState);
     ++yuv_globals.frame;
@@ -1184,125 +876,25 @@ void __cdecl yuv_get_buffers(unsigned __int8 **y, unsigned __int8 **u, unsigned 
 
 void __cdecl yuv_shutdown_internal()
 {
-    IDirect3DSurface9 *vertexDeclaration; // [esp+Ch] [ebp-20h]
-    IDirect3DSurface9 *vertexBuffer; // [esp+10h] [ebp-1Ch]
-    IDirect3DSurface9 *vertexShader; // [esp+14h] [ebp-18h]
-    IDirect3DSurface9 *pixelShader; // [esp+18h] [ebp-14h]
-    IDirect3DSurface9 *dstTexture; // [esp+1Ch] [ebp-10h]
-    IDirect3DSurface9 *srcTexture; // [esp+20h] [ebp-Ch]
-    IDirect3DSurface9 *var; // [esp+24h] [ebp-8h]
-    IDirect3DTexture9 *varCopy; // [esp+28h] [ebp-4h]
-
     operator delete[](yuv_globals.outY);
     operator delete[](yuv_globals.outU);
     operator delete[](yuv_globals.outV);
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.renderTarget1->Release()\n");
-        varCopy = yuv_globals.renderTarget1;
-        yuv_globals.renderTarget1 = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            (IDirect3DSurface9 *)varCopy,
-            "yuv_globals.renderTarget1",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            223);
-    }
-    while ( alwaysfails );
-    if ( yuv_globals.double_buffer )
-    {
-        do
-        {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("yuv_globals.renderTarget2->Release()\n");
-            var = (IDirect3DSurface9 *)yuv_globals.renderTarget2;
-            yuv_globals.renderTarget2 = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                var,
-                "yuv_globals.renderTarget2",
-                "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-                225);
-        }
-        while ( alwaysfails );
-    }
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.srcTexture->Release()\n");
-        srcTexture = (IDirect3DSurface9 *)yuv_globals.srcTexture;
-        yuv_globals.srcTexture = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            srcTexture,
-            "yuv_globals.srcTexture",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            226);
-    }
-    while ( alwaysfails );
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.dstTexture->Release()\n");
-        dstTexture = (IDirect3DSurface9 *)yuv_globals.dstTexture;
-        yuv_globals.dstTexture = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            dstTexture,
-            "yuv_globals.dstTexture",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            227);
-    }
-    while ( alwaysfails );
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.pixelShader->Release()\n");
-        pixelShader = (IDirect3DSurface9 *)yuv_globals.pixelShader;
-        yuv_globals.pixelShader = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            pixelShader,
-            "yuv_globals.pixelShader",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            228);
-    }
-    while ( alwaysfails );
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.vertexShader->Release()\n");
-        vertexShader = (IDirect3DSurface9 *)yuv_globals.vertexShader;
-        yuv_globals.vertexShader = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            vertexShader,
-            "yuv_globals.vertexShader",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            229);
-    }
-    while ( alwaysfails );
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.vertexBuffer->Release()\n");
-        vertexBuffer = (IDirect3DSurface9 *)yuv_globals.vertexBuffer;
-        yuv_globals.vertexBuffer = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            vertexBuffer,
-            "yuv_globals.vertexBuffer",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            230);
-    }
-    while ( alwaysfails );
-    do
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("yuv_globals.vertexDeclaration->Release()\n");
-        vertexDeclaration = (IDirect3DSurface9 *)yuv_globals.vertexDeclaration;
-        yuv_globals.vertexDeclaration = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            vertexDeclaration,
-            "yuv_globals.vertexDeclaration",
-            "C:\\projects_pc\\cod\\codsrc\\src\\mjpeg\\yuv.cpp",
-            231);
-    }
-    while ( alwaysfails );
+    Gfx_Release(yuv_globals.renderTarget1);
+    Gfx_Release(yuv_globals.renderTarget2);
+    Gfx_Release(yuv_globals.srcTexture);
+    Gfx_Release(yuv_globals.readback);
+    Gfx_Release(yuv_globals.pixelShader);
+    Gfx_Release(yuv_globals.vertexShader);
+    Gfx_Release(yuv_globals.vertexBuffer);
+    Gfx_Release(yuv_globals.vertexDeclaration);
+    yuv_globals.renderTarget1 = nullptr;
+    yuv_globals.renderTarget2 = nullptr;
+    yuv_globals.srcTexture = nullptr;
+    yuv_globals.readback = nullptr;
+    yuv_globals.pixelShader = nullptr;
+    yuv_globals.vertexShader = nullptr;
+    yuv_globals.vertexBuffer = nullptr;
+    yuv_globals.vertexDeclaration = nullptr;
     yuv_globals.init = 0;
 }
 

@@ -1,3 +1,5 @@
+#include <cgame_mp/cg_consolecmds_mp.h>
+#include <cstddef>
 #include <qcommon/cm_mapkit.h>
 #include <database/db_registry.h>
 #include "cg_scr_main.h"
@@ -358,14 +360,14 @@ BuiltinFunctionDef client_functions[154] =
 
 const cent_field_s cent_fields[25] =
 {
-  { "origin", 48, { 12 }, F_VECTOR, &CScr_SetOrigin, NULL },
-  { "angles", 60, { 12 }, F_VECTOR, &CScr_SetAngles, NULL },
-  { "weapon", 690, { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetWeaponName },
-  { "targetname", 694, { 2 }, F_STRING, NULL, NULL },
-  { "species", 576, { 4 }, F_STRING, &CScr_ReadOnly, &CScr_GetSpecies },
-  { "isdog", 576, { 4 }, F_INT, &CScr_ReadOnly, &CScr_GetIsDog },
-  { "type", 678, { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetType },
-  { "model", 678, { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetModel },
+  { "origin", offsetof(centity_s, pose.origin), { 12 }, F_VECTOR, &CScr_SetOrigin, NULL },
+  { "angles", offsetof(centity_s, pose.angles), { 12 }, F_VECTOR, &CScr_SetAngles, NULL },
+  { "weapon", offsetof(centity_s, nextState.weapon), { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetWeaponName },
+  { "targetname", offsetof(centity_s, nextState.targetname), { 2 }, F_STRING, NULL, NULL },
+  { "species", offsetof(centity_s, nextState.lerp.u.actor.species), { 4 }, F_STRING, &CScr_ReadOnly, &CScr_GetSpecies },
+  { "isdog", offsetof(centity_s, nextState.lerp.u.turret.gunAngles[1]), { 4 }, F_INT, &CScr_ReadOnly, &CScr_GetIsDog },
+  { "type", offsetof(centity_s, nextState.eType), { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetType },
+  { "model", offsetof(centity_s, nextState.eType), { 2 }, F_STRING, &CScr_ReadOnly, &CScr_GetModel },
   {
     "vehicletype",
     0,
@@ -374,112 +376,86 @@ const cent_field_s cent_fields[25] =
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "vehicleclass",
-    624,
+  { "vehicleclass", offsetof(centity_s, nextState.animState.state),
     { 1 },
     F_LSTRING,
     &CScr_ReadOnly,
     &CScr_GetVehicleClass
   },
-  {
-    "treadfxname",
-    624,
+  { "treadfxname", offsetof(centity_s, nextState.animState.state),
     { 1 },
     F_LSTRING,
     &CScr_ReadOnly,
     &CScr_GetVehicleTreadFx
   },
-  {
-    "treadfxnamearray",
-    624,
+  { "treadfxnamearray", offsetof(centity_s, nextState.animState.state),
     { 1 },
     F_LSTRING,
     &CScr_ReadOnly,
     &CScr_GetVehicleTreadFxArray
   },
-  {
-    "exhaustfxname",
-    3984,
+  { "exhaustfxname", offsetof(vehicle_info_t, exhaustFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "oneexhaust",
-    4048,
+  { "oneexhaust", offsetof(vehicle_info_t, oneExhaust),
     { 4 },
     F_INT,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotormainidlefxname",
-    4052,
+  { "rotormainidlefxname", offsetof(vehicle_info_t, rotorMainIdleFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotormainstartfxname",
-    4116,
+  { "rotormainstartfxname", offsetof(vehicle_info_t, rotorMainStartFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotormainrunningfxname",
-    4180,
+  { "rotormainrunningfxname", offsetof(vehicle_info_t, rotorMainRunningFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotormainstopfxname",
-    4244,
+  { "rotormainstopfxname", offsetof(vehicle_info_t, rotorMainStopFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotortailidlefxname",
-    4308,
+  { "rotortailidlefxname", offsetof(vehicle_info_t, rotorTailIdleFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotortailstartfxname",
-    4372,
+  { "rotortailstartfxname", offsetof(vehicle_info_t, rotorTailStartFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotortailrunningfxname",
-    4436,
+  { "rotortailrunningfxname", offsetof(vehicle_info_t, rotorTailRunningFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  {
-    "rotortailstopfxname",
-    4500,
+  { "rotortailstopfxname", offsetof(vehicle_info_t, rotorTailStopFx),
     { 64 },
     F_LSTRING,
     &CScr_ReadOnly,
     &VehicleCScr_GetVehicleInfoField
   },
-  { "enemy", 584, { 4 }, F_ENTITY, &CScr_ReadOnly, &CScr_GetEntityByIndex },
-  { "team", 703, { 1 }, F_STRING, &CScr_ReadOnly, &CScr_GetTeamName },
+  { "enemy", offsetof(centity_s, nextState.lerp.u.actor.enemy), { 4 }, F_ENTITY, &CScr_ReadOnly, &CScr_GetEntityByIndex },
+  { "team", offsetof(centity_s, nextState.faction.iHeadIconTeam), { 1 }, F_STRING, &CScr_ReadOnly, &CScr_GetTeamName },
   { NULL, 0, { 0 }, F_INT, NULL, NULL }
 };
 
@@ -946,7 +922,7 @@ unsigned int __cdecl CScr_GetFakeEntity(unsigned int localClientNum)
             CG_SetFakeEntInUse(localClientNum, cent);
             cent->cent.nextState.number = i + 1024;
             cent->cent.pose.localClientNum = localClientNum;
-            *((unsigned int *)&cent->cent + 201) |= 2u;
+            cent->cent.flagBits |= 2u;
             return i;
         }
     }
@@ -1952,6 +1928,18 @@ void __cdecl CScr_GetServerTime()
     if ( nextSnap )
         deltaTime = nextSnap->ps.deltaTime;
     Scr_AddInt(cgameGlob->time - deltaTime, SCRIPTINSTANCE_CLIENT);
+}
+
+// zombies: Dead Ops Arcade's client script (_zombietron.csc) shows and hides the scoreboard with these SP builtins,
+// which the multiplayer table lacks; they do what the +scores / -scores keys do (CG_ScoresDown / CG_ScoresUp).
+void __cdecl CScr_ShowScores() // registered in g_csp_client_functions (cg_scr_sp_client.cpp)
+{
+    CG_ScoresDown(CScr_GetLocalClientNum(0));
+}
+
+void __cdecl CScr_HideScores()
+{
+    CG_ScoresUp(CScr_GetLocalClientNum(0));
 }
 
 void __cdecl CScr_ClientHasSnapShot()
@@ -3782,7 +3770,7 @@ void CScr_SpawnPlane()
                     __debugbreak();
                 }
                 ent->nextState.index.brushmodel = modelIndexa;
-                *((unsigned int *)ent + 201) |= 2u;
+                ent->flagBits |= 2u;
             }
         }
         if ( !strcmp(team, "free") )
@@ -3798,7 +3786,7 @@ void CScr_SpawnPlane()
             teamEnum = TEAM_ALLIES;
         }
         AssignToSmallerType<unsigned char>(&ent->nextState.faction.iHeadIconTeam, teamEnum | (4 * owner));
-        *((unsigned int *)ent + 201) |= 0x40000u;
+        ent->flagBits |= 0x40000u;
         v0 = Material_Register((char *)compassMaterialName, 7);
         ent->compassMaterial = v0;
         CScr_AddEntity(ent, localClientNum);
@@ -4062,6 +4050,8 @@ void __cdecl CScr_PlayerFootstepEvent(
                 int surfaceType,
                 bool quiet)
 {
+    if (!cg_scr_data.playerFootstep)
+        return;
     unsigned int FootstepString; // [esp+0h] [ebp-Ch]
     char *value; // [esp+4h] [ebp-8h]
     unsigned __int16 t; // [esp+8h] [ebp-4h]
@@ -4081,6 +4071,8 @@ void __cdecl CScr_PlayerFootstepEvent(
 
 void __cdecl CScr_PlayerJumpEvent(int localClientNum, centity_s *cent, bool isPlayerView, int surfaceType, bool quiet)
 {
+    if (!cg_scr_data.playerJump)
+        return;
     char *value; // [esp+0h] [ebp-8h]
     unsigned __int16 t; // [esp+4h] [ebp-4h]
 
@@ -4102,6 +4094,8 @@ void __cdecl CScr_PlayerLandEvent(
                 bool quiet,
                 bool damagePlayer)
 {
+    if (!cg_scr_data.playerLand)
+        return;
     char *value; // [esp+0h] [ebp-8h]
     unsigned __int16 t; // [esp+4h] [ebp-4h]
 
@@ -4119,6 +4113,8 @@ void __cdecl CScr_PlayerLandEvent(
 
 void __cdecl CScr_PlayerFoliageEvent(int localClientNum, centity_s *cent, bool isPlayerView, bool quiet)
 {
+    if (!cg_scr_data.playerFoliage)
+        return;
     unsigned __int16 t; // [esp+0h] [ebp-4h]
 
     Scr_AddInt(quiet, SCRIPTINSTANCE_CLIENT);
@@ -5129,16 +5125,16 @@ void __cdecl CScr_SetFxAngles(unsigned int givenAxisCount, float (*axis)[3], flo
     }
     else if ( givenAxisCount == 2 )
     {
-        v4 = -( (float)((float)((*axis)[0] * (*axis)[6]) + (float)((*axis)[1] * (*axis)[7])) + (float)((*axis)[2] * (*axis)[8]));
-        (*axis)[6] = (float)(v4 * (*axis)[0]) + (*axis)[6];
-        (*axis)[7] = (float)(v4 * (*axis)[1]) + (*axis)[7];
-        (*axis)[8] = (float)(v4 * (*axis)[2]) + (*axis)[8];
-        if ( Vec3Normalize(&(*axis)[6]) == 0.0 )
+        v4 = -( (float)((float)((*axis)[0] * axis[2][0]) + (float)((*axis)[1] * axis[2][1])) + (float)((*axis)[2] * axis[2][2]));
+        axis[2][0] = (float)(v4 * (*axis)[0]) + axis[2][0];
+        axis[2][1] = (float)(v4 * (*axis)[1]) + axis[2][1];
+        axis[2][2] = (float)(v4 * (*axis)[2]) + axis[2][2];
+        if ( Vec3Normalize(&axis[2][0]) == 0.0 )
         {
             error = va("forward and up vectors are the same direction or exact opposite directions");
             Scr_Error(SCRIPTINSTANCE_CLIENT, error, 0);
         }
-        Vec3Cross(&(*axis)[6], (const float *)axis, &(*axis)[3]);
+        Vec3Cross(&axis[2][0], (const float *)axis, &axis[1][0]);
         AxisToAngles(axis, angles);
     }
     else
@@ -5355,7 +5351,7 @@ void __cdecl CScr_GetGenericEnt(int localClientNum, unsigned int offset, const c
     for ( i = 0; i < EntNum_ClEnd(); i = EntNum_NextCl(i) ) // mod (L49): retail i < 1536; networked 1537+
     {
         ent = CG_GetEntity(localClientNum, i);
-        if ( ((*((unsigned int *)ent + 201) >> 1) & 1) != 0 )
+        if ( ((ent->flagBits >> 1) & 1) != 0 )
         {
             ofs = cent_fields[offset].ofs;
             if ( *(unsigned __int16 *)((char *)&ent->pose.lightingHandle + ofs) )
@@ -5437,7 +5433,7 @@ void __cdecl CScr_GetEntNum()
     localClientNum = CScr_GetLocalClientNum(0);
     centNum.intValue = Scr_GetInt(1u, SCRIPTINSTANCE_CLIENT);
     cent = CG_GetEntity(localClientNum, centNum.intValue);
-    if ( ((*((unsigned int *)cent + 201) >> 1) & 1) == 0 )
+    if ( ((cent->flagBits >> 1) & 1) == 0 )
         Scr_Error(SCRIPTINSTANCE_CLIENT, "GetEntNum used on nonexistant ent.", 0);
     CScr_AddEntity(cent, localClientNum);
 }
@@ -5464,7 +5460,7 @@ void __cdecl CScr_GetEntArray()
         for ( i = 0; i < EntNum_ClEnd(); i = EntNum_NextCl(i) ) // mod (L49): retail i < 1536; networked 1537+
         {
             cent = CG_GetEntity(localClientNum, i);
-            if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+            if ( ((cent->flagBits >> 1) & 1) != 0 )
             {
                 CScr_AddEntity(cent, localClientNum);
                 Scr_AddArray(SCRIPTINSTANCE_CLIENT);
@@ -5496,7 +5492,7 @@ void __cdecl CScr_GetEntArray()
                 for ( ia = 0; ia < EntNum_ClEnd(); ia = EntNum_NextCl(ia) ) // mod (L49): retail ia < 1536; networked 1537+
                 {
                     centa = CG_GetEntity(localClientNum, ia);
-                    if ( ((*((unsigned int *)centa + 201) >> 1) & 1) != 0 )
+                    if ( ((centa->flagBits >> 1) & 1) != 0 )
                     {
                         ofs = cent_fields[offset].ofs;
                         if ( *(unsigned __int16 *)((char *)&centa->pose.lightingHandle + ofs) )
@@ -5539,7 +5535,7 @@ void __cdecl CScr_GetLocalPlayers()
             cGameGlob = CG_GetLocalClientGlobals(i);
             if ( cGameGlob->nextSnap )
             {
-                if ( ((*((unsigned int *)&cGameGlob->predictedPlayerEntity + 201) >> 1) & 1) != 0 )
+                if ( ((cGameGlob->predictedPlayerEntity.flagBits >> 1) & 1) != 0 )
                 {
                     CScr_AddEntity(&cGameGlob->predictedPlayerEntity, i);
                     Scr_AddArray(SCRIPTINSTANCE_CLIENT);
@@ -6110,11 +6106,11 @@ void __cdecl CScrCmd_Delete(scr_entref_t entref)
     CScr_NotifyNum(entref.client, entref.entnum, 0, cscr_const.death, 0);
     CScr_Notify(entref.client, &fcent->cent, cscr_const.entityshutdown, 0);
     if ( CL_LocalClient_IsFirstActive(entref.client) )
-        v1 = fcent != (fake_centity_s *)-4 && ((*((unsigned int *)&fcent->cent + 201) >> 8) & 1) != 0;
+        v1 = fcent != (fake_centity_s *)-4 && ((fcent->cent.flagBits >> 8) & 1) != 0;
     else
         v1 = 0;
     if ( v1 )
-        *((unsigned int *)&fcent->cent + 201) &= ~0x100u;
+        fcent->cent.flagBits &= ~0x100u;
     CScr_FreeEntity(&fcent->cent, entref.client);
     fcent->flags |= 4u;
 }
@@ -6154,11 +6150,11 @@ void __cdecl CScrCmd_ForceDelete(scr_entref_t entref)
     CScr_NotifyNum(entref.client, entref.entnum, 0, cscr_const.death, 0);
     CScr_Notify(entref.client, &fcent->cent, cscr_const.entityshutdown, 0);
     if ( CL_LocalClient_IsFirstActive(entref.client) )
-        v1 = fcent != (fake_centity_s *)-4 && ((*((unsigned int *)&fcent->cent + 201) >> 8) & 1) != 0;
+        v1 = fcent != (fake_centity_s *)-4 && ((fcent->cent.flagBits >> 8) & 1) != 0;
     else
         v1 = 0;
     if ( v1 )
-        *((unsigned int *)&fcent->cent + 201) &= ~0x100u;
+        fcent->cent.flagBits &= ~0x100u;
     CG_Free(entref.client, entref.entnum);
 }
 
@@ -6223,7 +6219,7 @@ void __cdecl CScrCmd_SetModel(scr_entref_t entref)
                 __debugbreak();
             }
             cent->nextState.index.brushmodel = modelIndexa;
-            *((unsigned int *)cent + 201) |= 2u;
+            cent->flagBits |= 2u;
         }
         CG_ScriptMover_GetDObj(entref.client, cent);
     }
@@ -7405,7 +7401,7 @@ void __cdecl CScriptMover_Move(
     float origin[3]; // [esp+2Ch] [ebp-Ch] BYREF
 
     if ( !pEnt->cScriptMover )
-        pEnt->cScriptMover = (cgScriptMover_s *)MT_Alloc(96, 22, SCRIPTINSTANCE_SERVER);
+        pEnt->cScriptMover = (cgScriptMover_s *)MT_Alloc(sizeof(cgScriptMover_s), 22, SCRIPTINSTANCE_SERVER);
     origin[0] = pEnt->pose.origin[0];
     origin[1] = pEnt->pose.origin[1];
     origin[2] = pEnt->pose.origin[2];
@@ -7743,7 +7739,7 @@ void __cdecl CScriptMover_Rotate(
     float angles[3]; // [esp+2Ch] [ebp-Ch] BYREF
 
     if ( !cent->cScriptMover )
-        cent->cScriptMover = (cgScriptMover_s *)MT_Alloc(96, 22, SCRIPTINSTANCE_SERVER);
+        cent->cScriptMover = (cgScriptMover_s *)MT_Alloc(sizeof(cgScriptMover_s), 22, SCRIPTINSTANCE_SERVER);
     angles[0] = cent->pose.angles[0];
     angles[1] = cent->pose.angles[1];
     angles[2] = cent->pose.angles[2];
@@ -7879,7 +7875,7 @@ void __cdecl CScriptMover_RotateSpeed(
                 float fDecelTime)
 {
     if ( !pEnt->cScriptMover )
-        pEnt->cScriptMover = (cgScriptMover_s *)MT_Alloc(96, 22, SCRIPTINSTANCE_SERVER);
+        pEnt->cScriptMover = (cgScriptMover_s *)MT_Alloc(sizeof(cgScriptMover_s), 22, SCRIPTINSTANCE_SERVER);
     CScriptMover_SetupMoveSpeed(
         &pEnt->nextState.lerp.apos,
         vRotSpeed,
@@ -9318,7 +9314,7 @@ void __cdecl CScr_SetCompassIcon(scr_entref_t entref)
             CG_GetFakeEntity(entref.client, entref.entnum);
     }
     String = Scr_GetString(0, SCRIPTINSTANCE_CLIENT);
-    *((unsigned int *)pSelf + 201) |= 0x40000u;
+    pSelf->flagBits |= 0x40000u;
     pSelf->compassMaterial = Material_Register(String, 7);
 }
 
@@ -9380,7 +9376,7 @@ void __cdecl CScrCmd_IsTouching(scr_entref_t entref)
 
     ent = CG_GetEntity(entref.client, entref.entnum);
     if (ent->nextState.solid == 0xFFFFFF
-        || ((*((unsigned int *)ent + 201) >> 15) & 1) != 0 && (*((unsigned int *)ent + 201) & 0x10000) != 0 )
+        || ((ent->flagBits >> 15) & 1) != 0 && (ent->flagBits & 0x10000) != 0 )
     {
         pTemp = ent;
         tempEntref.client = entref.client;
@@ -9391,7 +9387,7 @@ void __cdecl CScrCmd_IsTouching(scr_entref_t entref)
         otherEntref = v7;
         ent = CG_GetEntity(v7.client, v7.entnum);
         if (ent->nextState.solid == 0xFFFFFF
-            || ((*((unsigned int *)ent + 201) >> 15) & 1) != 0 && (*((unsigned int *)ent + 201) & 0x10000) != 0 )
+            || ((ent->flagBits >> 15) & 1) != 0 && (ent->flagBits & 0x10000) != 0 )
         {
             Scr_Error(SCRIPTINSTANCE_CLIENT, "istouching cannot be called on 2 brush/cylinder entities", 0);
         }
@@ -10465,11 +10461,11 @@ bool __cdecl CG_EntityContact(const float *mins, const float *maxs, const centit
     trace_t trace; // [esp+1Ch] [ebp-44h] BYREF
     float center[2]; // [esp+58h] [ebp-8h]
 
-    if ( ((*((unsigned int *)cent + 201) >> 15) & 1) == 0 )
+    if ( ((cent->flagBits >> 15) & 1) == 0 )
         return 0;
-    if ( (*((unsigned int *)cent + 201) & 0x10000) != 0 )
+    if ( (cent->flagBits & 0x10000) != 0 )
     {
-        if ( cent->pose.actor.height != 0.0
+        if ( cent->pose.general.mins[2] != 0.0f
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_scr_main.cpp",
                         10254,
@@ -10487,7 +10483,7 @@ bool __cdecl CG_EntityContact(const float *mins, const float *maxs, const centit
                 center[1] = mins[1] + maxs[1];
                 center[0] = 0.5 * center[0];
                 center[1] = 0.5 * center[1];
-                dist = (float)(*maxs - center[0]) + cent->pose.turret.firingOffset;
+                dist = (float)(*maxs - center[0]) + cent->pose.general.maxs[0];
                 return (float)(dist * dist) > (float)((float)((float)(center[0] - cent->pose.origin[0])
                                                                                                         * (float)(center[0] - cent->pose.origin[0]))
                                                                                         + (float)((float)(center[1] - cent->pose.origin[1])
@@ -10613,7 +10609,7 @@ void __cdecl CG_DoTouchTriggers(centity_s *ent, int localClientNum)
         for ( i = 0; i < v23; ++i )
         {
             other = CG_GetEntity(localClientNum, entityList[i]);
-            if ( ((*((unsigned int *)other + 201) >> 15) & 1) != 0
+            if ( ((other->flagBits >> 15) & 1) != 0
                 && (contentMask & other->pose.fx.triggerTime) != 0
                 && CG_EntityContact(areaMins, areaMaxs, other) )
             {
@@ -10647,11 +10643,11 @@ void __cdecl CScr_GetEntityField(unsigned int entnum, int clientNum, unsigned in
     {
         __debugbreak();
     }
-    if ( ((*((unsigned int *)&cgArray[clientNum].predictedPlayerEntity + 201) >> 1) & 1) != 0
+    if ( ((cgArray[clientNum].predictedPlayerEntity.flagBits >> 1) & 1) != 0
         && cgArray[clientNum].predictedPlayerEntity.nextState.number == entnum )
     {
         ent = &cgArray[clientNum].predictedPlayerEntity;
-        if ( ((*((unsigned int *)&cgArray[clientNum].predictedPlayerEntity + 201) >> 1) & 1) == 0 )
+        if ( ((cgArray[clientNum].predictedPlayerEntity.flagBits >> 1) & 1) == 0 )
         {
             error = SEH_SafeTranslateString("EXE_ENTITY_BEFORE_SNAPSHOT");
             Scr_Error(SCRIPTINSTANCE_CLIENT, error, 1);

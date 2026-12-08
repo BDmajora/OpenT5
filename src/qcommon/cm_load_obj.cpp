@@ -124,7 +124,7 @@ MapEnts *__cdecl MapEnts_GetFromString(char *name, const char *entityString, int
     const char *begin; // [esp+A38h] [ebp-4h]
     const char *entityStringa; // [esp+A48h] [ebp+Ch]
 
-    mapEnts = (MapEnts *)CM_Hunk_Alloc(12, "CMod_LoadEntityString", 31);
+    mapEnts = (MapEnts *)CM_Hunk_Alloc(sizeof(MapEnts), "CMod_LoadEntityString", 31);
     nameLen = strlen(name);
     mapEnts->name = (const char *)CM_Hunk_Alloc(nameLen + 1, "CMod_LoadEntityString", 31);
     memcpy((unsigned __int8 *)mapEnts->name, (unsigned __int8 *)name, nameLen + 1);
@@ -184,7 +184,7 @@ void __cdecl CM_LoadMapFromBsp(const char *name, bool usePvs)
     const char *v4; // [esp+Ch] [ebp-18h]
     unsigned int version; // [esp+20h] [ebp-4h]
 
-    Com_Memset((unsigned int *)&cm, 0, 332);
+    Com_Memset((unsigned int *)&cm, 0, sizeof(cm));
     cm.name = (const char *)CM_Hunk_Alloc(strlen(name) + 1, "CM_LoadMapFromBsp", 26);
     v4 = name;
     v3 = (char *)cm.name;
@@ -235,9 +235,8 @@ void CMod_LoadMaterials()
         cm.materials[matIndex].contentFlags &= 0xDFFFFFFB;
 }
 
-unsigned int CMod_LoadNodes()
+void CMod_LoadNodes()
 {
-    unsigned int result; // eax
     int j; // [esp+0h] [ebp-1Ch]
     cNode_t *out; // [esp+4h] [ebp-18h]
     char *in; // [esp+Ch] [ebp-10h]
@@ -248,8 +247,7 @@ unsigned int CMod_LoadNodes()
     in = Com_GetBspLump(LUMP_NODES, 0x24u, &count);
     if ( !count )
         Com_Error(ERR_DROP, "Map has no nodes");
-    cm.nodes = (cNode_t *)CM_Hunk_Alloc(8 * count, "CMod_LoadNodes", 26);
-    result = count;
+    cm.nodes = (cNode_t *)CM_Hunk_Alloc(sizeof(cNode_t) * count, "CMod_LoadNodes", 26);
     cm.numNodes = count;
     out = cm.nodes;
     nodeIter = 0;
@@ -264,11 +262,9 @@ unsigned int CMod_LoadNodes()
                 Com_Error(ERR_DROP, "CMod_LoadNodes: children exceeded");
         }
         ++nodeIter;
-        result = (unsigned int)&out[1];
         ++out;
         in += 36;
     }
-    return result;
 }
 
 void CMod_LoadLeafSurfaces()
@@ -327,9 +323,8 @@ void CMod_LoadCollisionEdgeWalkable()
     Com_Memcpy(cm.triEdgeIsWalkable, in, count);
 }
 
-unsigned int CMod_LoadCollisionBorders()
+void CMod_LoadCollisionBorders()
 {
-    unsigned int result; // eax
     CollisionBorder *out; // [esp+0h] [ebp-14h]
     const DiskCollBorder *in; // [esp+8h] [ebp-Ch]
     unsigned int index; // [esp+Ch] [ebp-8h]
@@ -337,7 +332,6 @@ unsigned int CMod_LoadCollisionBorders()
 
     in = (const DiskCollBorder *)Com_GetBspLump(LUMP_COLLISIONBORDERS, 0x1Cu, &count);
     cm.borders = (CollisionBorder *)CM_Hunk_Alloc(28 * count, "CMod_LoadCollisionBorders", 29);
-    result = count;
     cm.borderCount = count;
     out = cm.borders;
     index = 0;
@@ -351,24 +345,20 @@ unsigned int CMod_LoadCollisionBorders()
         out->start = in->start;
         out->length = in->length;
         ++index;
-        result = (unsigned int)&in[1];
         ++in;
         ++out;
     }
-    return result;
 }
 
-unsigned int CMod_LoadCollisionPartitions()
+void CMod_LoadCollisionPartitions()
 {
-    unsigned int result; // eax
     CollisionPartition *out; // [esp+0h] [ebp-14h]
     char *in; // [esp+8h] [ebp-Ch]
     unsigned int index; // [esp+Ch] [ebp-8h]
     unsigned int count; // [esp+10h] [ebp-4h] BYREF
 
     in = Com_GetBspLump(LUMP_COLLISIONPARTITIONS, 0x14u, &count);
-    cm.partitions = (CollisionPartition *)CM_Hunk_Alloc(20 * count, "CMod_LoadCollisionPartitions", 29);
-    result = count;
+    cm.partitions = (CollisionPartition *)CM_Hunk_Alloc(sizeof(CollisionPartition) * count, "CMod_LoadCollisionPartitions", 29);
     cm.partitionCount = count;
     out = cm.partitions;
     index = 0;
@@ -401,11 +391,9 @@ unsigned int CMod_LoadCollisionPartitions()
             __debugbreak();
         }
         ++index;
-        result = (unsigned int)(in + 20);
         in += 20;
         ++out;
     }
-    return result;
 }
 
 MapEnts *CMod_LoadEntityString()
@@ -469,7 +457,7 @@ void __cdecl CMod_LoadBrushRelated(unsigned int version, bool usePvs)
     CMod_LoadSubmodels();
     user = Hunk_UserCreate(0x400000, HU_SCHEME_DEFAULT, 4u, 0, "CMod_LoadBrushRelated", 27);
     TempMemoryReset(user);
-    cm.leafbrushNodes = (cLeafBrushNode_s *)(TempMallocAlignStrict(0) - 20);
+    cm.leafbrushNodes = (cLeafBrushNode_s *)(TempMallocAlignStrict(0) - sizeof(cLeafBrushNode_s));
     if ( version > 0xE )
         CMod_LoadLeafBrushNodes();
     else
@@ -477,10 +465,10 @@ void __cdecl CMod_LoadBrushRelated(unsigned int version, bool usePvs)
     CMod_LoadSubmodelBrushNodes();
     CM_InitBoxHull();
     ++cm.leafbrushNodes;
-    leafbrushNodesCount = (TempMallocAlignStrict(0) - (char *)cm.leafbrushNodes) / 20;
+    leafbrushNodesCount = (TempMallocAlignStrict(0) - (char *)cm.leafbrushNodes) / sizeof(cLeafBrushNode_s);
     cm.leafbrushNodesCount = leafbrushNodesCount + 1;
-    leafbrushNodes = (cLeafBrushNode_s *)CM_Hunk_Alloc(20 * (leafbrushNodesCount + 1), "CMod_LoadBrushRelated", 27);
-    memcpy(&leafbrushNodes[1].axis, &cm.leafbrushNodes->axis, 20 * leafbrushNodesCount);
+    leafbrushNodes = (cLeafBrushNode_s *)CM_Hunk_Alloc(sizeof(cLeafBrushNode_s) * (leafbrushNodesCount + 1), "CMod_LoadBrushRelated", 27);
+    memcpy(&leafbrushNodes[1], cm.leafbrushNodes, sizeof(cLeafBrushNode_s) * leafbrushNodesCount);
     cm.leafbrushNodes = leafbrushNodes;
     Hunk_UserDestroy(user);
 }
@@ -834,7 +822,7 @@ cLeafBrushNode_s *__cdecl CMod_AllocLeafBrushNode()
 {
     cLeafBrushNode_s *result; // eax
 
-    result = (cLeafBrushNode_s *)TempMallocAlignStrict(20);
+    result = (cLeafBrushNode_s *)TempMallocAlignStrict(sizeof(cLeafBrushNode_s));
     *(unsigned int *)&result->axis = 0;
     result->contents = 0;
     result->data.leaf.brushes = 0;
@@ -924,9 +912,8 @@ int __cdecl CMod_GetLeafTerrainContents(cLeaf_s *leaf)
     return contents;
 }
 
-const unsigned __int8 *CMod_LoadBrushes()
+void CMod_LoadBrushes()
 {
-    const unsigned __int8 *result; // eax
     unsigned __int8 *v1; // [esp+4h] [ebp-60h]
     unsigned int nverts; // [esp+8h] [ebp-5Ch]
     unsigned __int8 *inVerts; // [esp+Ch] [ebp-58h]
@@ -959,7 +946,7 @@ const unsigned __int8 *CMod_LoadBrushes()
     if ( brushVertsCounts != brushCount )
         Com_Error(ERR_DROP, "CMod_LoadBrushes: bad number of brush verts counts: %i != %i", brushVertsCounts, brushCount);
     sidesCount -= 6 * brushCount;
-    allocSizeSides = 12 * sidesCount;
+    allocSizeSides = sizeof(cbrushside_t) * sidesCount;
     if ( sidesCount )
         v1 = CM_Hunk_Alloc(allocSizeSides, "CMod_LoadBrushSides", 27);
     else
@@ -968,15 +955,14 @@ const unsigned __int8 *CMod_LoadBrushes()
     cm.numBrushSides = sidesCount;
     outSides = (cbrushside_t *)v1;
     countAllocatedBrushes = brushCount + 1;
-    allocSizeBrushes = 96 * (brushCount + 1);
+    allocSizeBrushes = sizeof(cbrush_t) * (brushCount + 1);
     cm.brushes = (cbrush_t *)CM_Hunk_Alloc(allocSizeBrushes, "CMod_LoadBrushes", 27);
     cm.numBrushes = brushCount;
     if ( (unsigned __int16)brushCount != brushCount )
         Com_Error(ERR_DROP, "CMod_LoadBrushes: cm.numBrushes exceeded");
-    allocSizeBrushVerts = 12 * vertsCount;
-    cm.brushVerts = (float (*)[3])CM_Hunk_Alloc(12 * vertsCount, "CMod_LoadBrushes", 27);
+    allocSizeBrushVerts = sizeof(float[3]) * vertsCount;
+    cm.brushVerts = (float (*)[3])CM_Hunk_Alloc(allocSizeBrushVerts, "CMod_LoadBrushes", 27);
     memcpy((unsigned __int8 *)cm.brushVerts, inVerts, allocSizeBrushVerts);
-    result = (const unsigned __int8 *)vertsCount;
     cm.numBrushVerts = vertsCount;
     outVerts = cm.brushVerts;
     outBrush = cm.brushes;
@@ -1021,9 +1007,8 @@ const unsigned __int8 *CMod_LoadBrushes()
         ++brushIter;
         ++outBrush;
         ++inBrush;
-        result = ++inVertsCounts;
+        ++inVertsCounts;
     }
-    return result;
 }
 
 void __cdecl CMod_LoadLeafs(bool usePvs)
@@ -1246,9 +1231,8 @@ unsigned int CMod_LoadLeafBrushes()
     return result;
 }
 
-unsigned int CMod_LoadCollisionAabbTrees()
+void CMod_LoadCollisionAabbTrees()
 {
-    unsigned int result; // eax
     CollisionAabbTree *out; // [esp+0h] [ebp-14h]
     char *in; // [esp+8h] [ebp-Ch]
     unsigned int index; // [esp+Ch] [ebp-8h]
@@ -1256,7 +1240,6 @@ unsigned int CMod_LoadCollisionAabbTrees()
 
     in = Com_GetBspLump(LUMP_COLLISIONAABBS, 0x20u, &count);
     cm.aabbTrees = (CollisionAabbTree *)CM_Hunk_Alloc(32 * count, "CMod_LoadCollisionAabbTrees", 29);
-    result = count;
     cm.aabbTreeCount = count;
     out = cm.aabbTrees;
     index = 0;
@@ -1272,11 +1255,9 @@ unsigned int CMod_LoadCollisionAabbTrees()
         out->childCount = *((_WORD *)in + 13);
         out->u.firstChildIndex = *((unsigned int *)in + 7);
         ++index;
-        result = (unsigned int)(in + 32);
         in += 32;
         ++out;
     }
-    return result;
 }
 
 unsigned __int16 *CM_InitBoxHull()

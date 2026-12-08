@@ -1757,7 +1757,7 @@ int __cdecl SV_GetArchivedClientInfo(
         *otherFlags = v14->ps.otherFlags;
         if (ps)
         {
-            Com_Memcpy(ps, &v14->ps, 9892);
+            Com_Memcpy(ps, &v14->ps, sizeof(*ps));
             if (ps->commandTime)
                 ps->commandTime += v13;
             if (ps->pm_time)
@@ -2143,7 +2143,6 @@ void __cdecl SV_BuildClientSnapshot(client_t *client)
     int i; // [esp+10E0h] [ebp-18h]
     MatchState *v20; // [esp+10E4h] [ebp-14h]
     int clientNum; // [esp+10E8h] [ebp-10h]
-    unsigned __int8 *dst; // [esp+10ECh] [ebp-Ch]
     int v23; // [esp+10F0h] [ebp-8h]
     cachedClient_s *v24; // [esp+10F4h] [ebp-4h]
     client_t *clients; // [esp+1100h] [ebp+8h]
@@ -2182,15 +2181,16 @@ void __cdecl SV_BuildClientSnapshot(client_t *client)
                 else
                     v5 = 0;
                 v23 = v5;
-                dst = (unsigned __int8 *)v7;
+                // The decompile copied 0x26A4 bytes (the 32-bit sizeof(playerState_s)) into the snapshot's first member and read the
+                // origin, view height, view angle and lean by dword offset; the native playerState_s is larger and laid out differently.
                 v1 = (unsigned __int8 *)SV_GameClientNum(clientNum);
-                memcpy(dst, v1, 0x26A4u);
-                clientNum = dst[304];
-                position[0] = *((float *)dst + 9);
-                position[1] = *((float *)dst + 10);
-                position[2] = *((float *)dst + 11);
-                position[2] = position[2] + *((float *)dst + 100);
-                AddLeanToPosition(position, *((float *)dst + 97), *((float *)dst + 31), 16.0, 20.0);
+                memcpy(&v7->ps, v1, sizeof(playerState_s));
+                clientNum = (unsigned __int8)v7->ps.clientNum;
+                position[0] = v7->ps.origin[0];
+                position[1] = v7->ps.origin[1];
+                position[2] = v7->ps.origin[2];
+                position[2] = position[2] + v7->ps.viewHeightCurrent;
+                AddLeanToPosition(position, v7->ps.viewangles[1], v7->ps.leanf, 16.0, 20.0);
                 memset((unsigned __int8 *)v15, 0, sizeof(v15));
                 if ( CachedSnapshot )
                 {
@@ -2200,7 +2200,7 @@ void __cdecl SV_BuildClientSnapshot(client_t *client)
                         position,
                         clientNum,
                         &eNums,
-                        (playerState_s *)dst);
+                        &v7->ps);
                     v20 = &svs.cachedSnapshotMatchStates[CachedSnapshot->matchState % svs.numCachedSnapshotMatchStates];
                     v10 = &svs.snapshotMatchStates[svs.nextSnapshotMatchStates % svs.numSnapshotMatchStates];
                     p_archivedState = &v20->archivedState;

@@ -1,28 +1,23 @@
 #pragma once
 
 #include <cstdint>
+#include <new>
+#include <utility>
 
 #include <DemonWare/bdCore/bdMemory/bdMemory.h>
 
-// aislop
-
-/*
-===============================================================================
-  bdArray<T> — binary-faithful implementation
-===============================================================================
-*/
-
+// Growable array of T stored in a block from bdMemory.
 template <typename T>
 struct bdArray
 {
-    T *m_data;      // +0x00
-    unsigned int m_capacity;  // +0x04
-    unsigned int m_size;      // +0x08
+    // Element storage or null.
+    T *m_data;
+    // Number of elements the storage holds.
+    unsigned int m_capacity;
+    // Number of constructed elements.
+    unsigned int m_size;
 
-    // ---------------------------------------------------------------------
-    // ctor / dtor
-    // ---------------------------------------------------------------------
-
+    // Creates an empty array without storage.
     bdArray()
         : m_data(nullptr)
         , m_capacity(0)
@@ -30,173 +25,141 @@ struct bdArray
     {
     }
 
+    // Creates a copy of other with the same capacity or an empty array when storage runs out.
+    bdArray(const bdArray &other)
+        : m_data(uninitializedCopy(other))
+        , m_capacity(m_data ? other.m_capacity : 0)
+        , m_size(m_data ? other.m_size : 0)
+    {
+    }
+
+    // Destroys every element and releases the storage.
     ~bdArray()
     {
         clear();
     }
 
-    // ---------------------------------------------------------------------
-    // clear (destroys elements + frees buffer)
-    // ---------------------------------------------------------------------
-
-    inline int clear()
+    // Destroys every element and releases the storage and returns this.
+    inline std::intptr_t clear()
     {
-        unsigned int count = m_size;
-        T *data = m_data;
-
-        for (unsigned int i = 0; i < count; ++i)
-        {
-            // NOTE: binary explicitly destroys bdInetAddr only
-            data[i].m_address.~bdInetAddr();
-        }
-
+        destroyRange(m_data, 0, m_size);
         bdMemory::deallocate(m_data);
-
         m_data = nullptr;
         m_capacity = 0;
         m_size = 0;
-        return (int)this;
+        return reinterpret_cast<std::intptr_t>(this);
     }
 
-    // ---------------------------------------------------------------------
-    // capacity decrease (matches shrink heuristic exactly)
-    // ---------------------------------------------------------------------
-
-    inline int decreaseCapacity(unsigned int a2)
+    // Shrinks the storage by at least half when it is more than four times the size and returns this.
+    inline std::intptr_t decreaseCapacity(unsigned int amount)
     {
-        if (m_capacity <= 4 * m_size)
-            return (int)this;
-
-        unsigned int reduce;
-        if (a2 <= m_capacity - m_size)
-            reduce = a2;
-        else
-            reduce = m_capacity - m_size;
-
-        unsigned int delta;
-        if (reduce <= (m_capacity >> 1))
-            delta = m_capacity >> 1;
-        else
-            delta = reduce;
-
-        m_capacity -= delta;
-
-        T *newData = nullptr;
-        if (m_capacity)
-        {
-            newData = static_cast<T *>(bdMemory::allocate(sizeof(T) * m_capacity));
-            for (unsigned int i = 0; i < m_size; ++i)
-                new (&newData[i]) T(&m_data[i]);
-        }
-
-        for (unsigned int i = 0; i < m_size; ++i)
-            m_data[i].m_address.~bdInetAddr();
-
-        bdMemory::deallocate(m_data);
-        m_data = newData;
-        return (int)this;
+        if (m_capacity <= 4ull * m_size)
+            return reinterpret_cast<std::intptr_t>(this);
+        const unsigned int spare = m_capacity - m_size;
+        const unsigned int reduce = amount <= spare ? amount : spare;
+        const unsigned int delta = reduce <= (m_capacity >> 1) ? (m_capacity >> 1) : reduce;
+        if (delta)
+            relocate(m_capacity - delta);
+        return reinterpret_cast<std::intptr_t>(this);
     }
 
-    // ---------------------------------------------------------------------
-    // capacity increase
-    // ---------------------------------------------------------------------
-
-    inline int increaseCapacity(unsigned int a2)
+    // Grows the storage by the larger of amount and the current capacity and returns this.
+    inline std::intptr_t increaseCapacity(unsigned int amount)
     {
-        unsigned int grow = (a2 <= m_capacity) ? m_capacity : a2;
-        unsigned int newCap = grow + m_capacity;
-
-        T *newData = nullptr;
-        if (newCap)
-        {
-            newData = static_cast<T *>(bdMemory::allocate(sizeof(T) * newCap));
-            for (unsigned int i = 0; i < m_size; ++i)
-                new (&newData[i]) T(&m_data[i]);
-        }
-
-        for (unsigned int i = 0; i < m_size; ++i)
-            m_data[i].m_address.~bdInetAddr();
-
-        bdMemory::deallocate(m_data);
-
-        m_data = newData;
-        m_capacity = newCap;
-        return (int)this;
+        const unsigned int grow = amount <= m_capacity ? m_capacity : amount;
+        if (grow && grow <= maxCapacity() - m_capacity)
+            relocate(m_capacity + grow);
+        return reinterpret_cast<std::intptr_t>(this);
     }
 
-    // ---------------------------------------------------------------------
-    // assignment operator
-    // ---------------------------------------------------------------------
-
-    inline int operator=(const bdArray &rhs)
+    // Replaces the elements with copies of the elements of rhs and returns the new size.
+    inline std::intptr_t operator=(const bdArray &rhs)
     {
         if (this == &rhs)
-            return (int)this;
-
-        unsigned int rhsSize = rhs.m_size;
-
+            return m_size;
+        const unsigned int rhsSize = rhs.m_size;
         if (rhsSize <= m_capacity)
         {
-            if (rhsSize <= m_size)
-            {
-                for (unsigned int i = 0; i < rhsSize; ++i)
-                    m_data[i] = rhs.m_data[i];
-
-                for (unsigned int i = rhsSize; i < m_size; ++i)
-                    m_data[i].m_address.~bdInetAddr();
-
-                m_size = rhsSize;
-                return decreaseCapacity(0);
-            }
-            else
-            {
-                unsigned int i = 0;
-                for (; i < m_size; ++i)
-                    m_data[i] = rhs.m_data[i];
-
-                for (; i < rhsSize; ++i)
-                    new (&m_data[i]) T(&rhs.m_data[i]);
-
-                m_size = rhsSize;
-                return rhsSize;
-            }
+            const unsigned int common = rhsSize <= m_size ? rhsSize : m_size;
+            for (unsigned int i = 0; i < common; ++i)
+                m_data[i] = rhs.m_data[i];
+            for (unsigned int i = common; i < rhsSize; ++i)
+                new (&m_data[i]) T(rhs.m_data[i]);
+            destroyRange(m_data, rhsSize, m_size);
+            m_size = rhsSize;
+            decreaseCapacity(0);
+            return m_size;
         }
-
+        T *copy = uninitializedCopy(rhs);
+        if (!copy)
+            return m_size;
         clear();
-        m_data = uninitializedCopy(rhs);
+        m_data = copy;
         m_capacity = rhs.m_capacity;
         m_size = rhsSize;
-        return rhsSize;
+        return m_size;
     }
 
-    // ---------------------------------------------------------------------
-    // pushBack
-    // ---------------------------------------------------------------------
-
+    // Appends a copy of value and returns the new size or the old size when storage runs out.
     inline int pushBack(const T *value)
     {
+        if (!value)
+            return static_cast<int>(m_size);
+        if (m_size < m_capacity)
+        {
+            new (&m_data[m_size]) T(*value);
+            return static_cast<int>(++m_size);
+        }
+        T saved(*value);
+        increaseCapacity(1);
         if (m_size == m_capacity)
-            increaseCapacity(1);
-
-        new (&m_data[m_size]) T(value);
-        return ++m_size;
+            return static_cast<int>(m_size);
+        new (&m_data[m_size]) T(std::move(saved));
+        return static_cast<int>(++m_size);
     }
 
-    // ---------------------------------------------------------------------
-    // uninitializedCopy (static helper)
-    // ---------------------------------------------------------------------
-
+    // Returns storage with the capacity of src holding copies of its elements or null when it has none.
     static inline T *uninitializedCopy(const bdArray &src)
     {
-        T *out = nullptr;
-        if (src.m_capacity)
-        {
-            out = static_cast<T *>(
-                bdMemory::allocate(sizeof(T) * src.m_capacity));
-
-            for (unsigned int i = 0; i < src.m_size; ++i)
-                new (&out[i]) T(&src.m_data[i]);
-        }
+        if (!src.m_capacity || src.m_capacity > maxCapacity())
+            return nullptr;
+        T *out = static_cast<T *>(bdMemory::allocate(static_cast<unsigned int>(sizeof(T) * src.m_capacity)));
+        if (!out)
+            return nullptr;
+        for (unsigned int i = 0; i < src.m_size; ++i)
+            new (&out[i]) T(src.m_data[i]);
         return out;
+    }
+
+private:
+    // Returns the largest capacity whose byte size fits in an unsigned int.
+    static constexpr unsigned int maxCapacity()
+    {
+        return static_cast<unsigned int>(0xFFFFFFFFu / sizeof(T));
+    }
+
+    // Destroys the elements of data from first up to last.
+    static void destroyRange(T *data, unsigned int first, unsigned int last)
+    {
+        for (unsigned int i = first; i < last; ++i)
+            data[i].~T();
+    }
+
+    // Moves the elements into new storage of capacity elements and keeps the old storage when allocation fails.
+    void relocate(unsigned int capacity)
+    {
+        T *fresh = nullptr;
+        if (capacity)
+        {
+            fresh = static_cast<T *>(bdMemory::allocate(static_cast<unsigned int>(sizeof(T) * capacity)));
+            if (!fresh)
+                return;
+            for (unsigned int i = 0; i < m_size; ++i)
+                new (&fresh[i]) T(std::move(m_data[i]));
+        }
+        destroyRange(m_data, 0, m_size);
+        bdMemory::deallocate(m_data);
+        m_data = fresh;
+        m_capacity = capacity;
     }
 };

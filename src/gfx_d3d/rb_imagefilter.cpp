@@ -217,7 +217,7 @@ int __cdecl RB_PickSymmetricFilterMaterial(int halfTapCount, const Material **ma
     {
         __debugbreak();
     }
-    *material = (const Material *)*((unsigned int *)&rgp.poisonFXMaterial + halfTapCount);
+    *material = rgp.symmetricFilterMaterial[halfTapCount - 1];
     return halfTapCount;
 }
 
@@ -445,6 +445,5 @@ void __cdecl RB_FilterPingPong(const GfxImageFilter *filter, int passIndex)
     finalTarget = (GfxRenderTargetId)(pingpong + 8);
   R_SetRenderTargetSize(&gfxCmdBufSourceState, finalTarget);
   R_SetRenderTarget(gfxCmdBufContext, finalTarget);
-  R_ClearRenderTargetForMultiGpu(gfxCmdBufContext, finalTarget);
 }
 

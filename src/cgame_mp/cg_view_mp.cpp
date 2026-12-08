@@ -1,3 +1,4 @@
+#include <climits>
 #include <cgame_mp/cg_anim_commands.h>
 #include "cg_view_mp.h"
 #include <sound/snd_bo1_trace.h>
@@ -174,6 +175,39 @@ void __cdecl CG_DrawWaterTrail(int localClientNum, const float *pos, float water
         waterEffect = 5;
 
     FX_PlayOrientedEffect(localClientNum, cgMedia.physicsWaterEffects[waterEffect], cgameGlob->time, fxPos, axis);
+}
+
+// The client script VM counts wait() in ticks of 1/60 s (cscr_vm.cpp OP_wait: seconds * 60), and the cgame advanced
+// that clock once per rendered frame, which is right only at 60 FPS. At 180-240 FPS every client script wait ran three
+// to four times too fast: _lights.csc fire_flicker steps a light every wait(0.05), 50 ms, and stepped it every 15 ms at
+// 200 FPS, so the fire-lit lights on every map strobed; ambient loops, music and effect scripts sped up the same way.
+// The clock now advances once per 1/60 s of client time (cg time: it stops under the pause menu and follows
+// timescale), several ticks in one frame below 60 FPS, and threads woken this frame still run when no tick is due.
+static void CG_AdvanceClientScriptClock(int time)
+{
+    static int lastTime = INT_MIN;
+    static int remainder; // milliseconds * 60 not yet turned into ticks
+    int ticks = 1;
+    if ( lastTime == INT_MIN || time < lastTime || time - lastTime > 1000 )
+    {
+        remainder = 0; // first frame, a new map, or a long stall: one tick, as before
+    }
+    else
+    {
+        remainder += (time - lastTime) * 60;
+        ticks = remainder / 1000;
+        remainder %= 1000;
+        if ( ticks > 6 ) // a slow frame catches up at most 100 ms of waits at once
+            ticks = 6;
+    }
+    lastTime = time;
+    if ( !ticks )
+    {
+        Scr_RunCurrentThreads(SCRIPTINSTANCE_CLIENT);
+        return;
+    }
+    for ( int i = 0; i < ticks; ++i )
+        Scr_IncTime(SCRIPTINSTANCE_CLIENT);
 }
 
 int __cdecl CG_GetNextRippleTime(centity_s *cent)
@@ -1029,7 +1063,7 @@ void __cdecl CG_GetTurretEntityOrgAngles(int localClientNum, float *origin, floa
         __debugbreak();
     }
     if ( cgameGlob->killCamEntity == 1023
-        || (cent = CG_GetEntity(localClientNum, cgameGlob->killCamEntity), ((*((unsigned int *)cent + 201) >> 1) & 1) == 0)
+        || (cent = CG_GetEntity(localClientNum, cgameGlob->killCamEntity), ((cent->flagBits >> 1) & 1) == 0)
         || cent == (centity_s *)-108 )
     {
         *origin = cgameGlob->killCamLastEntityOrg[0];
@@ -1235,7 +1269,7 @@ const vehicle_info_t *__cdecl CG_GetKillCamVehicleInfo(int localClientNum)
     if ( cgameGlob->killCamEntity != 1023 )
     {
         cent = CG_GetEntity(localClientNum, cgameGlob->killCamEntity);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+        if ( ((cent->flagBits >> 1) & 1) != 0 )
             vehicleInfoIndex = cent->nextState.vehicleState.vehicleInfoIndex;
     }
     info = CG_GetVehicleInfo(vehicleInfoIndex);
@@ -1352,17 +1386,17 @@ double __cdecl LookAtAxisAndDistance(const float *origin, const float *lookAt, f
     (*axis)[2] = lookAt[2] - origin[2];
     distance = Vec3Normalize((float *)axis);
     v6 = (*axis)[0];
-    ((*axis)[3]) = -((*axis)[1]);
-    (*axis)[4] = v6;
-    (*axis)[5] = 0.0f;
-    if ( (*axis)[3] == 0.0 && (*axis)[4] == 0.0 )
-        (*axis)[3] = 1.0f;
-    Vec3Normalize(&(*axis)[3]);
-    Vec3Cross((const float *)axis, &(*axis)[3], &(*axis)[6]);
-    if ( !Vec3IsNormalized(&(*axis)[6]) )
+    (axis[1][0]) = -((*axis)[1]);
+    axis[1][1] = v6;
+    axis[1][2] = 0.0f;
+    if ( axis[1][0] == 0.0 && axis[1][1] == 0.0 )
+        axis[1][0] = 1.0f;
+    Vec3Normalize(&axis[1][0]);
+    Vec3Cross((const float *)axis, &axis[1][0], &axis[2][0]);
+    if ( !Vec3IsNormalized(&axis[2][0]) )
     {
-        v3 = Vec3Length(&(*axis)[6]);
-        v4 = va("(%g %g %g) len %g", (*axis)[6], (*axis)[7], (*axis)[8], v3);
+        v3 = Vec3Length(&axis[2][0]);
+        v4 = va("(%g %g %g) len %g", axis[2][0], axis[2][1], axis[2][2], v3);
         if ( !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_view_mp.cpp",
                         1409,
@@ -1984,7 +2018,7 @@ void __cdecl LerpKillCamView(int localClientNum)
             if ( cgameGlob->killCamEntity != 1023 && cgameGlob->killCamFirstFrameRan )
             {
                 cent = CG_GetEntity(localClientNum, cgameGlob->killCamEntity);
-                if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 && cgameGlob->frametime > 0 )
+                if ( ((cent->flagBits >> 1) & 1) != 0 && cgameGlob->frametime > 0 )
                 {
                     entityVel[0] = cent->pose.origin[0] - cgameGlob->killCamPrevBombOrigin[0];
                     entityVel[1] = cent->pose.origin[1] - cgameGlob->killCamPrevBombOrigin[1];
@@ -2076,7 +2110,7 @@ static float CG_SP_SwayAngleNormalize180(float d)
 // 0x00794212) after the camera-mode origin and CG_SmoothCameraZ and before refdefViewAngles is copied from the
 // predicted player state's view angles. While pm_type is 6 (last stand) or 7 (being revived) and the game is not
 // paused, the offset drifts toward a goal with a speed accelerated by lastStandSwayAccel; when a step no longer
-// brings it closer, pitch and yaw get a new goal random() - lastStandSwayMaxDrift (SP random() 0x004AE500:
+// brings it closer, pitch and yaw get a new goal Com_Random01() - lastStandSwayMaxDrift (SP Com_Random01() 0x004AE500:
 // rand() * 1/32768, so the goal is in [-maxDrift, 1 - maxDrift)). Out of last stand everything is zeroed. The
 // offset is added to predictedPlayerState.viewangles (SP cg+0x8a4e4), which prediction rebuilds every frame.
 static void CG_SP_LastStandSway(cg_s *cgameGlob, CgSPClientExt *ext)
@@ -2087,7 +2121,7 @@ static void CG_SP_LastStandSway(cg_s *cgameGlob, CgSPClientExt *ext)
     int i;
 
     if ( (cgameGlob->predictedPlayerState.pm_type == 6 || cgameGlob->predictedPlayerState.pm_type == 7)
-        && cl_paused->current.value == 0.0f ) // SP compares the int dvar's value slot as a float
+        && cl_paused->current.value == 0.0f ) /* audit:dvar-ok */ // SP compares the int dvar's value slot as a float
     {
         float distNow = 0.0f;
         float distNext = 0.0f;
@@ -2294,6 +2328,9 @@ void __cdecl CG_CalcViewValues(int localClientNum)
             case CAM_EXTRACAM:
                 CG_CalcExtraCamViewValues(localClientNum);
                 break;
+            case CAM_TOP_DOWN: // zombies: Dead Ops Arcade (SP 0x00413b50)
+                CG_CalcTopDownViewValues(localClientNum);
+                break;
             }
             // zombies: SP CG_CalcViewValues (SP 0x00793fb0 +0x84) adds no error offset while linked (pm_type 1 or 10).
             const bool spLinkedView = zombiemode && zombiemode->current.enabled
@@ -2330,7 +2367,7 @@ void __cdecl CG_CalcViewValues(int localClientNum)
                 CG_OffsetVehicleGunner(localClientNum, cgameGlob);
                 break;
             default:
-                if (camMode != CAM_EXTRACAM && camMode != CAM_MISSILE)
+                if (camMode != CAM_EXTRACAM && camMode != CAM_MISSILE && camMode != CAM_TOP_DOWN)
                 {
                     if (camMode == CAM_RADIANT)
                     {
@@ -2804,7 +2841,7 @@ void CG_OffsetThirdPersonView(int localClientNum)
                 CG_GetEntity(localClientNum,
                     cgameGlob->predictedPlayerState.corpseIndex + 32);
 
-            if (((*((_DWORD *)cent + 201) >> 1) & 1) != 0)
+            if (((cent->flagBits >> 1) & 1) != 0)
             {
                 DObj *obj = Com_GetClientDObj(cent->nextState.number, localClientNum);
                 if (obj)
@@ -3687,17 +3724,17 @@ double __cdecl LookAtBothPoints(const float *point1, const float *point2, const 
     }
     Vec3NormalizeTo(lookDir, (float *)lookaxis);
     v7 = (*lookaxis)[0];
-    ((*lookaxis)[3]) = -((*lookaxis)[1]);
-    (*lookaxis)[4] = v7;
-    (*lookaxis)[5] = 0.0f;
-    if ( (*lookaxis)[3] == 0.0 && (*lookaxis)[4] == 0.0 )
-        (*lookaxis)[3] = 1.0f;
-    Vec3Normalize(&(*lookaxis)[3]);
-    Vec3Cross((const float *)lookaxis, &(*lookaxis)[3], &(*lookaxis)[6]);
-    if ( !Vec3IsNormalized(&(*lookaxis)[6]) )
+    (lookaxis[1][0]) = -((*lookaxis)[1]);
+    lookaxis[1][1] = v7;
+    lookaxis[1][2] = 0.0f;
+    if ( lookaxis[1][0] == 0.0 && lookaxis[1][1] == 0.0 )
+        lookaxis[1][0] = 1.0f;
+    Vec3Normalize(&lookaxis[1][0]);
+    Vec3Cross((const float *)lookaxis, &lookaxis[1][0], &lookaxis[2][0]);
+    if ( !Vec3IsNormalized(&lookaxis[2][0]) )
     {
-        v4 = Vec3Length(&(*lookaxis)[6]);
-        v5 = va("(%g %g %g) len %g", (*lookaxis)[6], (*lookaxis)[7], (*lookaxis)[8], v4);
+        v4 = Vec3Length(&lookaxis[2][0]);
+        v5 = va("(%g %g %g) len %g", lookaxis[2][0], lookaxis[2][1], lookaxis[2][2], v4);
         if ( !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_view_mp.cpp",
                         1481,
@@ -3888,7 +3925,7 @@ void __cdecl CG_UpdateThirdPerson(int localClientNum, bool forExtraCam)
     if ( (cgameGlob->nextSnap->ps.eFlags & 0x4000) != 0 && (cgameGlob->nextSnap->ps.otherFlags & 2) == 0 )
     {
         cent = CG_GetEntity(localClientNum, cgameGlob->nextSnap->ps.viewlocked_entNum);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+        if ( ((cent->flagBits >> 1) & 1) != 0 )
         {
             if ( CG_GetVehicleInfo(cent->nextState.vehicleState.vehicleInfoIndex)->remoteControl )
                 cgameGlob->renderingThirdPerson = TP_FOR_MODEL;
@@ -4064,7 +4101,7 @@ void __cdecl CG_UpdateRemoteControlEntityViewOffset(int localClientNum)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     vehicle = CG_GetEntity(localClientNum, cgameGlob->nextSnap->ps.viewlocked_entNum);
-    if ( ((*((unsigned int *)vehicle + 201) >> 1) & 1) != 0 )
+    if ( ((vehicle->flagBits >> 1) & 1) != 0 )
     {
         Vec3Lerp(
             vehicle->currentState.pos.trBase,
@@ -4573,7 +4610,7 @@ int CG_DrawActiveFrame(
                 __debugbreak();
             }
         }
-        Scr_IncTime(SCRIPTINSTANCE_CLIENT);
+        CG_AdvanceClientScriptClock(cgameGlob->time);
     }
 
     {
@@ -4861,7 +4898,7 @@ void __cdecl CG_CacheKillCamEntityPose(int localClientNum)
             __debugbreak();
         }
         cent = CG_GetEntity(localClientNum, cgameGlob->killCamLastEntityNum);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) == 0
+        if ( ((cent->flagBits >> 1) & 1) == 0
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_view_mp.cpp",
                         2534,
@@ -4909,7 +4946,7 @@ void __cdecl CG_CacheKillCamLookAtEntityOrigin(int localClientNum)
     if ( cgameGlob->killCamLookAtEntity != 1023 )
     {
         centTarget = CG_GetEntity(localClientNum, cgameGlob->killCamLookAtEntity);
-        if ( ((*((unsigned int *)centTarget + 201) >> 1) & 1) != 0 )
+        if ( ((centTarget->flagBits >> 1) & 1) != 0 )
         {
             if ( centTarget->pose.eType != 1
                 && !Assert_MyHandler(

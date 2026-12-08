@@ -7,6 +7,8 @@
 #include "r_model.h"
 #include "rb_stats.h"
 #include "r_staticmodelcache.h"
+#include "r_device.h"
+#include <stdlib.h>
 
 cmd_function_s R_Cmd_Screenshot_VAR;
 cmd_function_s R_Cmd_ScreenshotJpeg_VAR;
@@ -23,6 +25,17 @@ cmd_function_s R_ModelList_f_VAR;
 cmd_function_s RB_Stats_f_VAR;
 cmd_function_s R_StaticModelCacheStats_f_VAR;
 cmd_function_s R_StaticModelCacheFlush_f_VAR;
+cmd_function_s R_RhiStats_f_VAR;
+
+// 'rhi_stats' prints the graphics device's live objects, device memory and C heap once; 'rhi_stats <seconds>' repeats it
+// every so many seconds, 'rhi_stats 0' stops. Leak hunting: a count or size that keeps growing names the owner.
+static void R_RhiStats_f()
+{
+    if (Cmd_Argc() < 2)
+        Gfx_RequestDeviceStats(-1);
+    else
+        Gfx_RequestDeviceStats((int)(atof(Cmd_Argv(1)) * 1000.0));
+}
 
 void __cdecl R_RegisterCmds()
 {
@@ -41,6 +54,7 @@ void __cdecl R_RegisterCmds()
     Cmd_AddCommandInternal("gfx_stats", RB_Stats_f, &RB_Stats_f_VAR);
     Cmd_AddCommandInternal("r_smc_stats", R_StaticModelCacheStats_f, &R_StaticModelCacheStats_f_VAR);
     Cmd_AddCommandInternal("r_smc_flush", R_StaticModelCacheFlush_f, &R_StaticModelCacheFlush_f_VAR);
+    Cmd_AddCommandInternal("rhi_stats", R_RhiStats_f, &R_RhiStats_f_VAR);
 }
 
 void __cdecl R_Cmd_ApplyPicmip()

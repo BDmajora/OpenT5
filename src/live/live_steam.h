@@ -18,7 +18,7 @@ void __cdecl LiveSteam_ShowStore();
 void __cdecl LiveSteam_PopOverlayForSteamID(unsigned __int64 steamID);
 void __cdecl LiveSteam_Init();
 void __cdecl LiveSteam_TestFriends_f();
-FILE *LiveSteam_CreateSteamAppIdFile();
+void LiveSteam_CreateSteamAppIdFile();
 void __cdecl LiveSteam_Shutdown();
 void __cdecl LiveSteam_CheckForP2PMessages();
 void __cdecl LiveSteam_SendP2PMessage(unsigned __int64 uid, unsigned __int8 *payload, unsigned int payloadsize);

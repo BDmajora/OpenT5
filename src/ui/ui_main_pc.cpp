@@ -644,15 +644,15 @@ int __cdecl UI_GetServerStatusInfoScoreBoard(char *serverAddress, serverStatusIn
 
 void __cdecl UI_SortServerStatusScoreBoardInfo(serverStatusInfo_s *info)
 {
-    qsort(info->lines[1], info->numLines - 1, 0x20u, (int (__cdecl *)(const void *, const void *))ScoreBar_CompareScores);
+    qsort(info->lines[1], info->numLines - 1, sizeof(*(info->lines[1])), (int (__cdecl *)(const void *, const void *))ScoreBar_CompareScores);
 }
 
 int __cdecl ScoreBar_CompareScores(const char **sv1, const char **sv2)
 {
     int v2; // esi
 
-    v2 = atoi(sv2[3]);
-    return v2 - atoi(sv1[3]);
+    v2 = atoi(sv2[3]); // audit:size-ok elements are const char *[8] rows, indexed natively
+    return v2 - atoi(sv1[3]); // audit:size-ok elements are const char *[8] rows, indexed natively
 }
 
 void __cdecl UI_RefreshServers()
@@ -844,17 +844,17 @@ int __cdecl UI_GameType_HandleKey(int flags, int key, int resetMap)
     oldCount = UI_MapCountByGameType();
     if (key != 201)
     {
-        nextGameType = ui_netGameTypeName->current.integer + 1;
+        nextGameType = ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */ + 1;
         if (nextGameType >= sharedUiInfo.numGameTypes)
             goto LABEL_7;
-        if (ui_netGameTypeName->current.integer == 1)
+        if (ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */ == 1)
             nextGameType = 3;
     LABEL_14:
-        Dvar_SetInt((dvar_s*)ui_netGameTypeName, nextGameType);
+        Dvar_SetInt((dvar_s*)ui_netGameType, nextGameType);
         goto LABEL_15;
     }
-    nextGameType = ui_netGameTypeName->current.integer - 1;
-    if (ui_netGameTypeName->current.integer != 3)
+    nextGameType = ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */ - 1;
+    if (ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */ != 3)
     {
         if (nextGameType < 2)
             nextGameType = sharedUiInfo.numGameTypes - 1;
@@ -973,23 +973,23 @@ int __cdecl UI_JoinGameType_HandleKey(int flags, int key)
 
 int __cdecl UI_JoinMod_HandleKey(int flags, int key)
 {
-    const char *nextJoinMod; // [esp+0h] [ebp-4h]
     int nextJoinModa; // [esp+0h] [ebp-4h]
 
     if ( key != 200 && key != 201 && key != 13 && key != 191 )
         return 0;
     if ( key == 201 )
     {
+        // previous mod, wrapping from ALLMODS (-2) to the last one (the decompile read the int dvar and modCount,
+        // the int after modList, through char pointers)
         if ( ui_browserMod->current.integer - 1 >= -2 )
-            nextJoinMod = ui_browserMod->current.string;
+            nextJoinModa = ui_browserMod->current.integer - 1;
         else
-            nextJoinMod = sharedUiInfo.modList[63].modDescr;
-        nextJoinModa = (int)(nextJoinMod - 1);
+            nextJoinModa = sharedUiInfo.modCount - 1;
     }
     else
     {
         nextJoinModa = ui_browserMod->current.integer + 1;
-        if ( (const char *)nextJoinModa == sharedUiInfo.modList[63].modDescr )
+        if ( nextJoinModa == sharedUiInfo.modCount )
             nextJoinModa = -2;
     }
     if ( (nextJoinModa < -2 || nextJoinModa > 64)
@@ -1072,8 +1072,8 @@ void __cdecl UI_DrawGameType(
 {
     char *v6; // eax
 
-    if ( sharedUiInfo.gameTypes[ui_netGameTypeName->current.integer].gameType[8] )
-        v6 = UI_SafeTranslateString(&sharedUiInfo.gameTypes[ui_netGameTypeName->current.integer].gameType[8]);
+    if ( sharedUiInfo.gameTypes[ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */].gameType[8] )
+        v6 = UI_SafeTranslateString(&sharedUiInfo.gameTypes[ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */].gameType[8]);
     else
         v6 = UI_SafeTranslateString("EXE_ALL");
     UI_DrawText(
@@ -1214,12 +1214,12 @@ void __cdecl UI_DrawNetFilter(
 {
     const char **ServerFilter; // eax
     const char *v7; // eax
-    int filter; // [esp+1Ch] [ebp-Ch] BYREF
+    const char *filter[2]; // description and basedir: UI_GetServerFilter fills two pointers (the decompile typed this slot as one int)
     const char *pszTeanslation; // [esp+24h] [ebp-4h]
 
     if ( ui_serverFilterType < 0 || ui_serverFilterType > numServerFilters )
         ui_serverFilterType = 0;
-    ServerFilter = UI_GetServerFilter((const char **)&filter, ui_serverFilterType);
+    ServerFilter = UI_GetServerFilter(filter, ui_serverFilterType);
     v7 = va("EXE_SERVERFILTER %s", *ServerFilter);
     pszTeanslation = SEH_LocalizeTextMessage(v7, "server filter", LOCMSG_SAFE);
     UI_DrawText(
@@ -1265,20 +1265,28 @@ void __cdecl UI_DrawNetSource(
 
 Material *__cdecl UI_GetLevelShot(int index)
 {
-    if ( index < 0 || index >= sharedUiInfo.mapCount )
+    if (sharedUiInfo.mapCount <= 0)
+        return nullptr;
+    if (index < 0 || index >= sharedUiInfo.mapCount)
         index = 0;
-    if ( !sharedUiInfo.mapList[index].timeToBeat[31] )
-        sharedUiInfo.mapList[index].timeToBeat[31] = (int)Material_RegisterHandle(
-                                                                                                                (char *)&sharedUiInfo.mapList[index].mapPackTypeIndex,
-                                                                                                                3);
-    return (Material *)sharedUiInfo.mapList[index].timeToBeat[31];
+
+    auto &map = sharedUiInfo.mapList[index];
+    if (!map.levelShot)
+    {
+        Material *material = Material_RegisterHandle(map.imageName, 3);
+        if (Material_IsDefault(material) && map.mapLoadName[0])
+            material = Material_RegisterHandle(va("loadscreen_%s", map.mapLoadName), 3);
+        if (!Material_IsDefault(material))
+            map.levelShot = material;
+    }
+    return map.levelShot;
 }
 
 void __cdecl UI_DrawMapPreview(int contextIndex, const rectDef_s *rect, const float *color)
 {
-    Material *mtl; // [esp+20h] [ebp-4h]
-
-    mtl = UI_GetLevelShot(ui_currentNetMap->current.integer);
+    Material *mtl = UI_GetLevelShot(ui_currentNetMap->current.integer);
+    if (!mtl)
+        return;
     UI_DrawHandlePic(
         &scrPlaceView[contextIndex],
         rect->x,

@@ -566,7 +566,7 @@ void rigid_body_constraint_ragdoll::setup_constraint(pulse_sum_constraint_solver
                 p_m_b1_ud_limit_si = &this->m_joint_limits[0].m_b1_ud_limit_si_;
                 do
                 {
-                    phys_multiply(&b1_ud, &this->b1->m_mat, (const phys_vec3 *)(p_m_b1_ud_limit_si - 5));
+                    phys_multiply(&b1_ud, &this->b1->m_mat, &this->m_joint_limits[i].m_b1_ud_loc);
                     nb1_r_length = b1_ud.z * b2_axis.z + b1_ud.x * b2_axis.x + b1_ud.y * b2_axis.y;
                     v16 = nb1_r_length;
                     if (p_m_b1_ud_limit_si[1] >= (double)nb1_r_length)

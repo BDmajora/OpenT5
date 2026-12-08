@@ -562,7 +562,7 @@ void __cdecl AimAssist_UpdateScreenTargets(
         {
             target = &targetList[targetIndex];
             cent = CG_GetEntity(localClientNum, target->entIndex);
-            if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0
+            if ( ((cent->flagBits >> 1) & 1) != 0
                 && target->worldDistSqr <= (float)(aim_assist_min_target_distance->current.value
                                                                                  * aim_assist_min_target_distance->current.value) )
             {
@@ -670,7 +670,7 @@ char __cdecl AimAssist_ConvertToClipBounds(
     {
         __debugbreak();
     }
-    ClearBounds((float *)clipBounds, &(*clipBounds)[3]);
+    ClearBounds((float *)clipBounds, &clipBounds[1][0]);
     for ( ptIndex = 0; ptIndex < 8; ++ptIndex )
     {
         worldCorner[0] = (*bounds)[3 * (ptIndex & 1)];
@@ -678,17 +678,17 @@ char __cdecl AimAssist_ConvertToClipBounds(
         worldCorner[2] = (*bounds)[3 * ((ptIndex >> 2) & 1) + 2];
         MatrixTransformVector43(worldCorner, mtx, worldCornerRotated);
         if ( AimAssist_XfmWorldPointToClipSpace(aaGlob, worldCornerRotated, clipCorner) )
-            AddPointToBounds(clipCorner, (float *)clipBounds, &(*clipBounds)[3]);
+            AddPointToBounds(clipCorner, (float *)clipBounds, &clipBounds[1][0]);
     }
-    if ( (*clipBounds)[0] >= (*clipBounds)[3]
-        || (*clipBounds)[1] >= (*clipBounds)[4]
-        || (*clipBounds)[2] >= (*clipBounds)[5] )
+    if ( (*clipBounds)[0] >= clipBounds[1][0]
+        || (*clipBounds)[1] >= clipBounds[1][1]
+        || (*clipBounds)[2] >= clipBounds[1][2] )
     {
         return 0;
     }
     if ( (*clipBounds)[0] > 1.0 || (*clipBounds)[1] > 1.0 || (*clipBounds)[2] > 1.0 )
         return 0;
-    if ( (*clipBounds)[3] < -1.0 || (*clipBounds)[4] < -1.0 || (*clipBounds)[5] < 0.0 )
+    if ( clipBounds[1][0] < -1.0 || clipBounds[1][1] < -1.0 || clipBounds[1][2] < 0.0 )
         return 0;
     if ( (float)((*clipBounds)[0] - 1.0) < 0.0 )
         v21 = (*clipBounds)[0];
@@ -719,36 +719,36 @@ char __cdecl AimAssist_ConvertToClipBounds(
     else
         v8 = 0.0f;
     (*clipBounds)[2] = v8;
-    v15 = (*clipBounds)[3];
+    v15 = clipBounds[1][0];
     if ( (float)(v15 - 1.0) < 0.0 )
-        v16 = (*clipBounds)[3];
+        v16 = clipBounds[1][0];
     else
         v16 = 1.0f;
     if ( (float)(-1.0 - v15) < 0.0 )
         v7 = v16;
     else
         v7 = -1.0f;
-    (*clipBounds)[3] = v7;
-    v13 = (*clipBounds)[4];
+    clipBounds[1][0] = v7;
+    v13 = clipBounds[1][1];
     if ( (float)(v13 - 1.0) < 0.0 )
-        v14 = (*clipBounds)[4];
+        v14 = clipBounds[1][1];
     else
         v14 = 1.0f;
     if ( (float)(-1.0 - v13) < 0.0 )
         v6 = v14;
     else
         v6 = -1.0f;
-    (*clipBounds)[4] = v6;
-    v11 = (*clipBounds)[5];
+    clipBounds[1][1] = v6;
+    v11 = clipBounds[1][2];
     if ( (float)(v11 - 1.0) < 0.0 )
-        v12 = (*clipBounds)[5];
+        v12 = clipBounds[1][2];
     else
         v12 = 1.0f;
     if ( (float)(0.0 - v11) < 0.0 )
         v5 = v12;
     else
         v5 = 0.0f;
-    (*clipBounds)[5] = v5;
+    clipBounds[1][2] = v5;
     return 1;
 }
 
@@ -2058,7 +2058,7 @@ char __cdecl AimAssist_UpdateAutoMeleeTarget(AimAssistGlobals *aaGlob, int local
     else
     {
         cent = CG_GetEntity(localClientNum, aaGlob->autoMeleeTargetEnt);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) == 0 )
+        if ( ((cent->flagBits >> 1) & 1) == 0 )
             return 0;
         if ( !AimAssist_CalcAimPos(localClientNum, cent, 0, aimPos) )
             return 0;

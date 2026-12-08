@@ -1,44 +1,31 @@
 #pragma once
 
-#include <cstdint>
-#include <Windows.h>
-
+#include <DemonWare/bdCore/bdMemory/bdMemory.h>
 #include <DemonWare/bdCore/bdReference/bdReferencable.h>
 
-// ALL AISLOP, THIS DOESNT DESERVE ANY BETTER
-// 
-// ------------------------------------------------------------
-// bdLinkedList<T>
-// ------------------------------------------------------------
-
+// Doubly linked list of counted references to T with nodes from bdMemory.
 template <typename T>
 struct bdLinkedList
 {
+    // List entry holding one counted reference.
     struct Node
     {
-        // +0x00
+        // Counted reference stored in the node.
         bdReference<T> m_value;
-
-        // +0x0C
+        // Following node or null.
         Node *m_next;
-
-        // +0x10
+        // Preceding node or null.
         Node *m_prev;
     };
 
-    // +0x00
+    // First node or null.
     Node *m_head;
-
-    // +0x04
+    // Last node or null.
     Node *m_tail;
-
-    // +0x08
+    // Number of nodes.
     unsigned int m_size;
 
-    // --------------------------------------------------------
-    // ctor / dtor
-    // --------------------------------------------------------
-
+    // Creates an empty list.
     inline bdLinkedList()
         : m_head(nullptr)
         , m_tail(nullptr)
@@ -46,119 +33,84 @@ struct bdLinkedList
     {
     }
 
+    // Prevents copying a list that owns its nodes.
+    bdLinkedList(const bdLinkedList &) = delete;
+    // Prevents assigning a list that owns its nodes.
+    bdLinkedList &operator=(const bdLinkedList &) = delete;
+
+    // Releases every node.
     inline ~bdLinkedList()
     {
         clear();
     }
 
-    // --------------------------------------------------------
-    // removeAt
-    //  a2 = pointer to Node* slot holding the node to remove
-    // --------------------------------------------------------
-
+    // Unlinks and releases the node in slot and stores its successor in slot and returns slot.
     inline Node **removeAt(Node **slot)
     {
-        Node *node = *slot;
-        if (!node)
+        if (!slot || !*slot)
             return slot;
-
+        Node *node = *slot;
         *slot = node->m_next;
-
-        // unlink from head
-        if (node == m_head)
-            m_head = node->m_next;
-        else
+        if (node->m_prev)
             node->m_prev->m_next = node->m_next;
-
-        // unlink from tail
-        if (node == m_tail)
-            m_tail = node->m_prev;
         else
+            m_head = node->m_next;
+        if (node->m_next)
             node->m_next->m_prev = node->m_prev;
-
-        // destroy payload + free node
-        node->m_value.~bdReference<T>();
-        bdMemory::deallocate(node);
-
+        else
+            m_tail = node->m_prev;
+        releaseNode(node);
         --m_size;
-        return reinterpret_cast<Node **>(this);
+        return slot;
     }
 
-    // --------------------------------------------------------
-    // insertAfter
-    //  a2 = Node after which to insert (null = tail insert)
-    //  a3 = bdReference<T> source
-    // --------------------------------------------------------
-
-    inline int *insertAfter(Node *after, const bdReference<T> *value)
+    // Inserts a copy of value after the node after or at the tail when after is null and returns the new node or null.
+    inline Node *insertAfter(Node *after, const bdReference<T> *value)
     {
         Node *node = static_cast<Node *>(bdMemory::allocate(sizeof(Node)));
         if (!node)
-            return reinterpret_cast<int *>(this);
-
-        // copy bdReference<T>
-        *reinterpret_cast<void **>(&node->m_value) =
-            *reinterpret_cast<void *const *>(value);
-
-        if (*reinterpret_cast<void **>(&node->m_value))
-            InterlockedIncrement(
-                reinterpret_cast<volatile LONG *>(
-                    reinterpret_cast<char *>(*reinterpret_cast<void **>(&node->m_value)) + 4));
-
-        new (&node->m_value + 1) bdSecurityID(
-            reinterpret_cast<const bdSecurityID *>(
-                reinterpret_cast<const char *>(value) + 4));
-
-        // insertion logic
-        if (after)
-        {
-            node->m_next = after->m_next;
-            node->m_prev = after;
-
-            if (after->m_next)
-                after->m_next->m_prev = node;
-            else
-                m_tail = node;
-
-            after->m_next = node;
-        }
+            return nullptr;
+        node->m_value.m_ptr = nullptr;
+        if (value)
+            node->m_value = *value;
+        Node *prev = after ? after : m_tail;
+        node->m_prev = prev;
+        node->m_next = prev ? prev->m_next : nullptr;
+        if (prev)
+            prev->m_next = node;
         else
-        {
-            node->m_next = nullptr;
-            node->m_prev = m_tail;
-
-            if (m_tail)
-                m_tail->m_next = node;
-            else
-                m_head = node;
-
+            m_head = node;
+        if (node->m_next)
+            node->m_next->m_prev = node;
+        else
             m_tail = node;
-        }
-
         ++m_size;
-        return reinterpret_cast<int *>(this);
+        return node;
     }
 
-    // --------------------------------------------------------
-    // clear
-    // --------------------------------------------------------
-
+    // Releases every node and returns the number released.
     inline int clear()
     {
+        int released = 0;
         while (m_head)
         {
             Node *next = m_head->m_next;
-
-            m_head->m_value.~bdReference<T>();
-            bdMemory::deallocate(m_head);
-
+            releaseNode(m_head);
             m_head = next;
+            ++released;
         }
-
         m_tail = nullptr;
         m_size = 0;
-        return reinterpret_cast<int>(this);
+        return released;
+    }
+
+private:
+    // Drops the reference of node and frees it.
+    static void releaseNode(Node *node)
+    {
+        node->m_value = static_cast<T *>(nullptr);
+        bdMemory::deallocate(node);
     }
 };
 
-static_assert(sizeof(bdLinkedList<void *>) == 0x0C, "bdLinkedList size mismatch");
+LAYOUT32_ASSERT(sizeof(bdLinkedList<void *>) == 0x0C, "bdLinkedList size mismatch");

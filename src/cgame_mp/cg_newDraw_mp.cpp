@@ -3739,7 +3739,7 @@ void __cdecl CG_DrawPlayerTargetHighlights(int localClientNum, const rectDef_s *
     }
     clientNum = cgameGlob->clientNum;
     localClientInfo = &cgameGlob->bgs.clientinfo[clientNum];
-    if ( (cg_s *)((char *)cgameGlob + clientNum * 1480) == (cg_s *)-389096
+    if ( (cg_s *)((char *)cgameGlob + clientNum * 1480) == (cg_s *)-389096 // audit:size-ok decompiled null test of &clientinfo[n] (a pointer into the structure is never null): always false
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_newDraw_mp.cpp",
                     3728,
@@ -3754,14 +3754,14 @@ void __cdecl CG_DrawPlayerTargetHighlights(int localClientNum, const rectDef_s *
         for ( i = 0; i < 32; ++i )
         {
             cent = CG_GetEntity(localClientNum, i);
-            if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0
+            if ( ((cent->flagBits >> 1) & 1) != 0
                 && cent->nextState.number != cgameGlob->clientNum
                 && cent->nextState.eType == 1
                 && (cent->nextState.lerp.eFlags & 0x40000) == 0 )
             {
                 v5 = cent->nextState.clientNum;
                 client = &cgameGlob->bgs.clientinfo[v5];
-                if ( (cg_s *)((char *)cgameGlob + v5 * 1480) == (cg_s *)-389096
+                if ( (cg_s *)((char *)cgameGlob + v5 * 1480) == (cg_s *)-389096 // audit:size-ok decompiled null test of &clientinfo[n] (a pointer into the structure is never null): always false
                     && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_newDraw_mp.cpp",
                                 3753,
@@ -3850,7 +3850,7 @@ void __cdecl CG_DrawPlayerTargetHighlightsFriendly(
     if ( ShouldDrawPlayerTargetHighlights(localClientNum, cgameGlob) )
     {
         cent = CG_GetEntity(localClientNum, cgameGlob->clientNum);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0
+        if ( ((cent->flagBits >> 1) & 1) != 0
             && cent->nextState.eType == 1
             && (cent->nextState.lerp.eFlags & 0x40000) == 0 )
         {
@@ -4585,85 +4585,59 @@ void    CG_DrawPlayerStance(
                 float scale,
                 int textStyle)
 {
-    double v7; // xmm0_8
-    long double v8; // [esp+1Ch] [ebp-5Ch]
-    float v9; // [esp+2Ch] [ebp-4Ch]
-    const char *v10; // [esp+30h] [ebp-48h]
-    float deltaTime; // [esp+34h] [ebp-44h] BYREF
-    float halfWidth; // [esp+38h] [ebp-40h]
-    const char *proneStr; // [esp+3Ch] [ebp-3Ch]
-    float drawColor[4]; // [esp+40h] [ebp-38h] BYREF
-    float y; // [esp+50h] [ebp-28h]
-    const cgs_t *x; // [esp+54h] [ebp-24h]
-    const cgs_t *cgs; // [esp+58h] [ebp-20h]
-    double fadeAlpha; // [esp+5Ch] [ebp-1Ch]
-    float v19; // [esp+64h] [ebp-14h]
-    cg_s *cgameGlob; // [esp+68h] [ebp-10h]
-    //int v21; // [esp+6Ch] [ebp-Ch]
-    //void *v22; // [esp+70h] [ebp-8h]
-    //void *retaddr; // [esp+78h] [ebp+0h]
-    //
-    //v21 = a1;
-    //v22 = retaddr;
-    cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-    v19 = hud_fade_stance->current.value * 1000.0;
-    //fadeAlpha = DOUBLE_9_313225746154785eN10;
-    fadeAlpha = 9.313225746154785e-10;
-    cgs = (const cgs_t *)(int)(v19 + 9.313225746154785e-10);
-    x = cgs;
-    y = CG_FadeHudMenu(localClientNum, hud_fade_stance, cgameGlob->stanceFadeTime, (int)cgs);
-    if ( y != 0.0 )
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    const int fadeDurationMsec = (int)(hud_fade_stance->current.value * 1000.0f + 9.313225746154785e-10f);
+    const float fadeAlpha = CG_FadeHudMenu(localClientNum, hud_fade_stance, cgameGlob->stanceFadeTime, fadeDurationMsec);
+    if ( fadeAlpha == 0.0f )
+        return;
+
+    if ( cg_hudStanceHintPrints->current.enabled )
     {
-        if ( cg_hudStanceHintPrints->current.enabled )
-        {
-            if ( cgameGlob->lastStance != (cgameGlob->predictedPlayerState.pm_flags & 3) )
-                cgameGlob->lastStanceChangeTime = cgameGlob->time;
-        }
-        else
-        {
-            cgameGlob->lastStanceChangeTime = 0;
-        }
-        cgameGlob->lastStance = cgameGlob->predictedPlayerState.pm_flags & 3;
-        //LODWORD(drawColor[3]) = CG_GetLocalClientStaticGlobals(localClientNum);
-        drawColor[2] = (float)((float)((float)(compassSize->current.value - 1.0) * CG_GetLocalClientStaticGlobals(localClientNum)->compassWidth)
-                                                 * 0.69999999)
-                                 + rect->x;
-        drawColor[1] = rect->y;
-        //BLOPS_NULLSUB((jpeg_decompress_struct *)&drawColor[2]);
-        deltaTime = *color;
-        halfWidth = color[1];
-        proneStr = (const char *)*((unsigned int *)color + 2);
-        if ( (cgameGlob->predictedPlayerState.pm_flags & 0x1000) != 0 && cgameGlob->proneBlockedEndTime < cgameGlob->time )
-            cgameGlob->proneBlockedEndTime = cgameGlob->time + 1500;
-        if ( cgameGlob->proneBlockedEndTime > cgameGlob->time )
-        {
-            if ( BG_WeaponBlocksProne(cgameGlob->predictedPlayerState.weapon) )
-                v10 = UI_SafeTranslateString("CGAME_PRONE_BLOCKED_WEAPON");
-            else
-                v10 = UI_SafeTranslateString("CGAME_PRONE_BLOCKED");
-            v9 = (float)UI_TextWidth(v10, 0, font, scale) * 0.5;
-            v7 = (float)((float)((float)((float)(cgameGlob->proneBlockedEndTime - cgameGlob->time) / 1500.0) * 540.0) * 0.017453292);
-            //__libm_sse2_sin(v8);
-            //*(float *)&v7 = v7;
-            drawColor[0] = fabs(sin(v7));
-            UI_DrawText(
-                &scrPlaceView[localClientNum],
-                (char*)v10,
-                0x7FFFFFFF,
-                font,
-                (-(v9)),
-                cg_hudProneY->current.value,
-                7,
-                3,
-                scale,
-                &deltaTime,
-                textStyle);
-        }
-        if ( cg_hudStanceHintPrints->current.enabled && cgameGlob->lastStanceChangeTime + 3000 > cgameGlob->time )
-            CG_DrawStanceHintPrints(localClientNum, rect, drawColor[2], color, y, font, scale, textStyle);
-        drawColor[0] = color[3] * y;
-        CG_DrawStanceIcon(localClientNum, rect, &deltaTime, drawColor[2], drawColor[1], y);
+        if ( cgameGlob->lastStance != (cgameGlob->predictedPlayerState.pm_flags & 3) )
+            cgameGlob->lastStanceChangeTime = cgameGlob->time;
     }
+    else
+    {
+        cgameGlob->lastStanceChangeTime = 0;
+    }
+    cgameGlob->lastStance = cgameGlob->predictedPlayerState.pm_flags & 3;
+
+    const float x = (float)((float)(compassSize->current.value - 1.0) * CG_GetLocalClientStaticGlobals(localClientNum)->compassWidth * 0.69999999f)
+                  + rect->x;
+    const float y = rect->y;
+
+    // Colour handed to the text and icon draws: the caller's RGB, with alpha set per draw below.
+    float drawColor[4] = { color[0], color[1], color[2], color[3] };
+
+    if ( (cgameGlob->predictedPlayerState.pm_flags & 0x1000) != 0 && cgameGlob->proneBlockedEndTime < cgameGlob->time )
+        cgameGlob->proneBlockedEndTime = cgameGlob->time + 1500;
+    if ( cgameGlob->proneBlockedEndTime > cgameGlob->time )
+    {
+        const char *blockedText;
+        if ( BG_WeaponBlocksProne(cgameGlob->predictedPlayerState.weapon) )
+            blockedText = UI_SafeTranslateString("CGAME_PRONE_BLOCKED_WEAPON");
+        else
+            blockedText = UI_SafeTranslateString("CGAME_PRONE_BLOCKED");
+        const float halfWidth = (float)UI_TextWidth(blockedText, 0, font, scale) * 0.5f;
+        const double phase = (float)((float)((float)(cgameGlob->proneBlockedEndTime - cgameGlob->time) / 1500.0f) * 540.0f) * 0.017453292f;
+        drawColor[3] = (float)fabs(sin(phase));
+        UI_DrawText(
+            &scrPlaceView[localClientNum],
+            (char*)blockedText,
+            0x7FFFFFFF,
+            font,
+            -halfWidth,
+            cg_hudProneY->current.value,
+            7,
+            3,
+            scale,
+            drawColor,
+            textStyle);
+    }
+    if ( cg_hudStanceHintPrints->current.enabled && cgameGlob->lastStanceChangeTime + 3000 > cgameGlob->time )
+        CG_DrawStanceHintPrints(localClientNum, rect, x, color, fadeAlpha, font, scale, textStyle);
+    drawColor[3] = color[3] * fadeAlpha;
+    CG_DrawStanceIcon(localClientNum, rect, drawColor, x, y, fadeAlpha);
 }
 
 void __cdecl CG_DrawStanceIcon(
@@ -5078,6 +5052,8 @@ void    CG_DrawCursorhint(
                         scrPlace = &scrPlaceView[localClientNum];
                         if (cgameGlob->cursorHintIcon == 3)
                         {
+                            if (!displayString || !*displayString)
+                                return; // The trigger supplies no icon or text. Script HUD hints may draw separately.
                             length = (float)UI_TextWidth(displayString, 0, font, fontscale);
                             height = (float)UI_TextHeight(font, fontscale);
                             x = (float)((float)((float)(rect->w + scale) + length) * -0.5) - rect->x;
@@ -5690,7 +5666,7 @@ double __cdecl CG_GetClosestTargetToGuidedMissile(int localClientNum)
     }
     clientNum = cgameGlob->clientNum;
     localClientInfo = &cgameGlob->bgs.clientinfo[clientNum];
-    if ( (const cg_s *)((char *)cgameGlob + clientNum * 1480) == (const cg_s *)-389096
+    if ( (const cg_s *)((char *)cgameGlob + clientNum * 1480) == (const cg_s *)-389096 // audit:size-ok decompiled null test of &clientinfo[n] (a pointer into the structure is never null): always false
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_newDraw_mp.cpp",
                     2138,
@@ -5704,14 +5680,14 @@ double __cdecl CG_GetClosestTargetToGuidedMissile(int localClientNum)
     for ( i = 0; i < 32; ++i )
     {
         cent = CG_GetEntity(localClientNum, i);
-        if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0
+        if ( ((cent->flagBits >> 1) & 1) != 0
             && cent->nextState.number != cgameGlob->clientNum
             && cent->nextState.eType == 1
             && (cent->nextState.lerp.eFlags & 0x40000) == 0 )
         {
             v2 = cent->nextState.clientNum;
             client = &cgameGlob->bgs.clientinfo[v2];
-            if ( (const cg_s *)((char *)cgameGlob + v2 * 1480) == (const cg_s *)-389096
+            if ( (const cg_s *)((char *)cgameGlob + v2 * 1480) == (const cg_s *)-389096 // audit:size-ok decompiled null test of &clientinfo[n] (a pointer into the structure is never null): always false
                 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_newDraw_mp.cpp", 2160, 0, "%s", "client") )
             {
                 __debugbreak();

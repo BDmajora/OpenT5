@@ -176,7 +176,7 @@ int __cdecl R_GetPointLightPartitions(GfxLight *visibleLights)
     for ( lightIndex = 0; lightIndex < visibleCount; ++lightIndex )
     {
         memcpy(&visibleLights[lightIndex], addedLights[lightIndex], sizeof(GfxLight));
-        scene.visLightShadow[lightIndex - 4].drawSurfCount = 0;
+        scene.visLight[lightIndex].drawSurfCount = 0; // was visLightShadow[lightIndex - 4]: the array just before
     }
     for ( lightShadowIndex = 0; (unsigned int)lightShadowIndex < 2; ++lightShadowIndex )
         scene.visLightShadow[lightShadowIndex].drawSurfCount = 0;
@@ -323,28 +323,28 @@ void __cdecl R_CalcSpotLightPlanes(const GfxLight *light, float dynamicSpotLight
     R_ComputeSpotLightCrossDirs(light, crossDirs);
     fSin = sqrtf(1.0 - (float)(light->cosHalfFovOuter * light->cosHalfFovOuter));
     R_CalcPlaneFromCosSinPointDirs(
-        &(*planes)[4],
+        &planes[1][0],
         light->cosHalfFovOuter,
         -fSin,
         light->origin,
         lightDirection,
         crossDirs[0]);
     R_CalcPlaneFromCosSinPointDirs(
-        &(*planes)[8],
+        &planes[2][0],
         light->cosHalfFovOuter,
         -fSin,
         light->origin,
         lightDirection,
         crossDirs[1]);
     R_CalcPlaneFromCosSinPointDirs(
-        &(*planes)[12],
+        &planes[3][0],
         -light->cosHalfFovOuter,
         -fSin,
         light->origin,
         lightDirection,
         crossDirs[0]);
     R_CalcPlaneFromCosSinPointDirs(
-        &(*planes)[16],
+        &planes[4][0],
         light->cosHalfFovOuter,
         -fSin,
         light->origin,
@@ -354,7 +354,7 @@ void __cdecl R_CalcSpotLightPlanes(const GfxLight *light, float dynamicSpotLight
     origin[0] = (float)(radius * lightDirection[0]) + light->origin[0];
     origin[1] = (float)(radius * lightDirection[1]) + light->origin[1];
     origin[2] = (float)(radius * lightDirection[2]) + light->origin[2];
-    R_CalcPlaneFromPointDir(&(*planes)[20], origin, lightDirection);
+    R_CalcPlaneFromPointDir(&planes[5][0], origin, lightDirection);
 }
 
 void __cdecl R_CalcPlaneFromPointDir(float *plane, const float *origin, const float *dir)
@@ -380,9 +380,9 @@ void __cdecl R_ComputeSpotLightCrossDirs(const GfxLight *light, float (*crossDir
     (*crossDirs)[1] = 0.0f;
     (*crossDirs)[2] = 0.0f;
     (*crossDirs)[bestCrossAxis] = 1.0f;
-    Vec3Cross(light->dir, (const float *)crossDirs, &(*crossDirs)[3]);
-    Vec3Normalize(&(*crossDirs)[3]);
-    Vec3Cross(&(*crossDirs)[3], light->dir, (float *)crossDirs);
+    Vec3Cross(light->dir, (const float *)crossDirs, &crossDirs[1][0]);
+    Vec3Normalize(&crossDirs[1][0]);
+    Vec3Cross(&crossDirs[1][0], light->dir, (float *)crossDirs);
     Vec3Normalize((float *)crossDirs);
 }
 
@@ -416,8 +416,8 @@ void __cdecl R_GetBspLightSurfs(const GfxLight *visibleLights, int visibleCount)
     {
         __debugbreak();
     }
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)surfData);
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&surfData[1]);
+    R_InitBspDrawSurf(&surfData[0].delayedCmdBuf);
+    R_InitBspDrawSurf(&surfData[1].delayedCmdBuf);
     for ( lightIndex = 0; lightIndex < visibleCount; ++lightIndex )
     {
         light = &visibleLights[lightIndex];
@@ -535,7 +535,7 @@ int __cdecl R_AllowBspSpotLightShadows(int surfIndex, void *__formal)
 
 int __cdecl R_AllowBspSpotLight(int surfIndex, void *bspLightCallbackAsVoid)
 {
-    if (*(_BYTE *)(*(_DWORD *)bspLightCallbackAsVoid + surfIndex))
+    if (static_cast<const BspSpotLightCallback *>(bspLightCallbackAsVoid)->surfaceVisData[surfIndex])
         return BoxInPlanes(
             scene.dynamicSpotLightPlanes,
             6u,
@@ -576,7 +576,7 @@ void __cdecl R_GetStaticModelLightSurfs(const GfxLight *visibleLights, int visib
     {
         __debugbreak();
     }
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&shadowSurfData);
+    R_InitBspDrawSurf(&shadowSurfData.delayedCmdBuf);
     g_staticModelLightCallback.smodelVisData = rgp.world->dpvs.smodelVisData[0];
     lodData = rgp.world->dpvs.lodData;
     for ( lightIndex = 0; lightIndex < visibleCount; ++lightIndex )
@@ -1286,7 +1286,7 @@ int __cdecl R_EmitPointLightPartitionSurfs(
         drawSurfCount = frontEndDataOut->drawSurfCount - firstDrawSurf;
         if ( drawSurfCount )
         {
-            memcpy(partition, light, 0x170u);
+            memcpy(&partition->light, light, sizeof(partition->light));
             partition->info.drawSurfs = &frontEndDataOut->drawSurfs[firstDrawSurf];
             partitions[partitionCount++].info.drawSurfCount = drawSurfCount;
         }

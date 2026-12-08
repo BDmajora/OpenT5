@@ -35,12 +35,43 @@ static const SPEntitySaveField s_entityExtFields[] = {
     XF(script_linkname, 1), XF(activator, 3), XF(soundNotify, 1)
 };
 #undef XF
-static const SPEntitySaveField s_tagFields[] = { {0, 4, 2}, {4, 4, 2}, {8, 2, 1} };
-static_assert(sizeof(gentity_s) == 0x2F8, "DERIVED entity image");
-static_assert(sizeof(gentitySpExt) == 0x20, "DERIVED entity extension image");
-static_assert(sizeof(tagInfo_s) == 0x70 && offsetof(tagInfo_s, name) == 8, "DERIVED tag image");
-static_assert(sizeof(scripted_anim_sp_t) == 0x64, "SP type 16 has no pointer fields");
-static_assert(sizeof(PathLinkInfo) == 8 && offsetof(PathLinkInfo, next) == 6, "DERIVED disconnected link");
+static const SPEntitySaveField s_tagFields[] = {
+    { offsetof(tagInfo_s, parent), sizeof(((tagInfo_s *)0)->parent), 2 },
+    { offsetof(tagInfo_s, next), sizeof(((tagInfo_s *)0)->next), 2 },
+    { offsetof(tagInfo_s, name), sizeof(((tagInfo_s *)0)->name), 1 }
+};
+
+// A saved reference field keeps the width of the member it replaces: handles (3, 7) and integers (18) are
+// 32-bit, strings/object ids (1, 11) and model indices (17) are 16-bit, every other type is a native pointer.
+// The saved value is a one-based index; it is zero-extended into the whole pointer slot so the image never
+// carries raw process pointer bits.
+static unsigned SP_FieldSlotSize(int type)
+{
+    switch (type)
+    {
+    case 1: case 11: case 17: return 2;
+    case 3: case 7: case 18: return 4;
+    default: return sizeof(void *);
+    }
+}
+
+static void SP_StoreSlot(unsigned char *at, unsigned value)
+{
+    const uintptr_t wide = value;
+    memcpy(at, &wide, sizeof(wide));
+}
+
+static unsigned SP_LoadSlot(const unsigned char *at)
+{
+    uintptr_t wide;
+    memcpy(&wide, at, sizeof(wide));
+    return (unsigned)wide;
+}
+LAYOUT32_ASSERT(sizeof(gentity_s) == 0x2F8, "DERIVED entity image");
+LAYOUT32_ASSERT(sizeof(gentitySpExt) == 0x20, "DERIVED entity extension image");
+LAYOUT32_ASSERT(sizeof(tagInfo_s) == 0x70 && offsetof(tagInfo_s, name) == 8, "DERIVED tag image");
+LAYOUT32_ASSERT(sizeof(scripted_anim_sp_t) == 0x64, "SP type 16 has no pointer fields");
+LAYOUT32_ASSERT(sizeof(PathLinkInfo) == 8 && offsetof(PathLinkInfo, next) == 6, "DERIVED disconnected link");
 static_assert(ARRAY_COUNT(((gentity_s *)0)->attachModelNames) == 19, "DERIVED attachments");
 
 static void SP_CheckEntityFields(const SPEntitySaveField *fields, unsigned count, unsigned size)
@@ -48,9 +79,8 @@ static void SP_CheckEntityFields(const SPEntitySaveField *fields, unsigned count
     // The EXE table is not sorted. Validate bounds and pairwise non-overlap without reordering it.
     for (unsigned i = 0; i < count; ++i)
     {
-        iassert(fields[i].size == (fields[i].type == 1 || fields[i].type == 11 || fields[i].type == 17 ? 2 : 4));
-        iassert(fields[i].type != 18 || fields[i].size == 4);
-        iassert(fields[i].offset + fields[i].size <= size);
+        iassert(fields[i].size == SP_FieldSlotSize(fields[i].type));
+                iassert(fields[i].offset + fields[i].size <= size);
         for (unsigned j = 0; j < i; ++j)
             iassert(fields[i].offset >= fields[j].offset + fields[j].size
                 || fields[j].offset >= fields[i].offset + fields[i].size);
@@ -75,15 +105,16 @@ static void *SP_EntityFieldBase(int type, unsigned *stride, unsigned *count)
     return nullptr;
 }
 
-static int SP_EntityReferenceIndex(int type, const void *pointer)
+static int SP_EntityReferenceIndex(int type, const void *pointer, unsigned fieldOffset = 0)
 {
     if (!pointer)
         return 0;
     unsigned stride, count;
     const unsigned char *base = (const unsigned char *)SP_EntityFieldBase(type, &stride, &count);
-    const unsigned delta = (unsigned)pointer - (unsigned)base;
+    const unsigned delta = (uintptr_t)pointer - (uintptr_t)base;
     if (!base || delta % stride || delta / stride >= count)
-        Com_Error(ERR_DROP, "WriteField1: reference type %i out of range", type);
+        Com_Error(ERR_DROP, "WriteField1: reference type %i out of range (field offset %u, %p not in a %u x %u array at %p)",
+            type, fieldOffset, pointer, count, stride, (const void *)base);
     return delta / stride + 1;
 }
 
@@ -137,7 +168,7 @@ static unsigned short Scr_LoadObjectIndex(unsigned int index)
 // the one-based index of an 8-byte entry in its flat animscript lists (0x01C79B64, at most 0x260), or
 // -1 for the record's own AnimScriptSpecific (SP actor +0xDD0). KB lists are per species.
 static const unsigned SP_ANIMSCRIPTS_PER_LIST = sizeof(AnimScriptList) / sizeof(scr_animscript_t);
-static_assert(sizeof(AnimScriptList) % sizeof(scr_animscript_t) == 0, "DERIVED animscript index");
+LAYOUT32_ASSERT(sizeof(AnimScriptList) % sizeof(scr_animscript_t) == 0, "DERIVED animscript index");
 
 static int SP_SaveAnimScript(const scr_animscript_t *script, const unsigned char *record)
 {
@@ -193,10 +224,10 @@ static void SP_WriteStruct(const SPEntitySaveField *fields, unsigned count,
         else if (field.type == 14)
         {
             XAnimTree_s *tree = *(XAnimTree_s **)at;
-            *(int *)at = tree ? Scr_GetAnimsIndex(XAnimGetAnims(tree), SCRIPTINSTANCE_SERVER) : 0;
+            SP_StoreSlot(at, tree ? Scr_GetAnimsIndex(XAnimGetAnims(tree), SCRIPTINSTANCE_SERVER) : 0);
         }
         else if (field.type == 15)
-            *(int *)at = *(void **)at != nullptr;
+            SP_StoreSlot(at, *(void **)at != nullptr);
         else if (field.type == 7)
         {
             // SP 0x007E9F0A: the one-based sentient number as an int (clears infoIndex).
@@ -208,11 +239,11 @@ static void SP_WriteStruct(const SPEntitySaveField *fields, unsigned count,
         else if (field.type == 11)
             *(unsigned short *)at = Scr_SaveObjectIndex(*(unsigned short *)at);
         else if (field.type == 12)
-            *(int *)at = SP_SaveAnimScript(*(scr_animscript_t **)at, (const unsigned char *)source);
+            SP_StoreSlot(at, (unsigned)SP_SaveAnimScript(*(scr_animscript_t **)at, (const unsigned char *)source));
         else if (field.type == 13)
-            *(int *)at = Path_SaveNode(*(pathnode_t **)at);
+            SP_StoreSlot(at, (unsigned)Path_SaveNode(*(pathnode_t **)at));
         else
-            *(int *)at = SP_EntityReferenceIndex(field.type, *(void **)at);
+            SP_StoreSlot(at, (unsigned)SP_EntityReferenceIndex(field.type, *(void **)at, field.offset));
     }
     MemFile_WriteData(memFile, size, image);
     for (unsigned i = 0; i < count; ++i)
@@ -267,12 +298,12 @@ static void SP_ReadEntityStruct(const SPEntitySaveField *fields, unsigned count,
         }
         else if (field.type == 14)
         {
-            const int index = *(int *)at;
+            const int index = (int)SP_LoadSlot(at);
             *(XAnimTree_s **)at = index ? Com_XAnimCreateSmallTree(Scr_GetAnims(index, SCRIPTINSTANCE_SERVER)) : nullptr;
         }
         else if (field.type == 15)
         {
-            if (*(int *)at)
+            if (SP_LoadSlot(at))
             {
                 *(tagInfo_s **)at = (tagInfo_s *)MT_Alloc(sizeof(tagInfo_s), 17, SCRIPTINSTANCE_SERVER);
                 SP_ReadEntityStruct(s_tagFields, ARRAY_COUNT(s_tagFields), *(tagInfo_s **)at, sizeof(tagInfo_s), memFile);
@@ -291,11 +322,11 @@ static void SP_ReadEntityStruct(const SPEntitySaveField *fields, unsigned count,
         else if (field.type == 11)
             *(unsigned short *)at = Scr_LoadObjectIndex(*(unsigned short *)at);
         else if (field.type == 12)
-            *(scr_animscript_t **)at = SP_LoadAnimScript(*(int *)at, (unsigned char *)dest);
+            *(scr_animscript_t **)at = SP_LoadAnimScript((int)SP_LoadSlot(at), (unsigned char *)dest);
         else if (field.type == 13)
-            *(pathnode_t **)at = Path_LoadNode(*(unsigned int *)at);
+            *(pathnode_t **)at = Path_LoadNode(SP_LoadSlot(at));
         else
-            *(void **)at = SP_EntityReference(field.type, *(int *)at);
+            *(void **)at = SP_EntityReference(field.type, (int)SP_LoadSlot(at));
     }
 }
 

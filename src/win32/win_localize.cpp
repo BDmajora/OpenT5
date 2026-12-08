@@ -33,21 +33,23 @@ int Win_InitLocalization()
     }
 
     size = FS_FileGetFileSize(fp);
-    if (size >= 4096
-        && !Assert_MyHandler(
-            "C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_localize.cpp",
-            39,
-            0,
-            "%s",
-            "size < LANGUAGE_BUF_SIZE"))
+    if (size < 0 || size >= static_cast<int>(sizeof(language_buffer)))
     {
-        __debugbreak();
+        FS_FileClose(fp);
+        return 0;
     }
     localization.language = language_buffer;
     sizea = FS_FileRead(language_buffer, size, fp);
     FS_FileClose(fp);
     if (sizea)
     {
+        // The file was opened in text mode, which the Windows CRT reads with CRLF translated to LF; other C libraries leave
+        // the CR in place (and it ends up in every language-dependent path, "english\r"). Do the translation here.
+        int kept = 0;
+        for (int read = 0; read < sizea; ++read)
+            if (!(language_buffer[read] == '\r' && read + 1 < sizea && language_buffer[read + 1] == '\n'))
+                language_buffer[kept++] = language_buffer[read];
+        sizea = kept;
         localization.language[sizea] = 0;
         lang = 0;
         for (i = 0; localization.language[i]; ++i)

@@ -86,7 +86,7 @@ struct alignas(16) hybrid_vector // sizeof=0x10
 {                                                                             // XREF: colgeom_visitor_t/r
         float4 vec;                                                 // XREF: AimTarget_IsTargetVisible+1B/w
 };
-static_assert(sizeof(hybrid_vector) == 16);
+LAYOUT32_ASSERT(sizeof(hybrid_vector) == 16);
 
 struct orientation_t // sizeof=0x30
 {                                                                             // XREF: .rdata:orientation_t const orIdentity/r
@@ -94,7 +94,7 @@ struct orientation_t // sizeof=0x30
     float axis[3][3];                                     // XREF: CG_Laser_Add(centity_s *,DObj *,cpose_t *,float const * const,LaserOwnerEnum)+50/o
 };
 
-double __cdecl random();
+double __cdecl Com_Random01();
 double __cdecl crandom();
 void __cdecl GaussianRandom(float *f0, float *f1);
 unsigned int __cdecl RandWithSeed(int *seed);
@@ -305,11 +305,11 @@ inline void MatrixTransformVector(const float *in1, const float (*in2)[3], float
 {
     iassert(in1 != out);
 
-    out[0] = (float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)(*in2)[3])) + (float)(in1[2] * (float)(*in2)[6]);
-    out[1] = (float)((float)(*in1 * (float)(*in2)[1]) + (float)(in1[1] * (float)(*in2)[4]))
-        + (float)(in1[2] * (float)(*in2)[7]);
-    out[2] = (float)((float)(*in1 * (float)(*in2)[2]) + (float)(in1[1] * (float)(*in2)[5]))
-        + (float)(in1[2] * (float)(*in2)[8]);
+    out[0] = (float)((float)(*in1 * in2[0][0]) + (float)(in1[1] * (float)in2[1][0])) + (float)(in1[2] * (float)in2[2][0]);
+    out[1] = (float)((float)(*in1 * (float)in2[0][1]) + (float)(in1[1] * (float)in2[1][1]))
+        + (float)(in1[2] * (float)in2[2][1]);
+    out[2] = (float)((float)(*in1 * (float)in2[0][2]) + (float)(in1[1] * (float)in2[1][2]))
+        + (float)(in1[2] * (float)in2[2][2]);
 }
 
 inline void __cdecl MatrixTransposeTransformVector(const float *in1, const float (*in2)[3], float *out)
@@ -319,11 +319,11 @@ inline void __cdecl MatrixTransposeTransformVector(const float *in1, const float
     {
         __debugbreak();
     }
-    *out = (float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)(*in2)[1])) + (float)(in1[2] * (float)(*in2)[2]);
-    out[1] = (float)((float)(*in1 * (float)(*in2)[3]) + (float)(in1[1] * (float)(*in2)[4]))
-        + (float)(in1[2] * (float)(*in2)[5]);
-    out[2] = (float)((float)(*in1 * (float)(*in2)[6]) + (float)(in1[1] * (float)(*in2)[7]))
-        + (float)(in1[2] * (float)(*in2)[8]);
+    *out = (float)((float)(*in1 * in2[0][0]) + (float)(in1[1] * (float)in2[0][1])) + (float)(in1[2] * (float)in2[0][2]);
+    out[1] = (float)((float)(*in1 * (float)in2[1][0]) + (float)(in1[1] * (float)in2[1][1]))
+        + (float)(in1[2] * (float)in2[1][2]);
+    out[2] = (float)((float)(*in1 * (float)in2[2][0]) + (float)(in1[1] * (float)in2[2][1]))
+        + (float)(in1[2] * (float)in2[2][2]);
 }
 /*
 ===========================================================================

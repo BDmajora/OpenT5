@@ -1,0 +1,332 @@
+// Generated layout, edit freely: a mod folder (fs_game) can ship its own ui/zm_lobby.menu to replace this page.
+// Same frame, fonts and row style as the retail map list (levels_zombie). Rows and text come from dvars that the
+// bo1_zm_* commands fill (src/ui/ui_zm_pages.cpp).
+{
+	menuDef
+	{
+		name "zm_lobby"
+		rect 0 0 640 480 0 0
+		focuscolor 1 1 1 1
+		onOpen { setdvar ui_zombiemode 1; setLocalVarInt ui_highlight 1; setLocalVarString ui_choicegroup "zmlobby"; focusfirst; play uin_navigation_menu_lg_open; }
+		onESC { play uin_navigation_menu_lg_close; close self; open zm_maps; }
+		itemDef
+		{
+			style 10
+			rect -294.415 -198.5 588.83 397 2 2
+			background "menu_zombie_lobby_frame_outer_ingame"
+			forecolor 1 1 1 1
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -284.415 -188.5 568.83 377 2 2
+			background "menu_zom_lobby_blood_big01"
+			forecolor 0.8 0 0 0.125
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -269.415 -186.5 200 20 2 2
+			textfont 6
+			textalign 4
+			textscale 0.5
+			forecolor 1 1 1 1
+			exp text( "SOLO GAME" )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -125 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarInt( "ui_zm_lobby_playable" ) == 1 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -125 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 1 && localvarstring( "ui_choicegroup" ) == "zmlobby" && dvarInt( "ui_zm_lobby_playable" ) == 1 )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_start"
+			type 3
+			rect -270 -125 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( "START GAME" )
+			visible when( dvarInt( "ui_zm_lobby_playable" ) == 1 )
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 1; setLocalVarString ui_choicegroup "zmlobby";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_start"; exec "set arcademode_lives 2; set arcademode_combined_score 0"; close self; open dummy_menu; uiscript sendMenuNotify "startlevel 0"; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -125 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( "START GAME" )
+			visible when( localvarint( "ui_highlight" ) == 1 && localvarstring( "ui_choicegroup" ) == "zmlobby" && dvarInt( "ui_zm_lobby_playable" ) == 1 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -125 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible when( dvarInt( "ui_zm_lobby_playable" ) != 1 )
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -125 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 0.35
+			text "CAN'T START THIS MAP"
+			visible when( dvarInt( "ui_zm_lobby_playable" ) != 1 )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -98 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -98 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 2 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_changemap"
+			type 3
+			rect -270 -98 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( "CHANGE MAP" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 2; setLocalVarString ui_choicegroup "zmlobby";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; close self; open zm_maps; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -98 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( "CHANGE MAP" )
+			visible when( localvarint( "ui_highlight" ) == 2 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -79 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -79 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 3 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_fov"
+			type 3
+			rect -270 -79 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( "FIELD OF VIEW:  " + string( int( dvarFloat( "bo1_mod_fov" ) ) ) )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 3; setLocalVarString ui_choicegroup "zmlobby";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; execnow "bo1_zm_fov 5"; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -79 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( "FIELD OF VIEW:  " + string( int( dvarFloat( "bo1_mod_fov" ) ) ) )
+			visible when( localvarint( "ui_highlight" ) == 3 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -60 200 17 2 2
+			background "white"
+			forecolor 0 0 0 0.3
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			style 3
+			rect -270 -60 200 17 2 2
+			background "white"
+			forecolor 1 1 1 1
+			visible when( localvarint( "ui_highlight" ) == 4 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			name "zm_settings"
+			type 3
+			rect -270 -60 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 1 1 1 1
+			exp text( "SETTINGS" )
+			visible 1
+			onFocus { play "uin_navigation_over"; setLocalVarInt ui_highlight 4; setLocalVarString ui_choicegroup "zmlobby";  }
+			leaveFocus { setLocalVarInt ui_highlight 0; }
+			action { play "uin_navigation_click"; open options_new_pc; }
+		}
+		itemDef
+		{
+			type 1
+			rect -270 -60 200 17 2 2
+			textfont 1
+			textalign 8
+			textalignx 18
+			textscale 0.4
+			forecolor 0 0 0 1
+			exp text( "SETTINGS" )
+			visible when( localvarint( "ui_highlight" ) == 4 && localvarstring( "ui_choicegroup" ) == "zmlobby" )
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -270 0 200 60 2 2
+			textfont 1
+			textalign 4
+			textalignx 4
+			textscale 0.25
+			forecolor 1 1 1 0.6
+			autowrapped
+			text "The field of view applies in the game. A custom map loads its own mod folder."
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -20 -125 278.884 30 2 2
+			textfont 6
+			textalign 5
+			textscale 0.5
+			forecolor 1 1 1 1
+			exp text( dvarString( "ui_zm_lobby_title" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 2
+			style 3
+			rect -20 -95 278.884 200 2 2
+			forecolor 1 1 1 0.9
+			exp material( dvarString( "ui_zm_lobby_preview" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -18 104 273.884 14 2 2
+			textfont 1
+			textalign 5
+			textscale 0.25
+			forecolor 0.85 0.25 0.15 1
+			exp text( dvarString( "ui_zm_lobby_source" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 1
+			rect -18 120 273.884 65 2 2
+			textfont 1
+			textalign 5
+			textscale 0.275
+			forecolor 1 1 1 1
+			autowrapped
+			exp text( dvarString( "ui_zm_lobby_desc" ) )
+			visible 1
+			decoration
+		}
+		itemDef
+		{
+			type 3
+			style 1
+			rect -270 166 80 18 2 2
+			backcolor 1 1 1 0
+			border 1
+			bordersize 1
+			bordercolor 1 1 1 0.5
+			textfont 1
+			textalign 9
+			textscale 0.315
+			forecolor 1 1 1 1
+			text "@PLATFORM_BACK"
+			visible 1
+			mouseEnter { play "uin_navigation_over"; }
+			action { play "uin_navigation_over"; play uin_navigation_menu_lg_close; close self; open zm_maps; }
+		}
+	}
+}

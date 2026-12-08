@@ -67,6 +67,7 @@ cmd_function_s UI_ValidatePrivateMatchGametype_f_VAR;
 cmd_function_s UI_SetActiveMenu_f_VAR;
 
 sharedUiInfo_t sharedUiInfo;
+static char s_loadingScreenName[80];
 
 scrollInfo_s scrollInfo;
 
@@ -314,7 +315,7 @@ itemDef_s *__cdecl Menu_GetMatchingItemByNumber(menuDef_t *menu, int index, char
     wildcard = -1;
     v3 = strstr(name, "*");
     if ( v3 )
-        wildcard = (unsigned int)v3 - (unsigned int)name;
+        wildcard = (uintptr_t)v3 - (uintptr_t)name;
     for ( i = 0; i < menu->itemCount; ++i )
     {
         if ( wildcard == -1 )
@@ -785,7 +786,7 @@ void __cdecl Item_LerpAnimationParameters(int localClientNum, int contextIndex, 
     float v6; // [esp+Ch] [ebp-14h]
     float v7; // [esp+10h] [ebp-10h]
     listBoxDef_s *listPtr; // [esp+18h] [ebp-8h]
-    const char *maxScroll; // [esp+1Ch] [ebp-4h]
+    int maxScroll; // [esp+1Ch] [ebp-4h]
 
     if ( item->animInfo )
     {
@@ -888,8 +889,8 @@ void __cdecl Item_LerpAnimationParameters(int localClientNum, int contextIndex, 
         {
             listPtr = Item_GetListBoxDef(item);
             maxScroll = Item_ListBox_MaxScroll(localClientNum, contextIndex, item);
-            if ( listPtr->startPos[contextIndex] > (int)maxScroll )
-                listPtr->startPos[contextIndex] = (int)maxScroll;
+            if ( listPtr->startPos[contextIndex] > maxScroll )
+                listPtr->startPos[contextIndex] = maxScroll;
         }
     }
 }
@@ -988,7 +989,7 @@ int __cdecl Menu_ItemsMatchingGroup(menuDef_t *menu, char *name)
     wildcard = -1;
     v2 = strstr(name, "*");
     if ( v2 )
-        wildcard = (unsigned int)v2 - (unsigned int)name;
+        wildcard = (uintptr_t)v2 - (uintptr_t)name;
     for ( i = 0; i < menu->itemCount; ++i )
     {
         if ( wildcard == -1 )
@@ -1262,6 +1263,35 @@ itemDef_s *__cdecl Menu_ClearFocus(int localClientNum, UiContext *dc, menuDef_t 
     return ret;
 }
 
+// zombies: SP Menus_RemoveFromStack (0x00839880) and Menus_AddToStack (0x00839910) tell the level script about
+// every menu that opens or closes: when ui_menuLvlNotify is on and cl_paused is 0 (SP 0x0243FD0C) they queue
+// "cmd mlvl open <menu>" (SP .rdata 0x009F41F8) / "cmd mlvl close <menu>" (0x00A23160) for the menu's client,
+// which reaches CodeCallback_MenuMessage (G_SP_Cmd_MenuLevel_f). The front end (maps/frontend.gsc menu_message)
+// depends on it: "open main_text" clears ignore_chair_playerlook (the chair's free look), "open main_online" /
+// "open levels_zombie" set in_zombie_menu (red zombie vision, the zombie interrogator in the window, zombie TV
+// footage and music). Only while the SP front end runs: the mlvl command is an SP level command.
+// mod: with bo1_zombies the Zombies menu (main_online) is folded into main_text (UI_ModZombiesMain_PatchMenus), so
+// main_text's opening also announces main_online (never its closing; sent a moment later, see below): the room turns to
+// its zombie state at the first menu and stays there while the player moves between the main menu, the map list and
+// the lobby.
+extern const dvar_t *ui_menuLvlNotify;
+bool g_frontEndZombieMenuPending; // ui_main.cpp UI_FrontEndAnnounceFrame
+void Menus_NotifyLevel(int localClientNum, const char *state, const menuDef_t *menu)
+{
+    if ( !menu || !menu->window.name || !*menu->window.name )
+        return;
+    if ( !ui_menuLvlNotify || !ui_menuLvlNotify->current.enabled || (cl_paused && cl_paused->current.integer) )
+        return;
+    if ( !Com_IsSPFrontEndRunning() )
+        return;
+    Cbuf_AddText(localClientNum, va("cmd mlvl %s %s\n", state, menu->window.name));
+    // the main_online alias is sent by UI_FrontEndAnnounceFrame (ui_main.cpp) once the level has run for a moment:
+    // frontend.gsc starts its TV loops (bink_monitor_randomize, which waits for in_zombie_menu to be clear and then
+    // hands over to the zombie footage loop) only after the player is in; set earlier, the TVs never change footage
+    if ( bo1_zombies && bo1_zombies->current.enabled && !I_stricmp(state, "open") && !I_stricmp(menu->window.name, "main_text") )
+        g_frontEndZombieMenuPending = true;
+}
+
 int __cdecl Menus_RemoveFromStack(int localClientNum, UiContext *dc, menuDef_t *pMenu)
 {
     int v3; // eax
@@ -1281,6 +1311,7 @@ int __cdecl Menus_RemoveFromStack(int localClientNum, UiContext *dc, menuDef_t *
         dc->menuStack[i].menu = dc->menuStack[i + 1].menu;
         dc->menuStack[i++].localClientNum = v3;
     }
+    Menus_NotifyLevel(localClientNum, "close", pMenu);
     return 1;
 }
 
@@ -1433,7 +1464,7 @@ void __cdecl Menus_RemoveMenu(XAssetHeader header)
                 memmove(
                     (unsigned __int8 *)&uiInfo->uiDC.Menus[i],
                     (unsigned __int8 *)&uiInfo->uiDC.Menus[i + 1],
-                    4 * (uiInfo->uiDC.menuCount - i) - 4);
+                    sizeof(uiInfo->uiDC.Menus[0]) * (uiInfo->uiDC.menuCount - i - 1));
                 --uiInfo->uiDC.menuCount;
                 --i;
             }
@@ -2673,8 +2704,8 @@ void __cdecl Script_FeederTop(int localClientNum, UiContext *dc, itemDef_s *item
 void __cdecl Script_FeederBottom(int localClientNum, UiContext *dc, itemDef_s *item, const char **args)
 {
     int v3; // [esp+8h] [ebp-18h]
-    const char *v4; // [esp+Ch] [ebp-14h]
-    const char *max; // [esp+10h] [ebp-10h]
+    int lastIndex; // [esp+Ch] [ebp-14h]
+    int max; // [esp+10h] [ebp-10h]
     listBoxDef_s *listPtr; // [esp+14h] [ebp-Ch]
     int viewmax; // [esp+18h] [ebp-8h]
 
@@ -2683,18 +2714,18 @@ void __cdecl Script_FeederBottom(int localClientNum, UiContext *dc, itemDef_s *i
     {
         if ( listPtr->notselectable )
         {
-            listPtr->startPos[dc->contextIndex] = (int)Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, item);
+            listPtr->startPos[dc->contextIndex] = Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, item);
         }
         else
         {
             max = Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, item);
             viewmax = Item_ListBox_Viewmax(localClientNum, dc->contextIndex, item);
-            v4 = (const char *)UI_FeederCount(localClientNum, dc->contextIndex, listPtr->special, listPtr) - 1;
-            if ( (int)v4 > 0 )
-                v3 = (int)v4;
+            lastIndex = UI_FeederCount(localClientNum, dc->contextIndex, listPtr->special, listPtr) - 1;
+            if ( lastIndex > 0 )
+                v3 = lastIndex;
             else
                 v3 = 0;
-            Item_ListBox_SetCursorPos(localClientNum, dc->contextIndex, item, (int)max, viewmax, v3, 1);
+            Item_ListBox_SetCursorPos(localClientNum, dc->contextIndex, item, max, viewmax, v3, 1);
         }
     }
 }
@@ -2998,7 +3029,6 @@ static void Script_SP_SaveVisibility(int localClientNum, UiContext *dc, itemDef_
 
 void __cdecl Item_RunScript(int localClientNum, UiContext *dc, itemDef_s *item, const char *s)
 {
-    __int64 v4; // [esp-8h] [ebp-420h]
     int bRan; // [esp+0h] [ebp-418h]
     int controllerIndex; // [esp+4h] [ebp-414h]
     char command[1028]; // [esp+8h] [ebp-410h] BYREF
@@ -3032,11 +3062,7 @@ void __cdecl Item_RunScript(int localClientNum, UiContext *dc, itemDef_s *item, 
                     }
                 }
                 if ( !bRan )
-                {
-                    HIDWORD(v4) = (DWORD)s;
-                    LODWORD(v4) = (DWORD)&p;
-                    UI_RunMenuScript(localClientNum, dc->contextIndex, v4);
-                }
+                    UI_RunMenuScript(localClientNum, dc->contextIndex, &p, s);
             }
         }
     }
@@ -3577,7 +3603,7 @@ void __cdecl UI_MoveFeeder_f()
     int v10; // [esp+10h] [ebp-78h]
     int v11; // [esp+24h] [ebp-64h]
     int v12; // [esp+38h] [ebp-50h]
-    const char *max; // [esp+68h] [ebp-20h]
+    int max; // [esp+68h] [ebp-20h]
     itemDef_s *feederItem; // [esp+6Ch] [ebp-1Ch]
     listBoxDef_s *listPtr; // [esp+74h] [ebp-14h]
     int viewmax; // [esp+78h] [ebp-10h]
@@ -3641,23 +3667,23 @@ void __cdecl UI_MoveFeeder_f()
                                 v8 = 0;
                             v4 = Cmd_Argv(1);
                             v5 = atoi(v4);
-                            Item_ListBox_Scroll(0, contextIndex, feederItem, v8, (int)max, viewmax, v5);
+                            Item_ListBox_Scroll(0, contextIndex, feederItem, v8, max, viewmax, v5);
                         }
                         else
                         {
                             v6 = Cmd_Argv(1);
                             v7 = atoi(v6);
-                            Item_ListBox_SetCursorPos(0, contextIndex, feederItem, (int)max, viewmax, v7, 1);
+                            Item_ListBox_SetCursorPos(0, contextIndex, feederItem, max, viewmax, v7, 1);
                         }
                     }
                 }
                 else if ( listPtr->notselectable )
                 {
-                    listPtr->startPos[contextIndex] = (int)max;
+                    listPtr->startPos[contextIndex] = max;
                 }
                 else
                 {
-                    Item_ListBox_SetCursorPos(0, contextIndex, feederItem, (int)max, viewmax, v10, 1);
+                    Item_ListBox_SetCursorPos(0, contextIndex, feederItem, max, viewmax, v10, 1);
                 }
             }
             else
@@ -4054,12 +4080,12 @@ textDef_s *__cdecl Item_GetTextRect(int contextIndex, const itemDef_s *item)
     if ( !item && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\ui\\../ui/ui_utils.h", 57, 0, "%s", "item") )
         __debugbreak();
     if ( item->typeData.textDef )
-        return (textDef_s *)((char *)item->typeData.textDef + 24 * contextIndex);
+        return item->typeData.textDef + contextIndex;
     else
         return 0;
 }
 
-const char *__cdecl Item_ListBox_MaxScroll(int localClientNum, int contextIndex, itemDef_s *item)
+int __cdecl Item_ListBox_MaxScroll(int localClientNum, int contextIndex, itemDef_s *item)
 {
     int v3; // esi
     int v6; // [esp+10h] [ebp-8h]
@@ -4069,7 +4095,7 @@ const char *__cdecl Item_ListBox_MaxScroll(int localClientNum, int contextIndex,
     v3 = Item_ListBox_Viewmax(localClientNum, contextIndex, item);
     v6 = UI_FeederCount(localClientNum, contextIndex, listPtr->special, listPtr) - v3;
     if (v6 > 0)
-        return (const char *)v6;
+        return v6;
     else
         return 0;
 }
@@ -4377,6 +4403,7 @@ void __cdecl Menus_AddToStack(int localClientNum, UiContext *dc, menuDef_t *pMen
         {
             dc->menuStack[i + 1].menu = pMenu;
             dc->menuStack[i + 1].localClientNum = localClientNum;
+            Menus_NotifyLevel(localClientNum, "open", pMenu);
             return;
         }
         v3 = dc->menuStack[i].localClientNum;
@@ -4988,7 +5015,7 @@ int __cdecl Item_ListBox_HandleKey(int localClientNum, UiContext *dc, itemDef_s 
     if ( !force && (!validMousePosition || (flags & 2) == 0) )
         return 0;
     UI_OverrideCursorPos(localClientNum, dc->contextIndex, item);
-    max = (int)Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, item);
+    max = Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, item);
     viewmax = Item_ListBox_Viewmax(localClientNum, dc->contextIndex, item);
     if ( Window_IsHorizontal(&item->window) )
     {
@@ -5774,6 +5801,28 @@ bool __cdecl Item_ContainsMouse(UiContext *dc, itemDef_s *item)
     return v6;
 }
 
+// mod: a choice row (multi or dvar enum) draws a left arrow before its value and a right arrow after it (Item_Text_Paint,
+// drawArrows). Retail stepped forward on every left click (key 200) and back only on a right click (201), so clicking
+// the left arrow went forward. A left click left of the value text, on the left arrow, now steps back.
+static int Item_ChoiceClickKey(UiContext *dc, itemDef_s *item, int key)
+{
+    if ( key != 200 || !dc->isCursorVisible || !Item_IsTextDefType(item) || !item->typeData.textDef )
+        return key;
+    const rectDef_s *textRect = item->typeData.textDef->textRect;
+    if ( textRect->w <= 0.0f && textRect->h <= 0.0f )
+        return key; // not painted yet
+    const rectDef_s *itemRect = Window_GetRect(&item->window);
+    rectDef_s valueLeft{};
+    valueLeft.x = textRect->x;
+    valueLeft.y = textRect->y;
+    valueLeft.horzAlign = itemRect->horzAlign;
+    valueLeft.vertAlign = itemRect->vertAlign;
+    const ScreenPlacement *scrPlace = &scrPlaceView[dc->contextIndex];
+    ScrPlace_ApplyRect(scrPlace, &valueLeft.x, &valueLeft.y, &valueLeft.w, &valueLeft.h, valueLeft.horzAlign,
+        valueLeft.vertAlign);
+    return ScrPlace_ApplyX(scrPlace, dc->cursor.x, 4) < valueLeft.x ? 201 : key;
+}
+
 int __cdecl Item_Multi_HandleKey(UiContext *dc, itemDef_s *item, int key)
 {
     char *v4; // eax
@@ -5798,6 +5847,7 @@ int __cdecl Item_Multi_HandleKey(UiContext *dc, itemDef_s *item, int key)
         return 0;
     current = Item_Multi_FindDvarByValue(item);
     count = Item_Multi_CountSettings(item);
+    key = Item_ChoiceClickKey(dc, item, key);
     next = Item_List_NextEntryForKey(key, current, count);
     if ( next == current )
         return 0;
@@ -5828,6 +5878,17 @@ int __cdecl Item_Multi_CountSettings(itemDef_s *item)
         return 0;
 }
 
+static const char *Item_Multi_DvarString(const itemDef_s *item)
+{
+    if ( item->dvar && !I_stricmp(item->dvar, "r_rhi") )
+    {
+        const dvar_s *dvar = Dvar_FindVar(item->dvar);
+        if ( dvar && dvar->type == DVAR_TYPE_ENUM )
+            return Dvar_DisplayableLatchedValue(dvar);
+    }
+    return item->dvar ? Dvar_GetVariantString(item->dvar) : "";
+}
+
 int __cdecl Item_Multi_FindDvarByValue(itemDef_s *item)
 {
     const char *VariantString; // eax
@@ -5842,7 +5903,7 @@ int __cdecl Item_Multi_FindDvarByValue(itemDef_s *item)
         return 0;
     if ( multiPtr->strDef )
     {
-        string = Dvar_GetVariantString(item->dvar);
+        string = Item_Multi_DvarString(item);
         for ( i = 0; i < multiPtr->count; ++i )
         {
             if ( !I_stricmp(string, multiPtr->dvarStr[i]) )
@@ -5939,7 +6000,7 @@ int __cdecl Item_DvarEnum_HandleKey(UiContext *dc, itemDef_s *item, int key)
         return 0;
     current = Item_DvarEnum_EnumIndex(item);
     count = Item_DvarEnum_CountSettings(item);
-    next = Item_List_NextEntryForKey(key, current, count);
+    next = Item_List_NextEntryForKey(Item_ChoiceClickKey(dc, item, key), current, count);
     if ( next == current )
         return 0;
     v4 = va("%i", next);
@@ -5999,7 +6060,7 @@ int __cdecl Item_DvarEnum_EnumIndex(itemDef_s *item)
     }
     for ( enumIndexa = 0; enumIndexa < enumDvar->domain.enumeration.stringCount; ++enumIndexa )
     {
-        if ( !I_stricmp(enumString, *(const char **)(enumDvar->domain.integer.max + 4 * enumIndexa)) )
+        if ( !I_stricmp(enumString, enumDvar->domain.enumeration.strings[enumIndexa]) )
             return enumIndexa;
     }
     return 0;
@@ -6032,7 +6093,7 @@ void __cdecl Item_StartCapture(int localClientNum, UiContext *dc, itemDef_s *ite
             scrollInfo.item = item;
             *(cursor_t *)&scrollInfo.xStart = dc->cursor;
             captureData = &scrollInfo;
-            captureFunc = (void (__cdecl *)(int, UiContext *, void *))Scroll_ListBox_ThumbFunc;
+            captureFunc = Scroll_ListBox_ThumbFunc;
             itemCapture = item;
         }
     }
@@ -6042,7 +6103,7 @@ void __cdecl Item_StartCapture(int localClientNum, UiContext *dc, itemDef_s *ite
         scrollInfo.item = item;
         *(cursor_t *)&scrollInfo.xStart = dc->cursor;
         captureData = &scrollInfo;
-        captureFunc = (void (__cdecl *)(int, UiContext *, void *))Scroll_Slider_ThumbFunc;
+        captureFunc = Scroll_Slider_ThumbFunc;
         itemCapture = item;
     }
 }
@@ -6198,7 +6259,7 @@ double __cdecl Item_ListBox_ScrollHeight(int localClientNum, int contextIndex, i
 
 double __cdecl Item_ListBox_ThumbPosition(int localClientNum, int contextIndex, itemDef_s *item)
 {
-    const char *max; // [esp+4h] [ebp-18h]
+    int max; // [esp+4h] [ebp-18h]
     float pos; // [esp+8h] [ebp-14h]
     float posa; // [esp+8h] [ebp-14h]
     listBoxDef_s *listPtr; // [esp+Ch] [ebp-10h]
@@ -6212,44 +6273,46 @@ double __cdecl Item_ListBox_ThumbPosition(int localClientNum, int contextIndex, 
     rect = Window_GetRect(&item->window);
     if ( Window_IsHorizontal(&item->window) )
     {
-        if ( (int)max <= 0 )
+        if ( max <= 0 )
             pos = 0.0f;
         else
-            pos = (float)((float)((float)(rect->w - 32.0) - 2.0) - 16.0) / (float)(int)max;
+            pos = (float)((float)((float)(rect->w - 32.0) - 2.0) - 16.0) / (float)max;
         return rect->x + 1.0 + 16.0 + (float)((float)listPtr->startPos[contextIndex] * pos);
     }
     else
     {
         scrollHeight = Item_ListBox_ScrollHeight(localClientNum, contextIndex, item);
-        if ( (int)max <= 0 )
+        if ( max <= 0 )
             posa = 0.0f;
         else
-            posa = (float)((float)(scrollHeight - 32.0) - 16.0) / (float)(int)max;
+            posa = (float)((float)(scrollHeight - 32.0) - 16.0) / (float)max;
         return rect->y + 3.0 + 16.0 + (float)((float)listPtr->startPos[contextIndex] * posa);
     }
 }
 
 void __cdecl Scroll_ListBox_AutoFunc(int localClientNum, UiContext *dc, void *p)
 {
-    if ( dc->realTime > *(unsigned int *)p )
+    auto &scroll = *static_cast<scrollInfo_s *>(p);
+    if ( dc->realTime > scroll.nextScrollTime )
     {
-        Item_ListBox_HandleKey(0, dc, *((itemDef_s **)p + 6), *((unsigned int *)p + 3), 1, 0);
-        *(unsigned int *)p = *((unsigned int *)p + 2) + dc->realTime;
+        Item_ListBox_HandleKey(0, dc, scroll.item, scroll.scrollKey, 1, 0);
+        scroll.nextScrollTime = scroll.adjustValue + dc->realTime;
     }
-    if ( dc->realTime > *((unsigned int *)p + 1) )
+    if ( dc->realTime > scroll.nextAdjustTime )
     {
-        *((unsigned int *)p + 1) = dc->realTime + 150;
-        if ( *((int *)p + 2) > 20 )
-            *((unsigned int *)p + 2) -= 40;
+        scroll.nextAdjustTime = dc->realTime + 150;
+        if ( scroll.adjustValue > 20 )
+            scroll.adjustValue -= 40;
     }
 }
 
-void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, scrollInfo_s *p)
+void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, void *data)
 {
+    scrollInfo_s *p = static_cast<scrollInfo_s *>(data);
     int pos; // [esp+Ch] [ebp-34h]
     int posa; // [esp+Ch] [ebp-34h]
-    const char *max; // [esp+10h] [ebp-30h]
-    const char *maxa; // [esp+10h] [ebp-30h]
+    int max; // [esp+10h] [ebp-30h]
+    int maxa; // [esp+10h] [ebp-30h]
     rectDef_s r; // [esp+14h] [ebp-2Ch] BYREF
     scrollInfo_s *v8; // [esp+2Ch] [ebp-14h]
     listBoxDef_s *listPtr; // [esp+30h] [ebp-10h]
@@ -6280,11 +6343,11 @@ void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, scrollI
                 r.h = 16.0f;
                 r.w = (float)(r.w - 32.0) - 2.0;
                 max = Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, v8->item);
-                pos = (int)(float)((float)((float)(x - r.x) / r.w) * (float)(int)max);
+                pos = (int)(float)((float)((float)(x - r.x) / r.w) * (float)max);
                 if ( pos >= 0 )
                 {
-                    if ( pos > (int)max )
-                        pos = (int)max;
+                    if ( pos > max )
+                        pos = max;
                 }
                 else
                 {
@@ -6308,11 +6371,11 @@ void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, scrollI
                 r.h = (float)(r.h - 32.0) - 2.0;
                 r.w = 16.0f;
                 maxa = Item_ListBox_MaxScroll(localClientNum, dc->contextIndex, v8->item);
-                posa = (int)(float)((float)((float)(y - r.y) / r.h) * (float)(int)maxa);
+                posa = (int)(float)((float)((float)(y - r.y) / r.h) * (float)maxa);
                 if ( posa >= 0 )
                 {
-                    if ( posa > (int)maxa )
-                        posa = (int)maxa;
+                    if ( posa > maxa )
+                        posa = maxa;
                 }
                 else
                 {
@@ -6336,9 +6399,9 @@ void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, scrollI
     }
 }
 
-void __cdecl Scroll_Slider_ThumbFunc(int localClientNum, UiContext *dc, itemDef_s **p)
+void __cdecl Scroll_Slider_ThumbFunc(int localClientNum, UiContext *dc, void *p)
 {
-    Scroll_Slider_SetThumbPos(dc, p[6]);
+    Scroll_Slider_SetThumbPos(dc, static_cast<scrollInfo_s *>(p)->item);
 }
 
 void __cdecl Scroll_Slider_SetThumbPos(UiContext *dc, itemDef_s *item)
@@ -7706,7 +7769,7 @@ int __cdecl Item_ListBox_GetIndexForMouse(int contextIndex, itemDef_s *item, flo
 void __cdecl Item_ListBox_ModalSelection(int localClientNum, int contextIndex, itemDef_s *item, int x, int y)
 {
     uiInfo_s *uiInfo; // [esp+8h] [ebp-14h]
-    const char *max; // [esp+Ch] [ebp-10h]
+    int max; // [esp+Ch] [ebp-10h]
     int newPos; // [esp+10h] [ebp-Ch]
     listBoxDef_s *listPtr; // [esp+14h] [ebp-8h]
     int viewmax; // [esp+18h] [ebp-4h]
@@ -7742,7 +7805,7 @@ void __cdecl Item_ListBox_ModalSelection(int localClientNum, int contextIndex, i
                 }
                 else
                 {
-                    Item_ListBox_SetCursorPos(localClientNum, contextIndex, item, (int)max, viewmax, newPos, 0);
+                    Item_ListBox_SetCursorPos(localClientNum, contextIndex, item, max, viewmax, newPos, 0);
                 }
             }
         }
@@ -8079,12 +8142,47 @@ void __cdecl Menu_PerformTransitionEffects(int localClientNum, UiContext *dc, me
     }
 }
 
+// Level loading artwork that is not there: the front end has none ("loadscreen_frontend"), and a finished level's
+// artwork is gone once its fast files are unloaded. The database stands in a default (checkerboard) material.
+static bool UI_IsMissingLoadingArt(const Material *material)
+{
+    return material && !I_strnicmp(material->info.name, "loadscreen_", 11)
+        && (Material_IsDefault(material)
+            || (useFastFile->current.enabled && DB_IsXAssetDefault(ASSET_TYPE_MATERIAL, material->info.name)));
+}
+
+static Material *UI_LoadingArt()
+{
+    if (useFastFile->current.enabled)
+    {
+        // A zone transition can free and reuse the previous material's pool slot.
+        Sys_EnterCriticalSection(CRITSECT_DBHASH);
+        const auto *entry = s_loadingScreenName[0] ? DB_FindXAssetEntry(ASSET_TYPE_MATERIAL, s_loadingScreenName) : nullptr;
+        Material *art = entry && entry->entry.zoneIndex ? entry->entry.asset.header.material : nullptr;
+        if (art && Material_IsDefault(art))
+            art = nullptr;
+        Sys_LeaveCriticalSection(CRITSECT_DBHASH);
+        return art;
+    }
+    Material *art = sharedUiInfo.loadingScreen;
+    return art && !UI_IsMissingLoadingArt(art) ? art : 0;
+}
+
+static Material *Window_BackgroundMaterial(const windowDef_t *window)
+{
+    Material *background = window->background;
+    // The connect menu uses this placeholder for the current map's loading artwork.
+    if (background && !I_stricmp(background->info.name, "$levelbriefing"))
+        return UI_LoadingArt();
+    return UI_IsMissingLoadingArt(background) ? 0 : background;
+}
+
 char    Menu_Paint(
                 int localClientNum,
                 UiContext *dc,
                 ScreenPlacementStack *scrPlaceViewStack,
                 menuDef_t *menu,
-                const ScreenPlacement *UI3DOverrideId)
+                int ui3dOverrideId)
 {
     const char *v7; // eax
     float alpha; // [esp+3Ch] [ebp-1B0h]
@@ -8114,8 +8212,8 @@ char    Menu_Paint(
     else
         ui3dWindowId = menu->ui3dWindowId;
     ui3dWindow = ui3dWindowId;
-    if (ui3dWindowId == -1 && (int)UI3DOverrideId >= 0)
-        ui3dWindow = (int)UI3DOverrideId;
+    if (ui3dWindowId == -1 && ui3dOverrideId >= 0)
+        ui3dWindow = ui3dOverrideId;
     if (ui3dWindow < 0)
         scrPlace = &scrPlaceView[dc->contextIndex];
     else
@@ -8128,7 +8226,7 @@ char    Menu_Paint(
 
     ScopedScrPlaceViewStack scopedScrPlaceStack(scrPlaceViewStack, scrPlace); // [esp+B4h] [ebp-138h] BYREF
     //ScopedScrPlaceViewStack::ScopedScrPlaceViewStack(&scopedScrPlaceStack, scrPlaceViewStack, scrPlace);
-    if (*(_BYTE *)ui_showMenuOnly->current.integer
+    if (*ui_showMenuOnly->current.string
         && menu->window.name
         && I_stricmp(menu->window.name, ui_showMenuOnly->current.string))
     {
@@ -8191,7 +8289,7 @@ char    Menu_Paint(
     
     if (menu->fullScreen)
     {
-        if (menu->window.background)
+        if (Material *background = Window_BackgroundMaterial(&menu->window))
         {
             PROF_SCOPED("UI_DrawHandlePic");
             rect = Window_GetRect(&menu->window);
@@ -8204,7 +8302,7 @@ char    Menu_Paint(
                 rect->horzAlign,
                 rect->vertAlign,
                 0,
-                menu->window.background);
+                background);
         }
     }
 
@@ -8349,10 +8447,17 @@ void __cdecl Window_Paint(
         style = w->style;
         if (style == 12)
             style = 3;
+        Material *const background = Window_BackgroundMaterial(w);
+        if (w->background && !background) // a loading screen without artwork (the front end's)
+        {
+            UI_DrawHandlePic(scrPlace, fillRect.x, fillRect.y, fillRect.w, fillRect.h, origRect->horzAlign,
+                origRect->vertAlign, colorBlack, sharedUiInfo.assets.whiteMaterial);
+            style = 0; // not the "$levelbriefing" placeholder image
+        }
         switch (style)
         {
         case 1u:
-            if (w->background)
+            if (background)
             {
                 flags = Window_GetDynamicFlags(dc->contextIndex, w);
                 Fade(&flags, &w->backColor[3], fadeClamp, &w->nextTime, (int)fadeCycle, 1, fadeAmount, fadeInAmount, dc);
@@ -8367,7 +8472,7 @@ void __cdecl Window_Paint(
                         origRect->horzAlign,
                         origRect->vertAlign,
                         w->backColor,
-                        w->background);
+                        background);
                 else
                     UI_DrawHandlePicRotated(
                         scrPlace,
@@ -8379,7 +8484,7 @@ void __cdecl Window_Paint(
                         origRect->vertAlign,
                         w->backColor,
                         w->rotation,
-                        w->background);
+                        background);
             }
             else if (w->rotation == 0.0)
             {
@@ -8447,7 +8552,7 @@ void __cdecl Window_Paint(
                         origRect->horzAlign,
                         origRect->vertAlign,
                         newColor,
-                        w->background);
+                        background);
                 else
                     UI_DrawHandlePicRotated(
                         scrPlace,
@@ -8459,7 +8564,7 @@ void __cdecl Window_Paint(
                         origRect->vertAlign,
                         newColor,
                         w->rotation,
-                        w->background);
+                        background);
             }
             else
             {
@@ -8474,11 +8579,11 @@ void __cdecl Window_Paint(
                     origRect->horzAlign,
                     origRect->vertAlign,
                     foreColor,
-                    w->background);
+                    background);
             }
             break;
         case 5u:
-            if (w->background)
+            if (background)
             {
                 if ((Window_GetDynamicFlags(dc->contextIndex, w) & 0x10000) != 0)
                     v14 = w->foreColor;
@@ -8495,7 +8600,7 @@ void __cdecl Window_Paint(
                         origRect->horzAlign,
                         origRect->vertAlign,
                         foreColor,
-                        w->background);
+                        background);
                 else
                     LABEL_42:
                 UI_DrawHandlePicRotated(
@@ -8508,7 +8613,7 @@ void __cdecl Window_Paint(
                     origRect->vertAlign,
                     foreColor,
                     w->rotation,
-                    w->background);
+                    background);
             }
             break;
         case 6u:
@@ -8526,10 +8631,10 @@ void __cdecl Window_Paint(
                 origRect->horzAlign,
                 origRect->vertAlign,
                 v16,
-                w->background);
+                background);
             break;
         case 7u:
-            if (sharedUiInfo.loadingScreen)
+            if (Material *art = UI_LoadingArt())
             {
                 if ((Window_GetDynamicFlags(dc->contextIndex, w) & 0x10000) != 0)
                     v15 = w->foreColor;
@@ -8545,7 +8650,7 @@ void __cdecl Window_Paint(
                     origRect->horzAlign,
                     origRect->vertAlign,
                     v15,
-                    sharedUiInfo.loadingScreen);
+                    art);
             }
             break;
         case 8u:
@@ -8632,7 +8737,7 @@ void __cdecl Window_Paint(
                     w->frameTexSize,
                     w->frameSides,
                     newColor,
-                    w->background);
+                    background);
             }
             else
             {
@@ -8648,11 +8753,11 @@ void __cdecl Window_Paint(
                     w->frameTexSize,
                     w->frameSides,
                     foreColor,
-                    w->background);
+                    background);
             }
             break;
         case 0xBu:
-            if (w->background)
+            if (background)
             {
                 flags = Window_GetDynamicFlags(dc->contextIndex, w);
                 Fade(&flags, &w->backColor[3], fadeClamp, &w->nextTime, (int)fadeCycle, 1, fadeAmount, fadeInAmount, dc);
@@ -8669,7 +8774,7 @@ void __cdecl Window_Paint(
                     w->frameTexSize,
                     w->frameSides,
                     w->backColor,
-                    w->background);
+                    background);
             }
             break;
         default:
@@ -9384,12 +9489,14 @@ const char *__cdecl Item_Multi_Setting(itemDef_s *item)
         return "<dvarStrList or dvarFloatList not set>";
     if ( multiPtr->strDef )
     {
-        string = Dvar_GetVariantString(item->dvar);
+        string = Item_Multi_DvarString(item);
         for ( i = 0; i < multiPtr->count; ++i )
         {
             if ( !I_stricmp(string, multiPtr->dvarStr[i]) )
                 return multiPtr->dvarList[i];
         }
+        if ( item->dvar && !I_stricmp(item->dvar, "r_rhi") )
+            return "Unavailable";
     }
     else
     {
@@ -9454,7 +9561,7 @@ const char *__cdecl Item_DvarEnum_Setting(itemDef_s *item)
                         v2) )
             __debugbreak();
     }
-    return *(const char **)(enumDvar->domain.integer.max + 4 * enumIndex);
+    return enumDvar->domain.enumeration.strings[enumIndex];
 }
 
 void __cdecl Item_Slider_Paint(UiContext *dc, itemDef_s *item)
@@ -10777,7 +10884,7 @@ void __cdecl Menu_PaintAll(int localClientNum, UiContext *dc)
                         dc,
                         scrPlaceStackPtr,
                         menu,
-                        (const ScreenPlacement *)0xFFFFFFFF);
+                        -1);
                 }
 
                 if (drew)
@@ -10814,7 +10921,7 @@ void __cdecl Menu_PaintAll(int localClientNum, UiContext *dc)
                 dc,
                 scrPlaceStackPtr,
                 blurMenu,
-                (const ScreenPlacement *)0xFFFFFFFF);
+                -1);
         }
     }
 
@@ -10861,7 +10968,7 @@ void __cdecl Menu_PaintAll(int localClientNum, UiContext *dc)
                 dc,
                 scrPlaceStackPtr,
                 menuc,
-                (const ScreenPlacement *)UI3DOverrideId);
+                UI3DOverrideId);
             if (drewa && showVisibleList)
                 Menu_PaintAll_AppendToVisibleList(visibleList, 0x400u, menuc->window.name);
             if (drewa && g_debugMode && menuIndexc == dc->openMenuCount - 1)
@@ -11244,6 +11351,14 @@ void __cdecl UI_SetLoadingScreenMaterial(const char * name)
         iassert(name);
         iassert(name[0]);
 
+        if (useFastFile->current.enabled)
+        {
+            Sys_EnterCriticalSection(CRITSECT_DBHASH);
+            if (Com_sprintf(s_loadingScreenName, sizeof(s_loadingScreenName), "loadscreen_%s", name) < 0)
+                s_loadingScreenName[0] = '\0';
+            Sys_LeaveCriticalSection(CRITSECT_DBHASH);
+            return;
+        }
         mat = Material_RegisterHandle(va("loadscreen_%s", name), 36);
         if (Material_IsDefault(mat))
             sharedUiInfo.loadingScreen = 0;

@@ -95,23 +95,25 @@ const Material *__cdecl R_PixelCost_GetAccumulationMaterial(const Material *mate
 void __cdecl R_PixelCost_BeginSurface(GfxCmdBufContext context)
 {
     int cost; // [esp+4h] [ebp-Ch]
-    unsigned __int64 packedKey; // [esp+8h] [ebp-8h]
-    unsigned __int64 packedKeya; // [esp+8h] [ebp-8h]
+    GfxPixelCostKey key; // [esp+8h] [ebp-8h]
+    GfxPixelCostKey keya; // [esp+8h] [ebp-8h]
 
     if ( pixelCostMode == GFX_PIXEL_COST_MODE_MEASURE_COST )
     {
-        packedKey = R_PixelCost_PackedKeyForMaterial(context.state->material, context.state->techType);
-        if ( !RB_PixelCost_DoesPrimMatch(packedKey) )
-            RB_PixelCost_ResetPrim(packedKey);
+        if (!gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4])
+            return;
+        key = R_PixelCost_KeyForMaterial(context.state->material, context.state->techType);
+        if ( !RB_PixelCost_DoesPrimMatch(key) )
+            RB_PixelCost_ResetPrim(key);
         ++pixelCostGlob.expectedCount;
         //BLOPS_NULLSUB();
         RB_HW_BeginOcclusionQuery(gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4]);
     }
     else if ( pixelCostMode == GFX_PIXEL_COST_MODE_MEASURE_MSEC )
     {
-        packedKeya = R_PixelCost_PackedKeyForMaterial(context.state->material, context.state->techType);
-        if ( !RB_PixelCost_DoesPrimMatch(packedKeya) )
-            RB_PixelCost_ResetPrim(packedKeya);
+        keya = R_PixelCost_KeyForMaterial(context.state->material, context.state->techType);
+        if ( !RB_PixelCost_DoesPrimMatch(keya) )
+            RB_PixelCost_ResetPrim(keya);
         ++pixelCostGlob.expectedCount;
         //BLOPS_NULLSUB();
     }
@@ -240,32 +242,27 @@ int __cdecl RB_PixelCost_GetCostForRecordIndex(int recordIndex)
     }
 }
 
-unsigned __int64 __cdecl R_PixelCost_PackedKeyForMaterial(const Material *material, unsigned __int8 techType)
+GfxPixelCostKey __cdecl R_PixelCost_KeyForMaterial(const Material *material, unsigned __int8 techType)
 {
-    unsigned int key_4; // [esp+4h] [ebp-4h]
-
     if ( !material
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_pixelcost.cpp", 254, 0, "%s", "material") )
     {
         __debugbreak();
     }
-    LOBYTE(key_4) = techType;
-    return __PAIR64__(key_4, (unsigned int)material);
+    return {material, techType};
 }
 
-bool __cdecl RB_PixelCost_DoesPrimMatch(unsigned __int64 packedKey)
+bool __cdecl RB_PixelCost_DoesPrimMatch(GfxPixelCostKey key)
 {
-    return __PAIR64__(
-                     HIDWORD(pixelCostGlob.records[pixelCostGlob.recordCount].key.packed),
-                     pixelCostGlob.records[pixelCostGlob.recordCount].key.mtl.material) == packedKey;
+    return pixelCostGlob.records[pixelCostGlob.recordCount].key == key;
 }
 
-void __cdecl RB_PixelCost_ResetPrim(unsigned __int64 packedKey)
+void __cdecl RB_PixelCost_ResetPrim(GfxPixelCostKey key)
 {
     GfxPixelCostRecord *record; // [esp+0h] [ebp-4h]
 
     record = &pixelCostGlob.records[pixelCostGlob.expectedCount];
-    record->key.packed = packedKey;
+    record->key = key;
     *(unsigned int *)record->costHistory = 0;
     *(unsigned int *)&record->costHistory[2] = 0;
     *(unsigned int *)&record->costHistory[4] = 0;
@@ -284,7 +281,9 @@ void __cdecl R_PixelCost_EndSurface(GfxCmdBufContext context)
 
     if ( pixelCostMode == GFX_PIXEL_COST_MODE_MEASURE_COST )
     {
-        gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4]->Issue(D3DISSUE_END);
+        if (!gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4])
+            return;
+        Gfx_EndQuery(gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4]);
         //BLOPS_NULLSUB(); RB_PixelCost_EndTiming()
         pixelCount = RB_HW_ReadOcclusionQuery(gfxAssets.pixelCountQuery[r_glob.backEndFrameCount % 4]);
         if ( pixelCount )

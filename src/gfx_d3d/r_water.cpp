@@ -18,7 +18,7 @@ jqModule r_waterModule =
     .Type = JQ_WORKER_GENERIC,
     .Code = (int(__cdecl *)(jqBatch *))r_waterCallback,
 };
-jqWorkerCmd r_waterWorkerCmd = { &r_waterModule, 4u, 0, 0, &r_waterLimit, NULL, 0u };
+jqWorkerCmd r_waterWorkerCmd = { &r_waterModule, sizeof(water_t *), 0, 0, &r_waterLimit, NULL, 0u };
 
 void __cdecl R_UploadWaterTextureInternal(water_t **data)
 {
@@ -28,7 +28,7 @@ void __cdecl R_UploadWaterTextureInternal(water_t **data)
     WaterFrequenciesAtTime(waterGlob.H, water, water->writable.floatTime);
     WaterAmplitudesFromFrequencies(waterGlob.H, water);
     WaterPixelsFromAmplitudes((GfxColor *)waterGlob.pixels, waterGlob.H, water);
-    GenerateMipMaps(D3DFMT_L8, waterGlob.pixels, water);
+    GenerateMipMaps(GFX_FORMAT_L8, waterGlob.pixels, water);
     _InterlockedExchangeAdd(&g_waterLock, 0xFFFFFFFF);
 }
 
@@ -308,7 +308,7 @@ void __cdecl WaterPixelsFromAmplitudes(GfxColor *pixels, complex_s *H, const wat
     }
 }
 
-void __cdecl GenerateMipMaps(_D3DFORMAT format, unsigned __int8 *pixels, water_t *water)
+void __cdecl GenerateMipMaps(GfxFormat format, unsigned __int8 *pixels, water_t *water)
 {
     int srcWidth; // [esp+0h] [ebp-8h]
     unsigned int mipIndex; // [esp+4h] [ebp-4h]
@@ -327,13 +327,13 @@ void __cdecl GenerateMipMaps(_D3DFORMAT format, unsigned __int8 *pixels, water_t
     {
         __debugbreak();
     }
-    Image_UploadData(water->image, D3DFMT_L8, D3DCUBEMAP_FACE_POSITIVE_X, 0, waterGlob.pixels);
+    Image_UploadData(water->image, GFX_FORMAT_L8, GFX_CUBEFACE_POSITIVE_X, 0, waterGlob.pixels);
     srcWidth = water->M;
     mipIndex = 1;
     while ( srcWidth > 1 )
     {
         R_DownsampleMipMapBilinear(pixels, srcWidth, srcWidth, 1, pixels);
-        Image_UploadData(water->image, format, D3DCUBEMAP_FACE_POSITIVE_X, mipIndex, pixels);
+        Image_UploadData(water->image, format, GFX_CUBEFACE_POSITIVE_X, mipIndex, pixels);
         srcWidth >>= 1;
         ++mipIndex;
     }

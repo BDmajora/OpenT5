@@ -54,48 +54,21 @@ void    displace_contact_p(
 
 double __thiscall phys_contact_manifold::compute_convex_poly_area()
 {
-    contact_manifold_mesh_point **m_list_contact_point; // edx
-    contact_manifold_mesh_point *v2; // esi
-    int *v3; // eax
-    int v4; // edi
-    int v5; // edx
-    int v6; // ecx
-    double v7; // st6
-    double result; // st7
-    float v9; // [esp+0h] [ebp-18h]
-    float v10; // [esp+4h] [ebp-14h]
-    float v11; // [esp+8h] [ebp-10h]
-    float v12; // [esp+Ch] [ebp-Ch]
-    float v13; // [esp+10h] [ebp-8h]
-    float area; // [esp+14h] [ebp-4h]
-    float areaa; // [esp+14h] [ebp-4h]
-
-    m_list_contact_point = this->m_list_contact_point;
-    area = 0.0;
-    v2 = *m_list_contact_point;
-    v3 = (int *)(m_list_contact_point + 1);
-    v4 = (int)&m_list_contact_point[this->m_list_contact_point_count - 1];
-    if ( m_list_contact_point + 1 != (contact_manifold_mesh_point **)v4 )
+    // Fan from the first point: twice the signed area of each triangle (p0, p[i], p[i+1]) in the contact plane's
+    // x/y. (The decompile walked the pointer list as an int array.)
+    contact_manifold_mesh_point *const *points = this->m_list_contact_point;
+    const contact_manifold_mesh_point *p0 = points[0];
+    float area = 0.0f;
+    for ( int i = 1; i < this->m_list_contact_point_count - 1; ++i )
     {
-        do
-        {
-            v5 = v3[1];
-            v6 = *v3;
-            v7 = *(float *)(v5 + 16) - *(float *)(*v3++ + 16);
-            v9 = v7;
-            v10 = *(float *)(v5 + 20) - *(float *)(v6 + 20);
-            v11 = *(float *)(v6 + 16) - v2->m_contact_p.x;
-            v12 = *(float *)(v6 + 20) - v2->m_contact_p.y;
-            v13 = v11 * v10 - v12 * v9;
-            area = v13 + area;
-        }
-        while ( v3 != (int *)v4 );
+        const phys_vec2 &a = points[i]->m_contact_p;
+        const phys_vec2 &b = points[i + 1]->m_contact_p;
+        const float dx = b.x - a.x;
+        const float dy = b.y - a.y;
+        area = ((a.x - p0->m_contact_p.x) * dy - (a.y - p0->m_contact_p.y) * dx) + area;
     }
-    areaa = area * 0.5;
-    result = areaa;
-    if ( areaa < 0.0 )
-        return (float)-result;
-    return result;
+    const float half = area * 0.5f;
+    return half < 0.0f ? -half : half;
 }
 
 double __thiscall phys_contact_manifold::compute_convex_poly_perimeter()
@@ -207,7 +180,7 @@ LABEL_20:
                         }
                         v7 += 4;
                     }
-                    while ( (int)v7 <= (int)(v6 - 3) );
+                    while ( (intptr_t)v7 <= (intptr_t)(v6 - 3) );
                 }
                 for ( ; v7 <= v6; ++v7 )
                 {
@@ -326,7 +299,7 @@ LABEL_30:
                         }
                         v7 += 4;
                     }
-                    while ( (int)v7 <= (int)(v6 - 3) );
+                    while ( (intptr_t)v7 <= (intptr_t)(v6 - 3) );
                 }
                 for ( ; v7 <= v6; ++v7 )
                 {
@@ -363,15 +336,15 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
     contact_manifold_mesh_point **m_list_contact_point; // esi
     contact_manifold_mesh_point **v5; // eax
     contact_manifold_mesh_point *v6; // ebx
-    int v7; // eax
-    unsigned int v8; // edi
+    intptr_t v7; // eax
+    uintptr_t v8; // edi
     float *p_x; // ecx
     phys_memory_heap *m_allocator; // eax
     contact_manifold_mesh_point **v11; // eax
     contact_manifold_mesh_point **v12; // edi
     contact_manifold_mesh_point *v13; // ebx
-    int v14; // eax
-    unsigned int v15; // edi
+    intptr_t v14; // eax
+    uintptr_t v15; // edi
     float *v16; // ecx
     phys_memory_heap *v17; // eax
     int v18; // esi
@@ -404,8 +377,8 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
             {
                 do
                 {
-                    v7 = (int)*(m_list_contact_point - 1);
-                    v8 = (unsigned int)(m_list_contact_point - 1);
+                    v7 = (intptr_t)*(m_list_contact_point - 1);
+                    v8 = (uintptr_t)(m_list_contact_point - 1);
                     p_x = &(*(m_list_contact_point - 2))->m_contact_p.x;
                     e2.x = v6->m_contact_p.x - *(float *)(v7 + 16);
                     e2.y = v6->m_contact_p.y - *(float *)(v7 + 20);
@@ -415,7 +388,7 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
                         break;
                     --m_list_contact_point;
                 }
-                while ( v8 > (unsigned int)min_cp_mp );
+                while ( v8 > (uintptr_t)min_cp_mp );
                 m_list_sorted_mesh_point = i_smp;
             }
             m_allocator = v24->m_allocator;
@@ -450,8 +423,8 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
             {
                 do
                 {
-                    v14 = (int)*(m_list_contact_point - 1);
-                    v15 = (unsigned int)(m_list_contact_point - 1);
+                    v14 = (intptr_t)*(m_list_contact_point - 1);
+                    v15 = (uintptr_t)(m_list_contact_point - 1);
                     v16 = &(*(m_list_contact_point - 2))->m_contact_p.x;
                     e1.x = v13->m_contact_p.x - *(float *)(v14 + 16);
                     e1.y = v13->m_contact_p.y - *(float *)(v14 + 20);
@@ -461,7 +434,7 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
                         break;
                     --m_list_contact_point;
                 }
-                while ( v15 > (unsigned int)min_cp_mp );
+                while ( v15 > (uintptr_t)min_cp_mp );
                 v12 = i_smp;
             }
             v17 = v24->m_allocator;
@@ -481,7 +454,7 @@ void __thiscall phys_contact_manifold::generate_convex_poly_internal()
         while ( v12 >= last_i_smp );
         v1 = v24;
     }
-    v18 = ((char *)m_list_contact_point - (char *)v1->m_list_contact_point - 4) >> 2;
+    v18 = (int)(m_list_contact_point - v1->m_list_contact_point - 1); // pointer slots (the decompile counted 4-byte slots)
     v19 = v18 <= v1->m_list_mesh_point_count;
     v1->m_list_contact_point_count = v18;
     if ( !v19 )
@@ -519,7 +492,7 @@ void __thiscall phys_contact_manifold_process::intersect_poly_segment(
     contact_manifold_mesh_point **v20; // eax
     contact_manifold_mesh_point *v21; // eax
     double v22; // st5
-    int v23; // eax
+    contact_manifold_mesh_point *v23; // eax
     double v24; // st7
     float normal; // [esp+Ch] [ebp-28h]
     float v26; // [esp+14h] [ebp-20h]
@@ -622,14 +595,14 @@ void __thiscall phys_contact_manifold_process::intersect_poly_segment(
     v21->m_contact_p.x = v33;
     v36 = v22;
     v21->m_contact_p.y = v36;
-    v23 = *((unsigned int *)this->m_list_isect_point + 1);
+    v23 = this->m_list_isect_point[1]; // was *((unsigned int *)m_list_isect_point + 1): the high half of element 0 on 64 bits
     v28 = dir * t_exit;
     v31 = t_exit * dir_4;
     v34 = p0->x + v28;
     v24 = v31 + p0->y;
-    *(float *)(v23 + 16) = v34;
+    v23->m_contact_p.x = v34;
     v37 = v24;
-    *(float *)(v23 + 20) = v37;
+    v23->m_contact_p.y = v37;
 }
 
 // aislop
@@ -755,13 +728,13 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
 {
     phys_memory_heap *m_allocator; // esi
     const char *v3; // ecx
-    unsigned int v4; // eax
-    int m_list_mesh_point_count; // ecx
+    uintptr_t v4; // eax
+    intptr_t m_list_mesh_point_count; // ecx
     phys_memory_heap *v6; // eax
     const char *v7; // edx
     contact_manifold_mesh_point **m_list_sorted_mesh_point; // eax
     contact_manifold_mesh_point *m_list_mesh_point; // ecx
-    unsigned int v10; // esi
+    uintptr_t v10; // esi
     bool v11; // cc
     double v12; // st7
     contact_manifold_mesh_point **v13; // edx
@@ -773,8 +746,8 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     float *v19; // eax
     float *v20; // eax
     contact_manifold_mesh_point **v21; // eax
-    int m_close_mesh_point_count; // edx
-    unsigned int v23; // ecx
+    intptr_t m_close_mesh_point_count; // edx
+    uintptr_t v23; // ecx
     float *v24; // eax
     float *v25; // ecx
     double v26; // st6
@@ -816,7 +789,7 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     float v62; // [esp-4h] [ebp-44h]
     float v63; // [esp-4h] [ebp-44h]
     float v64; // [esp-4h] [ebp-44h]
-    unsigned int v65; // [esp+10h] [ebp-30h]
+    uintptr_t v65; // [esp+10h] [ebp-30h]
     float v66; // [esp+10h] [ebp-30h]
     float v67; // [esp+10h] [ebp-30h]
     float v68; // [esp+10h] [ebp-30h]
@@ -837,7 +810,7 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     float best_cos_sqb; // [esp+28h] [ebp-18h]
     float best_cos_sqc; // [esp+28h] [ebp-18h]
     float best_cos_sq; // [esp+28h] [ebp-18h]
-    unsigned int i; // [esp+2Ch] [ebp-14h]
+    uintptr_t i; // [esp+2Ch] [ebp-14h]
     float v87; // [esp+30h] [ebp-10h]
     float v88; // [esp+30h] [ebp-10h]
     float v89; // [esp+30h] [ebp-10h]
@@ -866,7 +839,7 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     }
     m_allocator = this->m_allocator;
     v3 = g_contact_manifold_error_msg;
-    v4 = (int)(m_allocator->m_buffer_cur + 3) & 0xFFFFFFFC;
+    v4 = (intptr_t)(m_allocator->m_buffer_cur + alignof(contact_manifold_mesh_point *) - 1) & ~(uintptr_t)(alignof(contact_manifold_mesh_point *) - 1);
     m_allocator->m_buffer_cur = (char *)v4;
     if ( (char *)v4 >= m_allocator->m_buffer_end
         && _tlAssert(
@@ -881,7 +854,7 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     this->m_list_sorted_mesh_point = (contact_manifold_mesh_point **)m_allocator->m_buffer_cur;
     v6 = this->m_allocator;
     v7 = g_contact_manifold_error_msg;
-    v6->m_buffer_cur += 4 * m_list_mesh_point_count;
+    v6->m_buffer_cur += sizeof(contact_manifold_mesh_point *) * m_list_mesh_point_count;
     if ( v6->m_buffer_cur > v6->m_buffer_end
         && _tlAssert(
                  "C:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -893,8 +866,8 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
     }
     m_list_sorted_mesh_point = this->m_list_sorted_mesh_point;
     m_list_mesh_point = this->m_list_mesh_point;
-    v10 = (unsigned int)&m_list_sorted_mesh_point[this->m_list_mesh_point_count];
-    for ( i = v10; (unsigned int)m_list_sorted_mesh_point < v10; ++m_list_mesh_point )
+    v10 = (uintptr_t)&m_list_sorted_mesh_point[this->m_list_mesh_point_count];
+    for ( i = v10; (uintptr_t)m_list_sorted_mesh_point < v10; ++m_list_mesh_point )
         *m_list_sorted_mesh_point++ = m_list_mesh_point;
     v11 = this->m_list_mesh_point_count < 2;
     this->m_list_mesh_point = 0;
@@ -945,7 +918,7 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
         *v19 = this->m_feature_hitp.x + (*v13)->m_p.x;
         v19[1] = this->m_feature_hitp.y + v19[1];
         v19[2] = this->m_feature_hitp.z + v19[2];
-        v20 = (float *)*((unsigned int *)this->m_list_sorted_mesh_point + 1);
+        v20 = (float *)this->m_list_sorted_mesh_point[1];
         *v20 = this->m_feature_hitp.x + *v20;
         v20[1] = this->m_feature_hitp.y + v20[1];
         v20[2] = this->m_feature_hitp.z + v20[2];
@@ -957,21 +930,21 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
         this->m_feature_normal.x = this->m_feature_hitn.x;
         m_close_mesh_point_count = this->m_close_mesh_point_count;
         this->m_feature_normal.y = this->m_feature_hitn.y;
-        v23 = (unsigned int)&v21[m_close_mesh_point_count];
+        v23 = (uintptr_t)&v21[m_close_mesh_point_count];
         this->m_feature_normal.z = this->m_feature_hitn.z;
         v75 = (float **)v23;
         dot_p_fn = 0.11697778;
         v12 = 0.0;
-        if ( v23 < v10 - 4 )
+        if ( v23 < v10 - sizeof(contact_manifold_mesh_point *) )
         {
             do
             {
                 mp_j_it = *(contact_manifold_mesh_point ***)v23;
-                if ( dot_p_fn > (double)*(float *)(*(unsigned int *)v23 + 16) )
+                if ( dot_p_fn > (double)(*(contact_manifold_mesh_point **)v23)->m_contact_p.x )
                     break;
-                v65 = v23 + 4;
-                v77 = (contact_manifold_mesh_point ***)(v23 + 4);
-                if ( v23 + 4 < v10 )
+                v65 = v23 + sizeof(contact_manifold_mesh_point *);
+                v77 = (contact_manifold_mesh_point ***)(v23 + sizeof(contact_manifold_mesh_point *));
+                if ( v23 + sizeof(contact_manifold_mesh_point *) < v10 )
                 {
                     do
                     {
@@ -1007,12 +980,12 @@ void __thiscall phys_contact_manifold::comp_feature_normal()
                                     v26 = v45;
                                 }
                                 v32 = v75;
-                                if ( (unsigned int)v75 >= i )
+                                if ( (uintptr_t)v75 >= i )
                                     goto LABEL_94;
-                                if ( (int)(i - (unsigned int)v75 + 3) / 4 < 4 )
+                                if ( (int)((i - (uintptr_t)v75) / sizeof(contact_manifold_mesh_point *)) < 4 )
                                 {
 LABEL_68:
-                                    while ( (unsigned int)v32 < i )
+                                    while ( (uintptr_t)v32 < i )
                                     {
                                         v37 = *v32;
                                         if ( best_cos_sq > (double)(*v32)[4] )
@@ -1102,7 +1075,7 @@ LABEL_68:
                                             }
                                         }
                                         v32 += 4;
-                                        if ( (int)v32 >= (int)(i - 12) )
+                                        if ( (uintptr_t)v32 >= i - 3 * sizeof(contact_manifold_mesh_point *) )
                                             goto LABEL_68;
                                     }
                                 }
@@ -1119,12 +1092,12 @@ LABEL_94:
 LABEL_79:
                         ++v77;
                     }
-                    while ( (unsigned int)v77 < i );
+                    while ( (uintptr_t)v77 < i );
                 }
                 v10 = i;
                 v23 = v65;
             }
-            while ( v65 < i - 4 );
+            while ( v65 < i - sizeof(contact_manifold_mesh_point *) );
         }
         v78 = this->m_feature_normal.y * this->m_feature_normal.y
                 + this->m_feature_normal.x * this->m_feature_normal.x
@@ -1139,7 +1112,7 @@ LABEL_79:
         }
         v39 = this->m_list_sorted_mesh_point;
         v40 = (float **)v39;
-        if ( (unsigned int)v39 < i )
+        if ( (uintptr_t)v39 < i )
         {
             do
             {
@@ -1158,7 +1131,7 @@ LABEL_79:
                     v46 = v70 * this->m_feature_normal.x;
                     v49 = v70 * this->m_feature_normal.y;
                     v43 = v70 * this->m_feature_normal.z;
-                    *(v39 - 1) = (contact_manifold_mesh_point *)v41;
+                    *(v39 - 1) = (contact_manifold_mesh_point *)v41; // audit:align-ok v41 is the mesh point itself, read through v40 as floats
                     v52 = v43;
                     v56 = this->m_feature_hitp.x - v46;
                     v60 = this->m_feature_hitp.y - v49;
@@ -1169,7 +1142,7 @@ LABEL_79:
                 }
                 ++v40;
             }
-            while ( (unsigned int)v40 < i );
+            while ( (uintptr_t)v40 < i );
         }
         this->m_list_mesh_point_count = v39 - this->m_list_sorted_mesh_point;
     }
@@ -1187,7 +1160,7 @@ void __thiscall phys_contact_manifold::generate_convex_poly(const phys_mat44 *co
 {
     phys_memory_heap *m_allocator; // edi
     const char *v4; // ecx
-    unsigned int v5; // eax
+    uintptr_t v5; // eax
     contact_manifold_mesh_point **m_buffer_cur; // edi
     phys_memory_heap *v7; // eax
     contact_manifold_mesh_point **m_list_sorted_mesh_point; // edx
@@ -1226,7 +1199,7 @@ void __thiscall phys_contact_manifold::generate_convex_poly(const phys_mat44 *co
     }
     m_allocator = this->m_allocator;
     v4 = g_contact_manifold_error_msg;
-    v5 = (int)(m_allocator->m_buffer_cur + 3) & 0xFFFFFFFC;
+    v5 = (intptr_t)(m_allocator->m_buffer_cur + alignof(contact_manifold_mesh_point *) - 1) & ~(uintptr_t)(alignof(contact_manifold_mesh_point *) - 1);
     m_allocator->m_buffer_cur = (char *)v5;
     if ( (char *)v5 >= m_allocator->m_buffer_end
         && _tlAssert(
@@ -1342,7 +1315,7 @@ void phys_contact_manifold_process::intersect_poly_poly()
     isect_info *right_gb = &gb_cman2;
 
     // Allocate bridge array from bump allocator (4-byte aligned)
-    bridge *list_bridge = (bridge *)m_allocator.fast_align_start(4, g_contact_manifold_error_msg);
+    bridge *list_bridge = (bridge *)m_allocator.fast_align_start(alignof(bridge), g_contact_manifold_error_msg);
     bridge *b = list_bridge;
 
     int total_verts = gb_cman1.m_cman->m_list_contact_point_count
@@ -1424,7 +1397,7 @@ void phys_contact_manifold_process::intersect_poly_poly()
         } while (bridge_i <= total_verts);
     }
 
-    int num_bridges = (int)((char *)b - (char *)list_bridge) >> 4;
+    int num_bridges = (int)(b - list_bridge);
 
     if (num_bridges % 2)
     {
@@ -1445,7 +1418,7 @@ void phys_contact_manifold_process::intersect_poly_poly()
 
         // Advance allocator past the bridge array we just filled
         char *temp_ptr = m_allocator.m_buffer_cur;
-        m_allocator.m_buffer_cur = temp_ptr + 16 * num_bridges;
+        m_allocator.m_buffer_cur = temp_ptr + sizeof(bridge) * num_bridges;
         iassert(m_allocator.m_buffer_cur <= m_allocator.m_buffer_end);
         iassert(temp_ptr == (char *)list_bridge);
 
@@ -1459,7 +1432,7 @@ void phys_contact_manifold_process::intersect_poly_poly()
         {
             // Build intersection point list by stitching together bridge arcs
             contact_manifold_mesh_point **ip_list =
-                (contact_manifold_mesh_point **)m_allocator.fast_align_start(4, g_contact_manifold_error_msg);
+                (contact_manifold_mesh_point **)m_allocator.fast_align_start(alignof(contact_manifold_mesh_point *), g_contact_manifold_error_msg);
 
             m_list_isect_point = ip_list;
 
@@ -1621,7 +1594,7 @@ char *__thiscall phys_memory_heap::fast_align_start(int alignment, const char *e
 {
     char *result; // eax
 
-    result = (char *)(~(alignment - 1) & (int)&this->m_buffer_cur[alignment - 1]);
+    result = (char *)(~(alignment - 1) & (intptr_t)&this->m_buffer_cur[alignment - 1]);
     this->m_buffer_cur = result;
     if ( result >= this->m_buffer_end )
     {

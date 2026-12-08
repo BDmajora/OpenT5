@@ -258,9 +258,9 @@ struct __declspec(align(16)) GfxLight // sizeof=0x170
         // padding byte
         // padding byte
 };
-static_assert(sizeof(GfxLight) == 0x170, "GfxLight must match the exe (zone stream, 368-stride copies)");
-static_assert(offsetof(GfxLight, origin) == 0x1C && offsetof(GfxLight, radius) == 0x28, "GfxLight origin/radius");
-static_assert(offsetof(GfxLight, viewMatrix) == 0xE0 && offsetof(GfxLight, def) == 0x160, "GfxLight viewMatrix/def");
+LAYOUT32_ASSERT(sizeof(GfxLight) == 0x170, "GfxLight must match the exe (zone stream, 368-stride copies)");
+LAYOUT32_ASSERT(offsetof(GfxLight, origin) == 0x1C && offsetof(GfxLight, radius) == 0x28, "GfxLight origin/radius");
+LAYOUT32_ASSERT(offsetof(GfxLight, viewMatrix) == 0xE0 && offsetof(GfxLight, def) == 0x160, "GfxLight viewMatrix/def");
 
 struct GfxViewport // sizeof=0x10
 {                                                                             // XREF: refdef_s/r
@@ -502,7 +502,10 @@ struct srfTriangles_t // sizeof=0x30
     int stream2ByteOffset;
 };
 
-struct GfxSurface // sizeof=0x50
+// The stream code loads tris.mins / tris.maxs with aligned 16-byte vector loads and asserts that they are 16-byte aligned. In
+// the 32-bit layout every GfxSurface is 0x50 bytes, so every element is; natively the pointer widens it to 88, so the
+// elements after the first fell off the boundary. The type is aligned (and its size rounded up) so each one stays aligned.
+struct __declspec(align(16)) GfxSurface // sizeof=0x50
 {                                       // XREF: ??$_Insertion_sort1@PAUGfxSurface@@P6A_NABU1@0@ZU1@@std@@YAXPAUGfxSurface@@0P6A_NABU1@1@Z0@Z/r
                                         // ??$_Adjust_heap@PAUGfxSurface@@HU1@P6A_NABU1@0@Z@std@@YAXPAUGfxSurface@@HHU1@P6A_NABU1@2@Z@Z/r ...
     srfTriangles_t tris;

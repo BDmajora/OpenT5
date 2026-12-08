@@ -20,29 +20,29 @@ void __cdecl ikMatrixSet44(float (*out)[4], const float *origin, const float (*a
     (*out)[1] = (float)(*axis)[1] * scale;
     (*out)[2] = (float)(*axis)[2] * scale;
     (*out)[3] = 0.0f;
-    (*out)[4] = (float)(*axis)[3] * scale;
-    (*out)[5] = (float)(*axis)[4] * scale;
-    (*out)[6] = (float)(*axis)[5] * scale;
-    (*out)[7] = 0.0f;
-    (*out)[8] = (float)(*axis)[6] * scale;
-    (*out)[9] = (float)(*axis)[7] * scale;
-    (*out)[10] = (float)(*axis)[8] * scale;
-    (*out)[11] = 0.0f;
-    (*out)[12] = *origin;
-    (*out)[13] = origin[1];
-    (*out)[14] = origin[2];
-    (*out)[15] = 1.0f;
+    out[1][0] = (float)axis[1][0] * scale;
+    out[1][1] = (float)axis[1][1] * scale;
+    out[1][2] = (float)axis[1][2] * scale;
+    out[1][3] = 0.0f;
+    out[2][0] = (float)axis[2][0] * scale;
+    out[2][1] = (float)axis[2][1] * scale;
+    out[2][2] = (float)axis[2][2] * scale;
+    out[2][3] = 0.0f;
+    out[3][0] = *origin;
+    out[3][1] = origin[1];
+    out[3][2] = origin[2];
+    out[3][3] = 1.0f;
 }
 
 void __cdecl ikMatrixTransformVector34(const float *in1, const float (*in2)[4], float *out)
 {
     if ( in1 == out && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp", 550, 0, "%s", "in1 != out") )
         __debugbreak();
-    *out = (float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)(*in2)[4])) + (float)(in1[2] * (float)(*in2)[8]);
-    out[1] = (float)((float)(*in1 * (float)(*in2)[1]) + (float)(in1[1] * (float)(*in2)[5]))
-                 + (float)(in1[2] * (float)(*in2)[9]);
-    out[2] = (float)((float)(*in1 * (float)(*in2)[2]) + (float)(in1[1] * (float)(*in2)[6]))
-                 + (float)(in1[2] * (float)(*in2)[10]);
+    *out = (float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)in2[1][0])) + (float)(in1[2] * (float)in2[2][0]);
+    out[1] = (float)((float)(*in1 * (float)(*in2)[1]) + (float)(in1[1] * (float)in2[1][1]))
+                 + (float)(in1[2] * (float)in2[2][1]);
+    out[2] = (float)((float)(*in1 * (float)(*in2)[2]) + (float)(in1[1] * (float)in2[1][2]))
+                 + (float)(in1[2] * (float)in2[2][2]);
 }
 
 void __cdecl ikQuatTransToMatrix44(float *quat, const float *trans, float (*out)[4])
@@ -85,18 +85,18 @@ void __cdecl ikQuatTransToMatrix44(float *quat, const float *trans, float (*out)
     (*out)[1] = xy + zw;
     (*out)[2] = xz - yw;
     (*out)[3] = 0.0f;
-    (*out)[4] = xy - zw;
-    (*out)[5] = 1.0 - (float)(xx + zz);
-    (*out)[6] = yz + xw;
-    (*out)[7] = 0.0f;
-    (*out)[8] = xz + yw;
-    (*out)[9] = yz - xw;
-    (*out)[10] = 1.0 - (float)(xx + yy);
-    (*out)[11] = 0.0f;
-    (*out)[12] = *trans;
-    (*out)[13] = trans[1];
-    (*out)[14] = trans[2];
-    (*out)[15] = 1.0f;
+    out[1][0] = xy - zw;
+    out[1][1] = 1.0 - (float)(xx + zz);
+    out[1][2] = yz + xw;
+    out[1][3] = 0.0f;
+    out[2][0] = xz + yw;
+    out[2][1] = yz - xw;
+    out[2][2] = 1.0 - (float)(xx + yy);
+    out[2][3] = 0.0f;
+    out[3][0] = *trans;
+    out[3][1] = trans[1];
+    out[3][2] = trans[2];
+    out[3][3] = 1.0f;
 }
 
 void __cdecl ikMatrix44ToQuatTrans(float (*mat)[4], float *quat, float *trans)
@@ -105,16 +105,16 @@ void __cdecl ikMatrix44ToQuatTrans(float (*mat)[4], float *quat, float *trans)
 
     *(_QWORD *)&axis[0][0] = *(_QWORD *)&(*mat)[0];
     axis[0][2] = (*mat)[2];
-    axis[1][0] = (*mat)[4];
-    axis[1][1] = (*mat)[5];
-    axis[1][2] = (*mat)[6];
-    axis[2][0] = (*mat)[8];
-    axis[2][1] = (*mat)[9];
-    axis[2][2] = (*mat)[10];
+    axis[1][0] = mat[1][0];
+    axis[1][1] = mat[1][1];
+    axis[1][2] = mat[1][2];
+    axis[2][0] = mat[2][0];
+    axis[2][1] = mat[2][1];
+    axis[2][2] = mat[2][2];
     ikAxisToQuat(axis, quat);
-    *trans = (*mat)[12];
-    trans[1] = (*mat)[13];
-    trans[2] = (*mat)[14];
+    *trans = mat[3][0];
+    trans[1] = mat[3][1];
+    trans[2] = mat[3][2];
 }
 
 void __cdecl ikAxisToQuat(const float (*mat)[3], float *out)
@@ -125,28 +125,28 @@ void __cdecl ikAxisToQuat(const float (*mat)[3], float *out)
     int best; // [esp+50h] [ebp-8h]
     float testSizeSq; // [esp+54h] [ebp-4h]
 
-    test[0][0] = (float)(*mat)[5] - (float)(*mat)[7];
-    test[0][1] = (float)(*mat)[6] - (float)(*mat)[2];
-    test[0][2] = (float)(*mat)[1] - (float)(*mat)[3];
-    test[0][3] = (float)((float)((*mat)[0] + (float)(*mat)[4]) + (float)(*mat)[8]) + 1.0;
+    test[0][0] = (float)mat[1][2] - (float)mat[2][1];
+    test[0][1] = (float)mat[2][0] - (float)(*mat)[2];
+    test[0][2] = (float)(*mat)[1] - (float)mat[1][0];
+    test[0][3] = (float)((float)((*mat)[0] + (float)mat[1][1]) + (float)mat[2][2]) + 1.0;
     testSizeSq = Vec4LengthSq(test[0]);
     if ( testSizeSq < 1.0 )
     {
-        test[1][0] = (float)(*mat)[6] + (float)(*mat)[2];
-        test[1][1] = (float)(*mat)[7] + (float)(*mat)[5];
-        test[1][2] = (float)((float)((float)(*mat)[8] - (float)(*mat)[4]) - (*mat)[0]) + 1.0;
+        test[1][0] = (float)mat[2][0] + (float)(*mat)[2];
+        test[1][1] = (float)mat[2][1] + (float)mat[1][2];
+        test[1][2] = (float)((float)((float)mat[2][2] - (float)mat[1][1]) - (*mat)[0]) + 1.0;
         test[1][3] = test[0][2];
         testSizeSq = Vec4LengthSq(test[1]);
         if ( testSizeSq < 1.0 )
         {
-            test[2][0] = (float)((float)((*mat)[0] - (float)(*mat)[4]) - (float)(*mat)[8]) + 1.0;
-            test[2][1] = (float)(*mat)[3] + (float)(*mat)[1];
+            test[2][0] = (float)((float)((*mat)[0] - (float)mat[1][1]) - (float)mat[2][2]) + 1.0;
+            test[2][1] = (float)mat[1][0] + (float)(*mat)[1];
             *(_QWORD *)&test[2][2] = __PAIR64__(LODWORD(test[0][0]), LODWORD(test[1][0]));
             testSizeSq = Vec4LengthSq(test[2]);
             if ( testSizeSq < 1.0 )
             {
                 test[3][0] = test[2][1];
-                test[3][1] = (float)((float)((float)(*mat)[4] - (*mat)[0]) - (float)(*mat)[8]) + 1.0;
+                test[3][1] = (float)((float)((float)mat[1][1] - (*mat)[0]) - (float)mat[2][2]) + 1.0;
                 *(_QWORD *)&test[3][2] = __PAIR64__(LODWORD(test[0][1]), LODWORD(test[1][1]));
                 testSizeSq = Vec4LengthSq(test[3]);
                 if ( testSizeSq < 1.0
@@ -194,19 +194,19 @@ void __cdecl ikMat44Set(float (*mat)[4], const float *v1, const float *v2, const
     (*mat)[0] = *v1;
     (*mat)[1] = v1[1];
     (*mat)[2] = v1[2];
-    (*mat)[4] = *v2;
-    (*mat)[5] = v2[1];
-    (*mat)[6] = v2[2];
-    (*mat)[8] = *v3;
-    (*mat)[9] = v3[1];
-    (*mat)[10] = v3[2];
-    (*mat)[12] = *pos;
-    (*mat)[13] = pos[1];
-    (*mat)[14] = pos[2];
+    mat[1][0] = *v2;
+    mat[1][1] = v2[1];
+    mat[1][2] = v2[2];
+    mat[2][0] = *v3;
+    mat[2][1] = v3[1];
+    mat[2][2] = v3[2];
+    mat[3][0] = *pos;
+    mat[3][1] = pos[1];
+    mat[3][2] = pos[2];
     (*mat)[3] = 0.0f;
-    (*mat)[7] = 0.0f;
-    (*mat)[11] = 0.0f;
-    (*mat)[15] = 1.0f;
+    mat[1][3] = 0.0f;
+    mat[2][3] = 0.0f;
+    mat[3][3] = 1.0f;
 }
 
 // local variable allocation has failed, the output may be wrong!
@@ -417,18 +417,18 @@ void    ikCalcBoneModelMatrix_r(
             (*out)[1] = v21;
             (*out)[2] = v22;
             (*out)[3] = v23;
-            (*out)[4] = v24;
-            (*out)[5] = v25;
-            (*out)[6] = v26;
-            (*out)[7] = v27;
-            (*out)[8] = v28;
-            (*out)[9] = v29;
-            (*out)[10] = v30;
-            (*out)[11] = v31;
-            (*out)[12] = v32;
-            (*out)[13] = v33;
-            (*out)[14] = v34;
-            (*out)[15] = v35;
+            out[1][0] = v24;
+            out[1][1] = v25;
+            out[1][2] = v26;
+            out[1][3] = v27;
+            out[2][0] = v28;
+            out[2][1] = v29;
+            out[2][2] = v30;
+            out[2][3] = v31;
+            out[3][0] = v32;
+            out[3][1] = v33;
+            out[3][2] = v34;
+            out[3][3] = v35;
             ikNormalizedMatrixAssert_func(out);
             if (cache)
             {
@@ -436,18 +436,18 @@ void    ikCalcBoneModelMatrix_r(
                 v5 = (*out)[1];
                 v6 = (*out)[2];
                 v7 = (*out)[3];
-                v8 = (*out)[4];
-                v9 = (*out)[5];
-                v10 = (*out)[6];
-                v11 = (*out)[7];
-                v12 = (*out)[8];
-                v13 = (*out)[9];
-                v14 = (*out)[10];
-                v15 = (*out)[11];
-                v16 = (*out)[12];
-                v17 = (*out)[13];
-                v18 = (*out)[14];
-                v19 = (*out)[15];
+                v8 = out[1][0];
+                v9 = out[1][1];
+                v10 = out[1][2];
+                v11 = out[1][3];
+                v12 = out[2][0];
+                v13 = out[2][1];
+                v14 = out[2][2];
+                v15 = out[2][3];
+                v16 = out[3][0];
+                v17 = out[3][1];
+                v18 = out[3][2];
+                v19 = out[3][3];
                 *v20 = (*out)[0];
                 v20[1] = v5;
                 v20[2] = v6;
@@ -522,18 +522,18 @@ void    ikCalcBoneModelMatrix_r(
             (*out)[1] = v53;
             (*out)[2] = v54;
             (*out)[3] = v55;
-            (*out)[4] = v56;
-            (*out)[5] = v57;
-            (*out)[6] = v58;
-            (*out)[7] = v59;
-            (*out)[8] = v60;
-            (*out)[9] = v61;
-            (*out)[10] = v62;
-            (*out)[11] = v63;
-            (*out)[12] = v64;
-            (*out)[13] = v65;
-            (*out)[14] = v66;
-            (*out)[15] = v67;
+            out[1][0] = v56;
+            out[1][1] = v57;
+            out[1][2] = v58;
+            out[1][3] = v59;
+            out[2][0] = v60;
+            out[2][1] = v61;
+            out[2][2] = v62;
+            out[2][3] = v63;
+            out[3][0] = v64;
+            out[3][1] = v65;
+            out[3][2] = v66;
+            out[3][3] = v67;
             ikNormalizedMatrixAssert_func(out);
             if (cache)
             {
@@ -541,18 +541,18 @@ void    ikCalcBoneModelMatrix_r(
                 v37 = (*out)[1];
                 v38 = (*out)[2];
                 v39 = (*out)[3];
-                v40 = (*out)[4];
-                v41 = (*out)[5];
-                v42 = (*out)[6];
-                v43 = (*out)[7];
-                v44 = (*out)[8];
-                v45 = (*out)[9];
-                v46 = (*out)[10];
-                v47 = (*out)[11];
-                v48 = (*out)[12];
-                v49 = (*out)[13];
-                v50 = (*out)[14];
-                v51 = (*out)[15];
+                v40 = out[1][0];
+                v41 = out[1][1];
+                v42 = out[1][2];
+                v43 = out[1][3];
+                v44 = out[2][0];
+                v45 = out[2][1];
+                v46 = out[2][2];
+                v47 = out[2][3];
+                v48 = out[3][0];
+                v49 = out[3][1];
+                v50 = out[3][2];
+                v51 = out[3][3];
                 *v52 = (*out)[0];
                 v52[1] = v37;
                 v52[2] = v38;
@@ -638,18 +638,18 @@ void    ikCalcBoneModelMatrix_r(
             (*out)[1] = v85;
             (*out)[2] = v86;
             (*out)[3] = v87;
-            (*out)[4] = v88;
-            (*out)[5] = v89;
-            (*out)[6] = v90;
-            (*out)[7] = v91;
-            (*out)[8] = v92;
-            (*out)[9] = v93;
-            (*out)[10] = v94;
-            (*out)[11] = v95;
-            (*out)[12] = v96;
-            (*out)[13] = v97;
-            (*out)[14] = v98;
-            (*out)[15] = v99;
+            out[1][0] = v88;
+            out[1][1] = v89;
+            out[1][2] = v90;
+            out[1][3] = v91;
+            out[2][0] = v92;
+            out[2][1] = v93;
+            out[2][2] = v94;
+            out[2][3] = v95;
+            out[3][0] = v96;
+            out[3][1] = v97;
+            out[3][2] = v98;
+            out[3][3] = v99;
         }
     }
     else
@@ -680,18 +680,18 @@ void    ikCalcBoneModelMatrix_r(
         (*out)[1] = v147;
         (*out)[2] = v148;
         (*out)[3] = v149;
-        (*out)[4] = v150;
-        (*out)[5] = v151;
-        (*out)[6] = v152;
-        (*out)[7] = v153;
-        (*out)[8] = v154;
-        (*out)[9] = v155;
-        (*out)[10] = v156;
-        (*out)[11] = v157;
-        (*out)[12] = v158;
-        (*out)[13] = v159;
-        (*out)[14] = v160;
-        (*out)[15] = v161;
+        out[1][0] = v150;
+        out[1][1] = v151;
+        out[1][2] = v152;
+        out[1][3] = v153;
+        out[2][0] = v154;
+        out[2][1] = v155;
+        out[2][2] = v156;
+        out[2][3] = v157;
+        out[3][0] = v158;
+        out[3][1] = v159;
+        out[3][2] = v160;
+        out[3][3] = v161;
     }
 }
 
@@ -896,18 +896,18 @@ void    ikMap2DTo3D(
     (*UpperLocalToModel)[1] = v32;
     (*UpperLocalToModel)[2] = v33;
     (*UpperLocalToModel)[3] = v34;
-    (*UpperLocalToModel)[4] = v35;
-    (*UpperLocalToModel)[5] = v36;
-    (*UpperLocalToModel)[6] = v37;
-    (*UpperLocalToModel)[7] = v38;
-    (*UpperLocalToModel)[8] = v39;
-    (*UpperLocalToModel)[9] = v40;
-    (*UpperLocalToModel)[10] = v41;
-    (*UpperLocalToModel)[11] = v42;
-    (*UpperLocalToModel)[12] = v43;
-    (*UpperLocalToModel)[13] = v44;
-    (*UpperLocalToModel)[14] = v45;
-    (*UpperLocalToModel)[15] = v46;
+    UpperLocalToModel[1][0] = v35;
+    UpperLocalToModel[1][1] = v36;
+    UpperLocalToModel[1][2] = v37;
+    UpperLocalToModel[1][3] = v38;
+    UpperLocalToModel[2][0] = v39;
+    UpperLocalToModel[2][1] = v40;
+    UpperLocalToModel[2][2] = v41;
+    UpperLocalToModel[2][3] = v42;
+    UpperLocalToModel[3][0] = v43;
+    UpperLocalToModel[3][1] = v44;
+    UpperLocalToModel[3][2] = v45;
+    UpperLocalToModel[3][3] = v46;
     v28 = (-(SinLower)) * cosTwist;
     v29 = (-(SinLower)) * sinTwist;
     v30 = (float)(UpperLimbLength * SinUpper) * cosTwist;
@@ -967,18 +967,18 @@ void    ikMap2DTo3D(
     (*LowerLocalToModel)[1] = v14;
     (*LowerLocalToModel)[2] = v15;
     (*LowerLocalToModel)[3] = v16;
-    (*LowerLocalToModel)[4] = v17;
-    (*LowerLocalToModel)[5] = v18;
-    (*LowerLocalToModel)[6] = v19;
-    (*LowerLocalToModel)[7] = v20;
-    (*LowerLocalToModel)[8] = v21;
-    (*LowerLocalToModel)[9] = v22;
-    (*LowerLocalToModel)[10] = v23;
-    (*LowerLocalToModel)[11] = v24;
-    (*LowerLocalToModel)[12] = v25;
-    (*LowerLocalToModel)[13] = v26;
-    (*LowerLocalToModel)[14] = v27;
-    (*LowerLocalToModel)[15] = v13;
+    LowerLocalToModel[1][0] = v17;
+    LowerLocalToModel[1][1] = v18;
+    LowerLocalToModel[1][2] = v19;
+    LowerLocalToModel[1][3] = v20;
+    LowerLocalToModel[2][0] = v21;
+    LowerLocalToModel[2][1] = v22;
+    LowerLocalToModel[2][2] = v23;
+    LowerLocalToModel[2][3] = v24;
+    LowerLocalToModel[3][0] = v25;
+    LowerLocalToModel[3][1] = v26;
+    LowerLocalToModel[3][2] = v27;
+    LowerLocalToModel[3][3] = v13;
 }
 
 // local variable allocation has failed, the output may be wrong!
@@ -1231,10 +1231,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[4]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[5]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[6]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[7]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[1][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 926,
@@ -1245,10 +1245,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[8]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[9]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[10]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[11]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[2][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 927,
@@ -1259,10 +1259,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[12]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[13]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[14]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[15]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[3][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 928,
@@ -1287,10 +1287,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[4]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[5]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[6]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[7]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[1][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 931,
@@ -1301,10 +1301,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[8]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[9]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[10]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[11]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[2][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 932,
@@ -1315,10 +1315,10 @@ void    ikSolveLegJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[12]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[13]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[14]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[15]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[3][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 933,
@@ -1593,10 +1593,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[4]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[5]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[6]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[7]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[1][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[1][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 996,
@@ -1607,10 +1607,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[8]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[9]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[10]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[11]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[2][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[2][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 997,
@@ -1621,10 +1621,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outParentMat)[12]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[13]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[14]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outParentMat)[15]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outParentMat[3][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outParentMat[3][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 998,
@@ -1649,10 +1649,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[4]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[5]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[6]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[7]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[1][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[1][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 1001,
@@ -1663,10 +1663,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[8]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[9]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[10]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[11]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[2][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[2][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 1002,
@@ -1677,10 +1677,10 @@ void    ikSolveArmJoint(
         {
             __debugbreak();
         }
-        if (((LODWORD((*outJointMat)[12]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[13]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[14]) & 0x7F800000) == 0x7F800000
-            || (LODWORD((*outJointMat)[15]) & 0x7F800000) == 0x7F800000)
+        if (((LODWORD(outJointMat[3][0]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][1]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][2]) & 0x7F800000) == 0x7F800000
+            || (LODWORD(outJointMat[3][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                 1003,
@@ -1739,10 +1739,10 @@ void __cdecl ikNormalizedMatrixAssert_func(float (*mat)[4])
         {
             __debugbreak();
         }
-        if ( ((LODWORD((*mat)[4]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[5]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[6]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[7]) & 0x7F800000) == 0x7F800000)
+        if ( ((LODWORD(mat[1][0]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[1][1]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[1][2]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[1][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                         1050,
@@ -1752,10 +1752,10 @@ void __cdecl ikNormalizedMatrixAssert_func(float (*mat)[4])
         {
             __debugbreak();
         }
-        if ( ((LODWORD((*mat)[8]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[9]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[10]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[11]) & 0x7F800000) == 0x7F800000)
+        if ( ((LODWORD(mat[2][0]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[2][1]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[2][2]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[2][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                         1051,
@@ -1765,10 +1765,10 @@ void __cdecl ikNormalizedMatrixAssert_func(float (*mat)[4])
         {
             __debugbreak();
         }
-        if ( ((LODWORD((*mat)[12]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[13]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[14]) & 0x7F800000) == 0x7F800000
-             || (LODWORD((*mat)[15]) & 0x7F800000) == 0x7F800000)
+        if ( ((LODWORD(mat[3][0]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[3][1]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[3][2]) & 0x7F800000) == 0x7F800000
+             || (LODWORD(mat[3][3]) & 0x7F800000) == 0x7F800000)
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                         1052,
@@ -1806,9 +1806,9 @@ void __cdecl ikNormalizedMatrixAssert_func(float (*mat)[4])
                     __debugbreak();
             }
         }
-        if ( fabs(1.0 - (*mat)[15]) >= 0.0020000001 )
+        if ( fabs(1.0 - mat[3][3]) >= 0.0020000001 )
         {
-            v3 = va("mat[3][3] == %f", (*mat)[15]);
+            v3 = va("mat[3][3] == %f", mat[3][3]);
             if ( !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\ik\\ik_math.cpp",
                             1062,
@@ -2068,21 +2068,21 @@ void __cdecl ikMatrixLerp44(float (*from)[4], float (*to)[4], float lerp, float 
 
     *(_QWORD *)&axis[0][0] = *(_QWORD *)&(*from)[0];
     axis[0][2] = (*from)[2];
-    axis[1][0] = (*from)[4];
-    axis[1][1] = (*from)[5];
-    axis[1][2] = (*from)[6];
-    axis[2][0] = (*from)[8];
-    axis[2][1] = (*from)[9];
-    axis[2][2] = (*from)[10];
+    axis[1][0] = from[1][0];
+    axis[1][1] = from[1][1];
+    axis[1][2] = from[1][2];
+    axis[2][0] = from[2][0];
+    axis[2][1] = from[2][1];
+    axis[2][2] = from[2][2];
     AxisToAngles(axis, aFrom);
     *(_QWORD *)&axis[0][0] = *(_QWORD *)&(*to)[0];
     axis[0][2] = (*to)[2];
-    axis[1][0] = (*to)[4];
-    axis[1][1] = (*to)[5];
-    axis[1][2] = (*to)[6];
-    axis[2][0] = (*to)[8];
-    axis[2][1] = (*to)[9];
-    axis[2][2] = (*to)[10];
+    axis[1][0] = to[1][0];
+    axis[1][1] = to[1][1];
+    axis[1][2] = to[1][2];
+    axis[2][0] = to[2][0];
+    axis[2][1] = to[2][1];
+    axis[2][2] = to[2][2];
     AxisToAngles(axis, aTo);
     v6 = aFrom[0];
     aLerped[0] = AngleNormalize180(aTo[0] - aFrom[0]) * lerp + v6;
@@ -2091,7 +2091,7 @@ void __cdecl ikMatrixLerp44(float (*from)[4], float (*to)[4], float lerp, float 
     v4 = aFrom[2];
     aLerped[2] = AngleNormalize180(aTo[2] - aFrom[2]) * lerp + v4;
     AnglesToAxis(aLerped, axis);
-    Vec3Lerp(&(*from)[12], &(*to)[12], lerp, pLerped);
+    Vec3Lerp(&from[3][0], &to[3][0], lerp, pLerped);
     ikMatrixSet44(res, pLerped, axis, 1.0);
 }
 

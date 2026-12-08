@@ -120,18 +120,20 @@ void __cdecl LiveMeetPlayer_SortMetPlayers(int localControllerIndex, unsigned in
         metPlayersXuidinfo[localControllerIndex].playersXuidInfo,
         noOfPlayers,
         0x30u,
-        (int (__cdecl *)(const void *, const void *))LiveMeetPlayer_MetPlayerCompare);
+        LiveMeetPlayer_MetPlayerCompare);
 }
 
-int __cdecl LiveMeetPlayer_MetPlayerCompare(_QWORD *arg0, _QWORD *arg1)
+int __cdecl LiveMeetPlayer_MetPlayerCompare(const void *a, const void *b)
 {
+    const XuidInfo *arg0 = static_cast<const XuidInfo *>(a);
+    const XuidInfo *arg1 = static_cast<const XuidInfo *>(b);
     unsigned __int64 sysSec2; // [esp+0h] [ebp-28h]
     unsigned __int64 sysSec1; // [esp+18h] [ebp-10h]
 
-    sysSec1 = arg0[5];
-    sysSec2 = arg1[5];
+    sysSec1 = ((unsigned __int64)arg0->systemTime.dwHighDateTime << 32) | arg0->systemTime.dwLowDateTime;
+    sysSec2 = ((unsigned __int64)arg1->systemTime.dwHighDateTime << 32) | arg1->systemTime.dwLowDateTime;
     if ( sysSec1 == sysSec2 )
-        return *(unsigned int *)arg0 - *(unsigned int *)arg1;
+        return (unsigned int)arg0->playerXuids - (unsigned int)arg1->playerXuids;
     if ( sysSec1 >= sysSec2 )
         return -1;
     return 1;
@@ -179,8 +181,8 @@ void __cdecl LiveMeetPlayer_UpdateMeetPlayerList(
                 for (i = 1; i < metPlayersXuidinfo[localControllerIndex].metPlayerCount; ++i)
                 {
                     if (LiveMeetPlayer_MetPlayerCompare(
-                        &metPlayersXuidinfo[localControllerIndex].playersXuidInfo[currentPlayerPositiona].playerXuids,
-                        &metPlayersXuidinfo[localControllerIndex].playersXuidInfo[i].playerXuids) == -1)
+                        &metPlayersXuidinfo[localControllerIndex].playersXuidInfo[currentPlayerPositiona],
+                        &metPlayersXuidinfo[localControllerIndex].playersXuidInfo[i]) == -1)
                         currentPlayerPositiona = i;
                 }
                 LODWORD(metPlayerXuid) = metPlayersXuidinfo[localControllerIndex].playersXuidInfo[currentPlayerPositiona].playerXuids;
@@ -229,9 +231,6 @@ char __cdecl LiveMeetPlayer_AddPlayerAtSlot(
                 const char *playername,
                 int slot)
 {
-    int v5; // edx
-    int v6; // eax
-
     if ( slot >= 50
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\live\\live_meetplayer.cpp",
@@ -258,12 +257,10 @@ char __cdecl LiveMeetPlayer_AddPlayerAtSlot(
         return 0;
     if ( !*playername )
         return 0;
-    v5 = localControllerIndex;
-    v6 = slot;
-    LODWORD(metPlayersXuidinfo[v5].playersXuidInfo[v6].playerXuids) = playeruid;
-    *(unsigned int *)(v5 * 2416 + v6 * 48 + 173153028) = HIDWORD(playeruid);
-    I_strncpyz((char *)(2416 * localControllerIndex + 48 * slot + 173153032), playername, 32);
-    LiveMeetPlayer_SetCurrentTime((_FILETIME *)(2416 * localControllerIndex + 48 * slot + 173153064));
+    XuidInfo *info = &metPlayersXuidinfo[localControllerIndex].playersXuidInfo[slot];
+    info->playerXuids = playeruid;
+    I_strncpyz(info->gamertag, playername, sizeof(info->gamertag));
+    LiveMeetPlayer_SetCurrentTime(&info->systemTime);
     Live_RequestSessionsFromRecentPlayers();
     return 1;
 }

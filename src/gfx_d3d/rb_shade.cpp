@@ -8,77 +8,25 @@
 void __cdecl RB_ClearPixelShader()
 {
     if ( gfxCmdBufState.pixelShader )
-        R_HW_SetPixelShader(gfxCmdBufState.prim.device, 0);
+        R_HW_SetPixelShader(0);
     gfxCmdBufState.pixelShader = 0;
 }
 
-void __cdecl R_HW_SetPixelShader(IDirect3DDevice9 *device, const MaterialPixelShader *mtlShader)
+void __cdecl R_HW_SetPixelShader(const MaterialPixelShader *mtlShader)
 {
-    HRESULT v2; // eax
-    const char *v3; // eax
-    int hr; // [esp+8h] [ebp-4h]
-
-    if ( !device
-        && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h", 662, 0, "%s", "device") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetPixelShader( mtlShader ? mtlShader->prog.ps : 0 )\n");
-    if ( mtlShader )
-        v2 = device->SetPixelShader(mtlShader->prog.ps);
-    else
-        v2 = device->SetPixelShader(0);
-    hr = v2;
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetPixelShader( mtlShader ? mtlShader->p"
-            "rog.ps : 0 ) failed: %s\n",
-            663,
-            v3);
-    }
+    Gfx_SetPixelShader(mtlShader ? mtlShader->prog.ps : nullptr);
 }
 
 void __cdecl RB_ClearVertexShader()
 {
     if ( gfxCmdBufState.vertexShader )
-        R_HW_SetVertexShader(gfxCmdBufState.prim.device, 0);
+        R_HW_SetVertexShader(0);
     gfxCmdBufState.vertexShader = 0;
 }
 
-void __cdecl R_HW_SetVertexShader(IDirect3DDevice9 *device, const MaterialVertexShader *mtlShader)
+void __cdecl R_HW_SetVertexShader(const MaterialVertexShader *mtlShader)
 {
-    HRESULT v2; // eax
-    const char *v3; // eax
-    int hr; // [esp+8h] [ebp-4h]
-
-    if ( !device
-        && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h", 669, 0, "%s", "device") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetVertexShader( mtlShader ? mtlShader->prog.vs : 0 )\n");
-    if ( mtlShader )
-        v2 = device->SetVertexShader(mtlShader->prog.vs);
-    else
-        v2 = device->SetVertexShader(0);
-    hr = v2;
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetVertexShader( mtlShader ? mtlShader->"
-            "prog.vs : 0 ) failed: %s\n",
-            670,
-            v3);
-    }
+    Gfx_SetVertexShader(mtlShader ? mtlShader->prog.vs : nullptr);
 }
 
 void __cdecl RB_ClearVertexDecl()
@@ -99,44 +47,12 @@ void __cdecl RB_ClearVertexDecl()
 
 void __cdecl R_SetVertexDecl(GfxCmdBufPrimState *primState, const MaterialVertexDeclaration *vertexDecl)
 {
-    const char *v2; // eax
-    IDirect3DVertexDeclaration9 *v3; // [esp+0h] [ebp-14h]
-    int hr; // [esp+8h] [ebp-Ch]
-    IDirect3DDevice9 *device; // [esp+10h] [ebp-4h]
-
-    if ( vertexDecl )
-        v3 = vertexDecl->routing.decl[primState->vertDeclType];
-    else
-        v3 = 0;
-    if ( primState->vertexDecl != v3 )
+    GfxVertexLayoutObj *layout = vertexDecl ? vertexDecl->routing.decl[primState->vertDeclType] : 0;
+    if ( primState->vertexDecl != layout )
     {
-        device = primState->device;
-        if ( !primState->device
-            && !Assert_MyHandler("c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_state.h", 1949, 0, "%s", "device") )
-        {
-            __debugbreak();
-        }
-        if ( v3 )
-        {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("device->SetVertexDeclaration( decl )\n");
-            //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, IDirect3DVertexDeclaration9 *))device->SetVertexDeclaration)(
-            //             device,
-            //             device,
-            //             v3);
-            hr = device->SetVertexDeclaration(v3);
-            if ( hr < 0 )
-            {
-                ++g_disableRendering;
-                v2 = R_ErrorDescription(hr);
-                Com_Error(
-                    ERR_FATAL,
-                    "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_state.h (%i) device->SetVertexDeclaration( decl ) failed: %s\n",
-                    1953,
-                    v2);
-            }
-        }
-        primState->vertexDecl = v3;
+        if ( layout )
+            Gfx_SetVertexLayout(layout);
+        primState->vertexDecl = layout;
     }
 }
 
@@ -448,21 +364,12 @@ void __cdecl R_DrawTessTechnique(GfxCmdBufContext context, const GfxDrawPrimArgs
 {
     const char *v2; // eax
     const MaterialTechnique *technique; // [esp+0h] [ebp-14h]
-    IDirect3DVertexBuffer9 *vb; // [esp+4h] [ebp-10h]
+    GfxBufferObj *vb; // [esp+4h] [ebp-10h]
     unsigned int vertexOffset; // [esp+8h] [ebp-Ch]
     bool isPixelCostEnabled; // [esp+Fh] [ebp-5h]
     unsigned int passIndex; // [esp+10h] [ebp-4h]
 
-    if ( (!dx.d3d9 || !dx.device)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_shade.cpp",
-                    226,
-                    0,
-                    "%s",
-                    "dx.d3d9 && dx.device") )
-    {
-        __debugbreak();
-    }
+    iassert(Gfx_HasDevice());
     if ( !context.state->material
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_shade.cpp",
@@ -550,7 +457,7 @@ void __cdecl R_CheckVertexDataOverflow(int dataSize)
 
 void __cdecl R_SetStreamSource(
                 GfxCmdBufPrimState *primState,
-                IDirect3DVertexBuffer9 *vb,
+                GfxBufferObj *vb,
                 unsigned int vertexOffset,
                 unsigned int vertexStride)
 {

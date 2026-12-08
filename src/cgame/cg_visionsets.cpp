@@ -1,3 +1,5 @@
+#include <cstddef>
+#include <algorithm>
 #include "cg_visionsets.h"
 #include <universal/com_memory.h>
 #include <universal/dvar.h>
@@ -22,6 +24,7 @@
 #include <gfx_d3d/r_exposure.h>
 #include <client/client.h>
 #include "cg_sp_client_ext.h"
+#include <database/t4/t4_convert.h>
 
 const dvar_s *nightVisionFadeInOutTime;
 const dvar_s *nightVisionPowerOnTime;
@@ -31,76 +34,78 @@ const dvar_s *showVisionSetDebugInfo;
 
 const char *MYDEFAULTVISIONNAME = "default";
 
-visField_t visionDefFields[68] =
+visField_t visionDefFields[] =
 {
   { "r_filmEnable", 0, 0 },
-  { "r_filmContrast", 92, 2 },
-  { "r_filmColorTemp", 44, 2 },
-  { "r_filmHue", 20, 2 },
-  { "r_filmSaturation", 32, 2 },
-  { "r_filmDarkTint", 80, 2 },
-  { "r_filmMidTint", 68, 2 },
-  { "r_filmLightTint", 56, 2 },
-  { "r_filmMidStart", 4, 1 },
-  { "r_filmMidEnd", 8, 1 },
-  { "r_filmDarkFeather", 12, 1 },
-  { "r_filmLightFeather", 16, 1 },
-  { "r_filmBleach", 104, 2 },
-  { "r_primaryLightUseTweaks", 176, 0 },
-  { "r_primaryLightTweakDiffuseStrength", 180, 1 },
-  { "r_primaryLightTweakSpecularStrength", 184, 1 },
-  { "r_filmLut", 116, 4 },
-  { "r_reviveFX_enable", 120, 0 },
-  { "r_reviveFX_edgeColorTemp", 124, 1 },
-  { "r_reviveFX_edgeSaturation", 128, 1 },
-  { "r_reviveFX_edgeScale", 132, 2 },
-  { "r_reviveFX_edgeContrast", 144, 2 },
-  { "r_reviveFX_edgeOffset", 156, 2 },
-  { "r_reviveFX_edgeMaskAdjust", 168, 1 },
-  { "r_reviveFX_edgeAmount", 172, 1 },
-  { "snd_masterRingmod", 188, 1 },
-  { "snd_reverbRingmod", 192, 1 },
-  { "snd_hiFilter", 196, 1 },
-  { "snd_lowFilter", 200, 1 },
-  { "r_sCurveEnable", 204, 5 },
-  { "r_sCurveShoulderStrength", 208, 1 },
-  { "r_sCurveLinearStrength", 212, 1 },
-  { "r_sCurveLinearAngle", 216, 1 },
-  { "r_sCurveToeStrength", 220, 1 },
-  { "r_sCurveToeNumerator", 224, 1 },
-  { "r_sCurveToeDenominator", 228, 1 },
-  { "r_postEmissiveBrightening", 232, 1 },
-  { "r_bloomBlurRadius", 236, 1 },
-  { "r_bloomTintWeights", 240, 3 },
-  { "r_bloomColorScale", 256, 3 },
-  { "r_bloomTintScale", 272, 3 },
-  { "r_bloomCurveBreakpoint", 288, 3 },
-  { "r_bloomCurveLoBlack", 304, 3 },
-  { "r_bloomCurveLoGamma", 320, 3 },
-  { "r_bloomCurveLoWhite", 336, 3 },
-  { "r_bloomCurveLoRemapBlack", 352, 3 },
-  { "r_bloomCurveLoRemapWhite", 368, 3 },
-  { "r_bloomCurveHiBlack", 384, 3 },
-  { "r_bloomCurveHiGamma", 400, 3 },
-  { "r_bloomCurveHiWhite", 416, 3 },
-  { "r_bloomCurveHiRemapBlack", 432, 3 },
-  { "r_bloomCurveHiRemapWhite", 448, 3 },
-  { "r_bloomExpansionControl", 464, 3 },
-  { "r_bloomExpansionWeights", 480, 3 },
-  { "r_bloomExpansionSource", 496, 5 },
-  { "r_bloomPersistence", 500, 1 },
-  { "r_bloomStreakXLevels0", 504, 3 },
-  { "r_bloomStreakXLevels1", 520, 3 },
-  { "r_bloomStreakXInnerTint", 536, 2 },
-  { "r_bloomStreakXOuterTint", 548, 2 },
-  { "r_bloomStreakXTintControl", 560, 3 },
-  { "r_bloomStreakXTint", 576, 2 },
-  { "r_bloomStreakYLevels0", 588, 3 },
-  { "r_bloomStreakYLevels1", 604, 3 },
-  { "r_bloomStreakYInnerTint", 620, 2 },
-  { "r_bloomStreakYOuterTint", 632, 2 },
-  { "r_bloomStreakYTintControl", 644, 3 },
-  { "r_bloomStreakYTint", 660, 2 }
+  { "r_filmContrast", offsetof(visionSetVars_t, filmContrast), 2 },
+  { "r_filmColorTemp", offsetof(visionSetVars_t, filmColorTemp), 2 },
+  { "r_filmHue", offsetof(visionSetVars_t, filmHue), 2 },
+  { "r_filmSaturation", offsetof(visionSetVars_t, filmSaturation), 2 },
+  { "r_filmDarkTint", offsetof(visionSetVars_t, filmDarkTint), 2 },
+  { "r_filmMidTint", offsetof(visionSetVars_t, filmMidTint), 2 },
+  { "r_filmLightTint", offsetof(visionSetVars_t, filmLightTint), 2 },
+  { "r_filmMidStart", offsetof(visionSetVars_t, filmMidStart), 1 },
+  { "r_filmMidEnd", offsetof(visionSetVars_t, filmMidEnd), 1 },
+  { "r_filmDarkFeather", offsetof(visionSetVars_t, filmDarkFeather), 1 },
+  { "r_filmLightFeather", offsetof(visionSetVars_t, filmLightFeather), 1 },
+  { "r_filmBleach", offsetof(visionSetVars_t, filmBleach), 2 },
+  { "r_primaryLightUseTweaks", offsetof(visionSetVars_t, charPrimaryUseTweaks), 0 },
+  { "r_primaryLightTweakDiffuseStrength", offsetof(visionSetVars_t, charPrimaryDiffuseScale), 1 },
+  { "r_primaryLightTweakSpecularStrength", offsetof(visionSetVars_t, charPrimarySpecularScale), 1 },
+  { "r_filmLut", offsetof(visionSetVars_t, filmLut), 4 },
+  { "r_reviveFX_enable", offsetof(visionSetVars_t, reviveEnable), 0 },
+  { "r_reviveFX_edgeColorTemp", offsetof(visionSetVars_t, reviveEdgeColorTemp), 1 },
+  { "r_reviveFX_edgeSaturation", offsetof(visionSetVars_t, reviveEdgeSaturation), 1 },
+  { "r_reviveFX_edgeScale", offsetof(visionSetVars_t, reviveEdgeScale), 2 },
+  { "r_reviveFX_edgeContrast", offsetof(visionSetVars_t, reviveEdgeContrast), 2 },
+  { "r_reviveFX_edgeOffset", offsetof(visionSetVars_t, reviveEdgeOffset), 2 },
+  { "r_reviveFX_edgeMaskAdjust", offsetof(visionSetVars_t, reviveEdgeMaskAdjust), 1 },
+  { "r_reviveFX_edgeAmount", offsetof(visionSetVars_t, reviveEdgeAmount), 1 },
+  { "snd_masterRingmod", offsetof(visionSetVars_t, masterRingmod), 1 },
+  { "snd_reverbRingmod", offsetof(visionSetVars_t, reverbRingmod), 1 },
+  { "snd_hiFilter", offsetof(visionSetVars_t, hiFilter), 1 },
+  { "snd_lowFilter", offsetof(visionSetVars_t, lowFilter), 1 },
+  { "r_sCurveEnable", offsetof(visionSetVars_t, sCurveEnable), 5 },
+  { "r_sCurveShoulderStrength", offsetof(visionSetVars_t, sCurveShoulderStrength), 1 },
+  { "r_sCurveLinearStrength", offsetof(visionSetVars_t, sCurveLinearStrength), 1 },
+  { "r_sCurveLinearAngle", offsetof(visionSetVars_t, sCurveLinearAngle), 1 },
+  { "r_sCurveToeStrength", offsetof(visionSetVars_t, sCurveToeStrength), 1 },
+  { "r_sCurveToeNumerator", offsetof(visionSetVars_t, sCurveToeNumerator), 1 },
+  { "r_sCurveToeDenominator", offsetof(visionSetVars_t, sCurveToeDenominator), 1 },
+  { "r_postEmissiveBrightening", offsetof(visionSetVars_t, postEmissiveBrightening), 1 },
+  { "r_bloomBlurRadius", offsetof(visionSetVars_t, bloomBlurRadius), 1 },
+  { "r_bloomTintWeights", offsetof(visionSetVars_t, bloomTintWeights), 3 },
+  { "r_bloomColorScale", offsetof(visionSetVars_t, bloomColorScale), 3 },
+  { "r_bloomTintScale", offsetof(visionSetVars_t, bloomTintScale), 3 },
+  { "r_bloomCurveBreakpoint", offsetof(visionSetVars_t, bloomCurveBreakpoint), 3 },
+  { "r_bloomCurveLoBlack", offsetof(visionSetVars_t, bloomCurveLoBlack), 3 },
+  { "r_bloomCurveLoGamma", offsetof(visionSetVars_t, bloomCurveLoGamma), 3 },
+  { "r_bloomCurveLoWhite", offsetof(visionSetVars_t, bloomCurveLoWhite), 3 },
+  { "r_bloomCurveLoRemapBlack", offsetof(visionSetVars_t, bloomCurveLoRemapBlack), 3 },
+  { "r_bloomCurveLoRemapWhite", offsetof(visionSetVars_t, bloomCurveLoRemapWhite), 3 },
+  { "r_bloomCurveHiBlack", offsetof(visionSetVars_t, bloomCurveHiBlack), 3 },
+  { "r_bloomCurveHiGamma", offsetof(visionSetVars_t, bloomCurveHiGamma), 3 },
+  { "r_bloomCurveHiWhite", offsetof(visionSetVars_t, bloomCurveHiWhite), 3 },
+  { "r_bloomCurveHiRemapBlack", offsetof(visionSetVars_t, bloomCurveHiRemapBlack), 3 },
+  { "r_bloomCurveHiRemapWhite", offsetof(visionSetVars_t, bloomCurveHiRemapWhite), 3 },
+  { "r_bloomExpansionControl", offsetof(visionSetVars_t, bloomExpansionControl), 3 },
+  { "r_bloomExpansionWeights", offsetof(visionSetVars_t, bloomExpansionWeights), 3 },
+  { "r_bloomExpansionSource", offsetof(visionSetVars_t, bloomExpansionSource), 5 },
+  { "r_bloomPersistence", offsetof(visionSetVars_t, bloomPersistence), 1 },
+  { "r_bloomStreakXLevels0", offsetof(visionSetVars_t, bloomStreakXLevels0), 3 },
+  { "r_bloomStreakXLevels1", offsetof(visionSetVars_t, bloomStreakXLevels1), 3 },
+  { "r_bloomStreakXInnerTint", offsetof(visionSetVars_t, bloomStreakXInnerTint), 2 },
+  { "r_bloomStreakXOuterTint", offsetof(visionSetVars_t, bloomStreakXOuterTint), 2 },
+  { "r_bloomStreakXTintControl", offsetof(visionSetVars_t, bloomStreakXTintControl), 3 },
+  { "r_bloomStreakXTint", offsetof(visionSetVars_t, bloomStreakXTint), 2 },
+  { "r_bloomStreakYLevels0", offsetof(visionSetVars_t, bloomStreakYLevels0), 3 },
+  { "r_bloomStreakYLevels1", offsetof(visionSetVars_t, bloomStreakYLevels1), 3 },
+  { "r_bloomStreakYInnerTint", offsetof(visionSetVars_t, bloomStreakYInnerTint), 2 },
+  { "r_bloomStreakYOuterTint", offsetof(visionSetVars_t, bloomStreakYOuterTint), 2 },
+  { "r_bloomStreakYTintControl", offsetof(visionSetVars_t, bloomStreakYTintControl), 3 },
+  { "r_bloomStreakYTint", offsetof(visionSetVars_t, bloomStreakYTint), 2 },
+  { "r_filmBrightness", offsetof(visionSetVars_t, filmBrightness), 1 },
+  { "r_filmInvert", offsetof(visionSetVars_t, filmInvert), 1 },
 };
 
 
@@ -306,7 +311,7 @@ void __cdecl CG_VisionSetsUpdate(int localClientNum)
 }
 
 // zombies (p1 chunk 26): opt-in evidence. One line per channel (name, lerp start/duration/style; SP's order: naked,
-// night, flare, infrared, tvguided, extracam, then SP's 6..9) and the naked channel's 68 fields in visionDefFields
+// night, flare, infrared, tvguided, extracam, then SP's 6..9) and the naked channel's fields in visionDefFields
 // order (= SP table 0x00b72890), "name<TAB>type<TAB>value", so a field diff against the retail memdump's cg_s
 // (visionSetCurrent[0] at cg+0xcaae8) is one script.
 void CG_SP_DumpVisionSets(int localClientNum, int requestedTime)
@@ -324,7 +329,7 @@ void CG_SP_DumpVisionSets(int localClientNum, int requestedTime)
             lerp->timeStart, lerp->timeDuration, lerp->style);
     }
     const visionSetVars_t *vs = &cgameGlob->visionSetCurrent[0];
-    for (int fieldNum = 0; fieldNum < 68; ++fieldNum)
+    for (unsigned int fieldNum = 0; fieldNum < ARRAY_COUNT(visionDefFields); ++fieldNum)
     {
         const char *field = (const char *)&vs->filmEnable + visionDefFields[fieldNum].offset;
         const float *f = (const float *)field;
@@ -377,7 +382,7 @@ void __cdecl UpdateVarsLerpCustom(
     {
         __debugbreak();
     }
-    for ( fieldNum = 0; fieldNum < 68; ++fieldNum )
+    for ( fieldNum = 0; fieldNum < ARRAY_COUNT(visionDefFields); ++fieldNum )
     {
         voidFrom = &from->filmEnable + visionDefFields[fieldNum].offset;
         voidTo = &to->filmEnable + visionDefFields[fieldNum].offset;
@@ -559,7 +564,7 @@ void __cdecl UpdateVarsLerp(
                 v5 = v7;
             else
                 v5 = 0.0f;
-            for ( fieldNum = 0; fieldNum < 68; ++fieldNum )
+            for ( fieldNum = 0; fieldNum < ARRAY_COUNT(visionDefFields); ++fieldNum )
             {
                 voidFrom = &from->filmEnable + visionDefFields[fieldNum].offset;
                 voidTo = &to->filmEnable + visionDefFields[fieldNum].offset;
@@ -684,6 +689,59 @@ char __cdecl GetVisionSet(int localClientNum, const char *name, visionSetVars_t 
     }
 }
 
+static void LoadLegacyVisionSettings(const char *text, const char *filename, visionSetVars_t *settings)
+{
+    // Fill fields that the older format did not have from the native default.
+    *settings = {};
+    if (char *defaults = Com_LoadRawTextFile("vision/default.vision"))
+    {
+        LoadVisionSettingsFromBuffer(defaults, "vision/default.vision", settings);
+        Com_UnloadRawTextFile(defaults);
+    }
+
+    bool glow = true;
+    Com_BeginParseSession(filename);
+    for (const char *key = Com_Parse(&text)->token; *key; key = Com_Parse(&text)->token)
+    {
+        char field[64];
+        I_strncpyz(field, key, sizeof(field));
+        char *value = Com_ParseOnLine(&text)->token;
+        if (!I_stricmp(field, "r_filmContrast"))
+            std::fill_n(settings->filmContrast, 3, static_cast<float>(atof(value)));
+        else if (!I_stricmp(field, "r_filmDesaturation"))
+            std::fill_n(settings->filmSaturation, 3, 1.0f - std::clamp(static_cast<float>(atof(value)), 0.0f, 1.0f));
+        else if (!I_stricmp(field, "r_glow"))
+            glow = atoi(value) != 0;
+        else if (!I_stricmp(field, "r_glowRadius0"))
+            settings->bloomBlurRadius = static_cast<float>(atof(value));
+        else if (!I_stricmp(field, "r_glowBloomCutoff"))
+            std::fill_n(settings->bloomCurveBreakpoint, 4, static_cast<float>(atof(value)));
+        else if (!I_stricmp(field, "r_glowBloomIntensity0"))
+            std::fill_n(settings->bloomColorScale, 4, static_cast<float>(atof(value)));
+        else
+        {
+            for (unsigned int i = 0; i < ARRAY_COUNT(visionDefFields); ++i)
+            {
+                if (!I_stricmp(field, visionDefFields[i].name))
+                {
+                    ApplyTokenToField(i, value, settings);
+                    break;
+                }
+            }
+        }
+        Com_SkipRestOfLine(&text);
+    }
+    Com_EndParseSession();
+    if (!glow)
+        std::fill_n(settings->bloomColorScale, 4, 0.0f);
+    for (unsigned int channel = 0; channel < 3; ++channel)
+        settings->filmMidTint[channel] = (settings->filmDarkTint[channel] + settings->filmLightTint[channel]) * 0.5f;
+    settings->filmMidStart = 0.5f;
+    settings->filmMidEnd = 0.5f;
+    settings->filmDarkFeather = 1.0f;
+    settings->filmLightFeather = 1.0f;
+}
+
 char __cdecl LoadVisionFile(const char *name, visionSetVars_t *resultSettings)
 {
     char *fileBuf; // [esp+0h] [ebp-50h]
@@ -697,11 +755,26 @@ char __cdecl LoadVisionFile(const char *name, visionSetVars_t *resultSettings)
     {
         __debugbreak();
     }
-    fileBuf = RawBufferOpen(name, "vision/%s.vision");
+    Com_sprintf(fullPath, sizeof(fullPath), "vision/%s.vision", name);
+    if (T4_ScriptCompatActive())
+    {
+        // A map can request a preset from a stock level that is not loaded.
+        // Leave the active preset in place until a compatible one is available.
+        fileBuf = Com_LoadRawTextFile(fullPath);
+    }
+    else
+    {
+        fileBuf = RawBufferOpen(name, "vision/%s.vision");
+    }
     if ( !fileBuf )
         return 0;
-    Com_sprintf(fullPath, 0x40u, "vision/%s.vision", name);
-    success = LoadVisionSettingsFromBuffer(fileBuf, fullPath, resultSettings);
+    if ( T4_IsWorldAtWarVisionText(fileBuf) )
+    {
+        LoadLegacyVisionSettings(fileBuf, fullPath, resultSettings);
+        success = 1;
+    }
+    else
+        success = LoadVisionSettingsFromBuffer(fileBuf, fullPath, resultSettings);
     resultSettings->name[0] = 0;
     if ( success )
         I_strncpyz(resultSettings->name, name, 64);
@@ -730,7 +803,7 @@ char *__cdecl RawBufferOpen(const char *name, const char *formatFullPath)
 char __cdecl LoadVisionSettingsFromBuffer(const char *buffer, const char *filename, visionSetVars_t *settings)
 {
     signed int fieldNum; // [esp+0h] [ebp-5Ch]
-    unsigned __int8 wasRead[76]; // [esp+4h] [ebp-58h] BYREF
+    bool wasRead[ARRAY_COUNT(visionDefFields)] = {};
     const char *token; // [esp+58h] [ebp-4h]
 
     if ( !settings
@@ -738,7 +811,8 @@ char __cdecl LoadVisionSettingsFromBuffer(const char *buffer, const char *filena
     {
         __debugbreak();
     }
-    memset(wasRead, 0, 0x44u);
+    settings->filmBrightness = 0.0f;
+    settings->filmInvert = 0.0f;
     Com_BeginParseSession(filename);
     while ( 1 )
     {
@@ -747,7 +821,7 @@ char __cdecl LoadVisionSettingsFromBuffer(const char *buffer, const char *filena
             break;
         for ( fieldNum = 0; ; ++fieldNum )
         {
-            if ( fieldNum >= 68 )
+            if ( fieldNum >= ARRAY_COUNT(visionDefFields) )
             {
                 Com_PrintWarning(16, "WARNING: unknown dvar '%s' in file '%s'\n", token, filename);
                 goto next_var;
@@ -782,7 +856,7 @@ bool __cdecl ApplyTokenToField(unsigned int fieldNum, char *token, visionSetVars
     float tempVec3[3]; // [esp+3Ch] [ebp-10h] BYREF
     bool *boolField; // [esp+48h] [ebp-4h]
 
-    if ( fieldNum > 0x44
+    if ( fieldNum >= ARRAY_COUNT(visionDefFields)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_visionsets.cpp",
                     237,
@@ -790,7 +864,7 @@ bool __cdecl ApplyTokenToField(unsigned int fieldNum, char *token, visionSetVars
                     "fieldNum not in [0, numVisionDefFields]\n\t%i not in [%i, %i]",
                     fieldNum,
                     0,
-                    68) )
+                    static_cast<int>(ARRAY_COUNT(visionDefFields))) )
     {
         __debugbreak();
     }
@@ -848,7 +922,7 @@ bool __cdecl ApplyTokenToField(unsigned int fieldNum, char *token, visionSetVars
             break;
         case 6:
             matField = (Material **)voidField;
-            *(unsigned int *)voidField = (unsigned int)Material_Register(token, 6);
+            *matField = Material_Register(token, 6);
             if ( *matField )
                 goto LABEL_32;
             result = 0;
@@ -942,10 +1016,22 @@ void __cdecl CG_VisionSetConfigString_Naked(int localClientNum)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     configString = CL_GetConfigString(1550);
-    // zombies: per-client info-string transport (SP 0x006929E0), in KB's naked-vision slot.
-    if (zombiemode && zombiemode->current.enabled)
+    // This slot can carry a legacy name/duration pair or a per-client info string.
+    // The format is independent of when the client's mode dvar is updated.
+    if (configString[0] == '\\')
         configString = Info_ValueForKey((char *)configString, va("%i", cgameGlob->clientNum));
     token = Com_Parse(&configString)->token;
+    if (T4_ScriptCompatActive())
+    {
+        char name[64];
+        I_strncpyz(name, token, sizeof(name));
+        const int blendDuration = atoi(Com_Parse(&configString)->token);
+        if (CG_VisionSetStartLerp_To(localClientNum, VISIONSETMODE_NAKED, VISIONSETLERP_TO_SMOOTH, name, blendDuration))
+            I_strncpyz(cgameGlob->visionNameNaked, name, sizeof(cgameGlob->visionNameNaked));
+        else if (!cgameGlob->visionNameNaked[0])
+            SetDefaultVision(localClientNum);
+        return;
+    }
     I_strncpyz(cgameGlob->visionNameNaked, token, 64);
     v1 = Com_Parse(&configString)->token;
     duration = atoi(v1);
@@ -1457,6 +1543,8 @@ void __cdecl CG_VisionSetApplyToRefdef(int localClientNum, bool isExtracam)
     if ( cgameGlob->visionSetLerpData[visionChannel].style )
     {
         cgameGlob->refdef.visionset.film.enabled = cgameGlob->visionSetCurrent[visionChannel].filmEnable;
+        cgameGlob->refdef.visionset.film.brightness = cgameGlob->visionSetCurrent[visionChannel].filmBrightness;
+        cgameGlob->refdef.visionset.film.invert = cgameGlob->visionSetCurrent[visionChannel].filmInvert;
         cgameGlob->refdef.visionset.film.filmHue[0] = cgameGlob->visionSetCurrent[visionChannel].filmHue[0];
         cgameGlob->refdef.visionset.film.filmHue[1] = cgameGlob->visionSetCurrent[visionChannel].filmHue[1];
         cgameGlob->refdef.visionset.film.filmHue[2] = cgameGlob->visionSetCurrent[visionChannel].filmHue[2];
@@ -1637,45 +1725,21 @@ void __cdecl CG_VisionSetApplyToRefdef(int localClientNum, bool isExtracam)
     CG_SP_VisionSetApplyEnd(localClientNum, &spSwap);
 }
 
-void __cdecl CG_InitExposure(int localClientNum, char *mapname)
+void __cdecl CG_InitExposure(int localClientNum, const char *mapname)
 {
-    char *v2; // eax
-    char *v3; // eax
-    char v4; // [esp+23h] [ebp-121h]
-    char *v5; // [esp+28h] [ebp-11Ch]
-    char *v6; // [esp+2Ch] [ebp-118h]
-    const char *basename; // [esp+30h] [ebp-114h]
-    char *r; // [esp+34h] [ebp-110h]
-    char *fileBuf; // [esp+38h] [ebp-10Ch]
-    char temp[260]; // [esp+3Ch] [ebp-108h] BYREF
-
-    v2 = strrchr(mapname, '/');
-    if (v2)
-        r = v2 + 1;
-    else
-        r = mapname;
-    r[255] = 0;
-    v6 = r;
-    v5 = temp;
-    do
-    {
-        v4 = *v6;
-        *v5++ = *v6++;
-    }
-    while ( v4 );
-    v3 = strstr(temp, "_geo");
-    if ( v3 )
-        *v3 = 0;
+    const char *slash = strrchr(mapname, '/');
+    char temp[256];
+    I_strncpyz(temp, slash ? slash + 1 : mapname, sizeof(temp));
+    if (char *geometrySuffix = strstr(temp, "_geo"))
+        *geometrySuffix = '\0';
     R_SetExposureToDefault();
-    fileBuf = RawBufferOpen(temp, "exposure/%s.xpo");
-    if ( !fileBuf && !I_strncmp("so_", mapname, strlen("so_")) )
+    char *fileBuf = RawBufferOpen(temp, "exposure/%s.xpo");
+    if (!fileBuf && !I_strncmp("so_", mapname, 3))
     {
-        for ( basename = &mapname[strlen("so_")]; *basename && *basename != 95; ++basename )
-            ;
-        if ( !*basename )
+        if (const char *separator = strchr(mapname + 3, '_'))
+            fileBuf = RawBufferOpen(separator + 1, "exposure/%s.xpo");
+        else
             Com_PrintError(1, "Bad specop level name\n");
-        Com_sprintf(temp, 0x100u, "%s", basename + 1);
-        fileBuf = RawBufferOpen(temp, "exposure/%s.xpo");
     }
     if ( fileBuf )
     {

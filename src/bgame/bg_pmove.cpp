@@ -180,7 +180,7 @@ const float CorrectSolidDeltas[26][3] =
 
 void __cdecl setup_gjkcc_input(pmove_t *pm, gjkcc_input_t *gjkcc_in)
 {
-    gjkcc_in->gjkcc_id = (unsigned int)pm;
+    gjkcc_in->gjkcc_id = (uintptr_t)pm;
     gjkcc_in->is_server_thread = pm->handler == 1;
     gjkcc_in->proximity_data = &pm->proximity_data;
     gjkcc_in->proximity_mask = 0x3818813;
@@ -1607,11 +1607,7 @@ void __cdecl PM_CalcMeleeChargeTime(playerState_s *ps, int *outTime, float *outC
     int weaponIndex; // [esp+28h] [ebp-Ch]
     const WeaponDef *weapDef; // [esp+2Ch] [ebp-8h]
 
-    weaponIndex = 0;
-    if ( BG_IsUseAsMeleeWeapon(ps->weapon) )
-        weaponIndex = ps->weapon;
-    else
-        weaponIndex = ps->meleeWeapon;
+    weaponIndex = BG_GetMeleeWeaponIndex(ps->weapon, ps->meleeWeapon);
     weapDef = BG_GetWeaponDef(weaponIndex);
     if ( BG_IsBayonetWeapon(weaponIndex) )
         value = player_bayonetRange->current.value;
@@ -1698,7 +1694,7 @@ void __cdecl PmoveSingle(pmove_t *pm)
     playerState_s *ps; // [esp+190h] [ebp-8h]
     const WeaponDef *weapDef; // [esp+194h] [ebp-4h]
 
-    memset(&pml.groundTrace, 0, 16);
+    memset(&pml.groundTrace, 0, 16); // audit:size-ok clears the hit normal and fraction only; the rest is written by the trace
     set_stance(pm);
     ps = pm->ps;
     if ( !ps && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\bgame\\bg_pmove.cpp", 6122, 0, "%s", "ps") )

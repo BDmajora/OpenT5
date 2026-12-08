@@ -612,7 +612,7 @@ int __cdecl Live_GetControllerFromXUID(unsigned __int64 player)
 
 void __cdecl Live_GiveAchievement(int localControllerIndex, const char *achievementName)
 {
-    if ( !fs_gameDirVar || !*(_BYTE *)fs_gameDirVar->current.integer )
+    if ( !fs_gameDirVar || !*fs_gameDirVar->current.string )
         LiveSteam_GiveAchievement(achievementName);
 }
 
@@ -1483,7 +1483,11 @@ void __cdecl Live_DumpFavourites()
     for ( i = 0; i < 0x2A; ++i )
     {
         if ( LODWORD(s_favourites[i].uid) || HIDWORD(s_favourites[i].uid) )
-            Com_DPrintf(0, "%llu\n", *(_QWORD *)s_favourites[i].addressblob);
+        {
+            unsigned long long blob = 0; // the address blob is 6 bytes: read what it holds, not 8 bytes from its start
+            memcpy(&blob, s_favourites[i].addressblob, sizeof(s_favourites[i].addressblob));
+            Com_DPrintf(0, "%llu\n", blob);
+        }
     }
 }
 
@@ -1692,13 +1696,13 @@ void __cdecl Live_SaveRecentServers()
     int i; // [esp+Ch] [ebp-4h]
 
     ptr = s_recentServersBuf;
-    for ( i = 0; i < 30 && (LODWORD(s_recentServers[i].serverID) || HIDWORD(s_recentServers[i].serverID)); ++i )
+    // Stored form: 12 bytes per server, serverID then joinTime (little endian), independent of the in-memory padding.
+    for ( i = 0; i < 30 && s_recentServers[i].serverID; ++i )
     {
-        *(unsigned int *)ptr = s_recentServers[i].serverID;
-        *((unsigned int *)ptr + 1) = HIDWORD(s_recentServers[i].serverID);
-        ptra = ptr + 8;
-        *(unsigned int *)ptra = s_recentServers[i].joinTime;
-        ptr = ptra + 4;
+        memcpy(ptr, &s_recentServers[i].serverID, sizeof(s_recentServers[i].serverID));
+        ptra = ptr + sizeof(s_recentServers[i].serverID);
+        memcpy(ptra, &s_recentServers[i].joinTime, sizeof(s_recentServers[i].joinTime));
+        ptr = ptra + sizeof(s_recentServers[i].joinTime);
     }
     Com_DPrintf(23, "Serialized %i (%i bytes) recent servers\n", i, ptr - s_recentServersBuf);
     LiveStorage_SaveRecentServers(s_recentServersBuf, ptr - s_recentServersBuf);
@@ -1711,17 +1715,14 @@ void __cdecl Live_ReadRecentServers()
 
 void __cdecl Live_PopulateRecentServers(unsigned __int8 *buf, int bufsize)
 {
-    int v2; // ecx
     int i; // [esp+0h] [ebp-Ch]
     unsigned __int8 *ptr; // [esp+8h] [ebp-4h]
 
     ptr = buf;
     for ( i = 0; i < 30 && ptr != &buf[bufsize]; ++i )
     {
-        v2 = i;
-        LODWORD(s_recentServers[v2].serverID) = *(unsigned int *)ptr;
-        *(unsigned int *)(v2 * 16 + 174315068) = *((unsigned int *)ptr + 1);
-        s_recentServers[i].joinTime = *((unsigned int *)ptr + 2);
+        memcpy(&s_recentServers[i].serverID, ptr, sizeof(s_recentServers[i].serverID));
+        memcpy(&s_recentServers[i].joinTime, ptr + sizeof(s_recentServers[i].serverID), sizeof(s_recentServers[i].joinTime));
         ptr += 12;
     }
 }
@@ -1753,13 +1754,13 @@ void __cdecl Live_AddRecentServer(unsigned __int64 serveruid)
         s_recentServers[29].joinTime = currentTime;
         s_recentServers[29].serverID = serveruid;
     }
-    qsort(s_recentServers, 0x1Eu, 0x10u, (int (__cdecl *)(const void *, const void *))compareRecentServers);
+    qsort(s_recentServers, 0x1Eu, sizeof(*(s_recentServers)), compareRecentServers);
     Live_SaveRecentServers();
 }
 
-int __cdecl compareRecentServers(unsigned int *server1, unsigned int *server2)
+int __cdecl compareRecentServers(const void *a, const void *b)
 {
-    return server2[2] - server1[2];
+    return static_cast<const recentServer_t *>(b)->joinTime - static_cast<const recentServer_t *>(a)->joinTime;
 }
 
 void __cdecl Live_GetFriendsOnServer(unsigned __int64 serverId, unsigned __int64 *friendIDs, int *numfriends)
@@ -1835,54 +1836,40 @@ char __cdecl Live_AddFavourite_Ingame(unsigned __int64 serverid, unsigned __int6
 
 void __cdecl Live_AddFavourite(unsigned __int64 serverid, unsigned __int64 serveruid)
 {
-    favourite_t *v2; // ecx
-    unsigned int v3; // ecx
     unsigned int i; // [esp+4h] [ebp-4h]
 
-    for ( i = 0; i < 0x2A && (LODWORD(s_favourites[i].uid) || HIDWORD(s_favourites[i].uid)); ++i )
+    for ( i = 0; i < 0x2A && s_favourites[i].uid; ++i )
         ;
     if ( i < 0x2A )
     {
-        v2 = &s_favourites[i];
-        *(unsigned int *)v2->addressblob = serverid;
-        *(_WORD *)&v2->addressblob[4] = WORD2(serverid);
-        v3 = i;
-        LODWORD(s_favourites[v3].uid) = serveruid;
-        *(unsigned int *)(v3 * 16 + 174313908) = HIDWORD(serveruid);
+        // The address blob holds the low 6 bytes of the server ID.
+        memcpy(s_favourites[i].addressblob, &serverid, sizeof(s_favourites[i].addressblob));
+        s_favourites[i].uid = serveruid;
     }
     CL_SetFavourites_f();
 }
 
 void __cdecl Live_DeleteFavourite(unsigned __int64 serverid)
 {
-    unsigned int v1; // eax
     unsigned int i; // [esp+4h] [ebp-4h]
 
-    for ( i = 0; i < 0x2A && serverid != __PAIR64__(HIDWORD(s_favourites[i].uid), s_favourites[i].uid); ++i )
+    for ( i = 0; i < 0x2A && serverid != s_favourites[i].uid; ++i )
         ;
     if ( i < 0x2A )
     {
-        v1 = i;
-        LODWORD(s_favourites[v1].uid) = 0;
-        *(unsigned int *)(v1 * 16 + 174313908) = 0;
+        s_favourites[i].uid = 0;
         CL_SetFavourites_f();
     }
 }
 
 void __cdecl Live_ParseFavsBlobs(unsigned __int8 *addrblob, unsigned __int8 *uidblob)
 {
-    favourite_t *v2; // eax
-    unsigned int v3; // edx
     unsigned int i; // [esp+0h] [ebp-4h]
 
     for ( i = 0; i < 0x2A && *uidblob; ++i )
     {
-        v2 = &s_favourites[i];
-        *(unsigned int *)v2->addressblob = *(unsigned int *)addrblob;
-        *(_WORD *)&v2->addressblob[4] = *((_WORD *)addrblob + 2);
-        v3 = i;
-        LODWORD(s_favourites[v3].uid) = *(unsigned int *)uidblob;
-        *(unsigned int *)(v3 * 16 + 174313908) = *((unsigned int *)uidblob + 1);
+        memcpy(s_favourites[i].addressblob, addrblob, sizeof(s_favourites[i].addressblob));
+        memcpy(&s_favourites[i].uid, uidblob, sizeof(s_favourites[i].uid));
         addrblob += 6;
         uidblob += 8;
     }
@@ -1890,21 +1877,17 @@ void __cdecl Live_ParseFavsBlobs(unsigned __int8 *addrblob, unsigned __int8 *uid
 
 void __cdecl Live_SetFavsBlobs(unsigned __int8 *addrblob, unsigned __int8 *uidblob)
 {
-    favourite_t *v2; // eax
     unsigned int i; // [esp+4h] [ebp-4h]
 
     memset(addrblob, 0, 0xFDu);
     memset(uidblob, 0, 0x151u);
     for ( i = 0; i < 0x2A; ++i )
     {
-        if ( LODWORD(s_favourites[i].uid) || HIDWORD(s_favourites[i].uid) )
+        if ( s_favourites[i].uid )
         {
-            v2 = &s_favourites[i];
-            *(unsigned int *)addrblob = *(unsigned int *)v2->addressblob;
-            *((_WORD *)addrblob + 2) = *(_WORD *)&v2->addressblob[4];
+            memcpy(addrblob, s_favourites[i].addressblob, sizeof(s_favourites[i].addressblob));
             addrblob += 6;
-            *(unsigned int *)uidblob = s_favourites[i].uid;
-            *((unsigned int *)uidblob + 1) = HIDWORD(s_favourites[i].uid);
+            memcpy(uidblob, &s_favourites[i].uid, sizeof(s_favourites[i].uid));
             uidblob += 8;
         }
     }

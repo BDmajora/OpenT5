@@ -299,7 +299,7 @@ struct BulletFireParams // sizeof=0x40
         float dir[3];                                             // XREF: FireBulletPenetrate+BF1/w
                                                                                 // FireBulletPenetrate+C08/w ...
 };
-static_assert(sizeof(BulletFireParams) == 64);
+LAYOUT32_ASSERT(sizeof(BulletFireParams) == 64);
 
 struct BulletTraceResults;
 
@@ -952,6 +952,7 @@ bool __cdecl BG_WeaponBlocksProne(unsigned int weapIndex);
 bool __cdecl BG_IsOverheatingWeapon(unsigned int weapIndex);
 bool __cdecl BG_IsBayonetWeapon(unsigned int weapIndex);
 bool __cdecl BG_IsUseAsMeleeWeapon(unsigned int weapIndex);
+unsigned int BG_GetMeleeWeaponIndex(unsigned int heldWeapon, unsigned int equippedMelee);
 int __cdecl BG_TakePlayerWeapon(playerState_s *ps, unsigned int weaponIndex);
 void __cdecl BG_TakeHeldWeapon(playerState_s *ps, unsigned int weaponIndex);
 void __cdecl BG_GetSpreadForWeapon(

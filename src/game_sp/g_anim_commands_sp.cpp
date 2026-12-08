@@ -199,7 +199,7 @@ int G_SP_GetAnimCommandSequence(int entnum)
 int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int anim,
     unsigned int root, float weight, float time, float rate, unsigned char flags)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return -1;
 
     iassert(tree);
@@ -262,7 +262,7 @@ int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int
 // The per-entity sequence (SP 0x01C0317C) is not touched here.
 void G_SP_FreeEntityAnimCommands(const gentity_s *ent)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     const int entnum = ent->s.number;
     int freed = 0, pending = 0, referenced = 0; // L15 TEST counts (bo1_measure)
@@ -430,7 +430,7 @@ void G_SP_BackupAnimCommands(bool save)
 
 void SV_SP_CollectAnimCommands()
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     // zombies: snapshot collection advances the reuse watermark (SP 0x006048e6).
     // KB omits bot snapshots entirely. Collect once per send pass even with no
@@ -443,7 +443,7 @@ void SV_SP_CollectAnimCommands()
 // cross the message boundary. Collection and writing are adjacent in KB's snapshot send.
 void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end (its window actor)
         return;
     const int clientNum = client - svs.clients;
     const clientSnapshot_t *frame = &client->frames[client->header.netchan.outgoingSequence & 31];

@@ -1254,7 +1254,7 @@ pulse_sum_normal *__thiscall pulse_sum_constraint_solver::create_pulse_sum_norma
   pulse_sum_normal **m_last_next_ptr; // ecx
 
   //v2 = (pulse_sum_normal **)phys_transient_allocator::allocate(&this->m_solver_memory_allocator, 160, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-  v2 = (pulse_sum_normal **)this->m_solver_memory_allocator.allocate(160, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+  v2 = (pulse_sum_normal **)this->m_solver_memory_allocator.allocate(sizeof(pulse_sum_normal), alignof(pulse_sum_normal), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
   if ( !this->m_list_pulse_sum_normal.m_last_next_ptr
     && _tlAssert(
          "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -1267,9 +1267,9 @@ pulse_sum_normal *__thiscall pulse_sum_constraint_solver::create_pulse_sum_norma
   *v2 = 0;
   m_last_next_ptr = this->m_list_pulse_sum_normal.m_last_next_ptr;
   ++this->m_list_pulse_sum_normal.m_alloc_count;
-  *m_last_next_ptr = (pulse_sum_normal *)v2;
+  *m_last_next_ptr = (pulse_sum_normal *)v2; // audit:align-ok allocated with alignof(pulse_sum_normal)
   this->m_list_pulse_sum_normal.m_last_next_ptr = v2;
-  return (pulse_sum_normal *)v2;
+  return (pulse_sum_normal *)v2; // audit:align-ok allocated with alignof(pulse_sum_normal)
 }
 
 void __thiscall pulse_sum_constraint_solver::create_point(
@@ -1288,7 +1288,7 @@ void __thiscall pulse_sum_constraint_solver::create_point(
   int savedregs; // [esp+18h] [ebp+0h] BYREF
 
   //v11 = (pulse_sum_point *)phys_transient_allocator::allocate(&this->m_solver_memory_allocator, 272, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-  v11 = (pulse_sum_point *)this->m_solver_memory_allocator.allocate(272, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+  v11 = (pulse_sum_point *)this->m_solver_memory_allocator.allocate(sizeof(pulse_sum_point), alignof(pulse_sum_point), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
   if ( !this->m_list_pulse_sum_point.m_last_next_ptr
     && _tlAssert(
          "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -1320,7 +1320,7 @@ pulse_sum_angular *__thiscall pulse_sum_constraint_solver::create_pulse_sum_angu
   int savedregs; // [esp+8h] [ebp+0h] BYREF
 
   //v8 = (pulse_sum_angular *)phys_transient_allocator::allocate(&this->m_solver_memory_allocator, 144, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-  v8 = (pulse_sum_angular *)this->m_solver_memory_allocator.allocate(144, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+  v8 = (pulse_sum_angular *)this->m_solver_memory_allocator.allocate(sizeof(pulse_sum_angular), alignof(pulse_sum_angular), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
   if ( !this->m_list_pulse_sum_angular.m_last_next_ptr
     && _tlAssert(
          "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",

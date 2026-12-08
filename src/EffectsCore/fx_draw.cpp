@@ -448,35 +448,6 @@ void __cdecl FX_DrawElem_BillboardSprite_NoCull(FxDrawState *draw)
 
 void __cdecl FX_GenSpriteVerts(FxDrawState *draw, const float *tangent, const float *binormal, const float *normal)
 {
-    __int16 v4; // [esp+8h] [ebp-2BCh]
-    __int16 v5; // [esp+Ch] [ebp-2B8h]
-    __int16 v6; // [esp+10h] [ebp-2B4h]
-    __int16 v7; // [esp+14h] [ebp-2B0h]
-    __int16 v8; // [esp+18h] [ebp-2ACh]
-    __int16 v9; // [esp+1Ch] [ebp-2A8h]
-    __int16 v10; // [esp+20h] [ebp-2A4h]
-    __int16 v11; // [esp+24h] [ebp-2A0h]
-    int v12; // [esp+2Ch] [ebp-298h]
-    int v13; // [esp+40h] [ebp-284h]
-    GfxPackedVertex *v14; // [esp+5Ch] [ebp-268h]
-    float v15; // [esp+60h] [ebp-264h]
-    GfxPackedVertex *v16; // [esp+64h] [ebp-260h]
-    GfxPackedVertex *v17; // [esp+68h] [ebp-25Ch]
-    int v18; // [esp+70h] [ebp-254h]
-    int v19; // [esp+84h] [ebp-240h]
-    GfxPackedVertex *v20; // [esp+A0h] [ebp-224h]
-    float v21; // [esp+A4h] [ebp-220h]
-    GfxPackedVertex *v22; // [esp+A8h] [ebp-21Ch]
-    GfxPackedVertex *v23; // [esp+ACh] [ebp-218h]
-    int v24; // [esp+B4h] [ebp-210h]
-    int v25; // [esp+C8h] [ebp-1FCh]
-    GfxPackedVertex *v26; // [esp+E4h] [ebp-1E0h]
-    float v27; // [esp+E8h] [ebp-1DCh]
-    GfxPackedVertex *v28; // [esp+ECh] [ebp-1D8h]
-    GfxPackedVertex *v29; // [esp+F0h] [ebp-1D4h]
-    int v30; // [esp+F8h] [ebp-1CCh]
-    int v31; // [esp+10Ch] [ebp-1B8h]
-    float v32; // [esp+128h] [ebp-19Ch]
     PackedUnitVec v33; // [esp+12Ch] [ebp-198h]
     PackedUnitVec v34; // [esp+148h] [ebp-17Ch]
     float v35; // [esp+1A0h] [ebp-124h]
@@ -488,7 +459,7 @@ void __cdecl FX_GenSpriteVerts(FxDrawState *draw, const float *tangent, const fl
     float world; // [esp+210h] [ebp-B4h]
     float world_4; // [esp+214h] [ebp-B0h]
     float world_8; // [esp+218h] [ebp-ACh]
-    int t0; // [esp+21Ch] [ebp-A8h] BYREF
+    float t0; // [esp+21Ch] [ebp-A8h] BYREF
     r_double_index_t *baseIndices; // [esp+220h] [ebp-A4h] BYREF
     float dt; // [esp+224h] [ebp-A0h] BYREF
     FxElemVisuals visuals; // [esp+228h] [ebp-9Ch]
@@ -502,7 +473,7 @@ void __cdecl FX_GenSpriteVerts(FxDrawState *draw, const float *tangent, const fl
     float bottomSideSoffset; // [esp+260h] [ebp-64h]
     float cosRot; // [esp+264h] [ebp-60h]
     float left[3]; // [esp+268h] [ebp-5Ch]
-    float v58; // [esp+274h] [ebp-50h] BYREF
+    float ds; // [esp+274h] [ebp-50h] BYREF
     GfxPackedVertex *verts; // [esp+278h] [ebp-4Ch]
     float sinRot; // [esp+27Ch] [ebp-48h]
     float topSideSoffset; // [esp+280h] [ebp-44h]
@@ -639,7 +610,7 @@ void __cdecl FX_GenSpriteVerts(FxDrawState *draw, const float *tangent, const fl
         leftSide[2] = (float)(leftSide[2] * draw->reflect.zScale) + draw->reflect.zAdd;
         rightSide[2] = (float)(rightSide[2] * draw->reflect.zScale) + draw->reflect.zAdd;
         up[2] = up[2] * draw->reflect.zScale;
-        FX_GetSpriteTexCoords(draw, &s0, &v58, (float *)&t0, &dt);
+        FX_GetSpriteTexCoords(draw, &s0, &ds, &t0, &dt);
         v34.array[0] = (int)(float)((float)(*normal * 127.0) + 127.5);
         v34.array[1] = (int)(float)((float)(normal[1] * 127.0) + 127.5);
         v34.array[2] = (int)(float)((float)(normal[2] * 127.0) + 127.5);
@@ -675,120 +646,23 @@ void __cdecl FX_GenSpriteVerts(FxDrawState *draw, const float *tangent, const fl
             verts[i].normal = packedNormal;
             verts[i].tangent = packedTangent;
         }
-        verts->xyz[0] = leftSide[0] + up[0];
-        verts->xyz[1] = leftSide[1] + up[1];
-        verts->xyz[2] = leftSide[2] + up[2];
-        v32 = 1.0 - bottomSideWidth;
-        verts->xyz[0] = (float)((float)(1.0 - bottomSideWidth) * left[0]) + verts->xyz[0];
-        verts->xyz[1] = (float)(v32 * left[1]) + verts->xyz[1];
-        verts->xyz[2] = (float)(v32 * left[2]) + verts->xyz[2];
-        verts->color.packed = *(unsigned int *)draw->visState.color;
-
-        if ( (int)((2 * COERCE_INT((float)(v58 * bottomSideSoffset) + s0)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v31 = (int)((2 * COERCE_INT((float)(v58 * bottomSideSoffset) + s0)) ^ 0x80000000) >> 14;
-        else
-            v31 = 0x3FFF;
-        if ( v31 > -16384 )
-            v11 = v31;
-        else
-            v11 = -16384;
-        if ( (int)((2 * COERCE_INT(*(float *)&t0 + dt)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v30 = (int)((2 * COERCE_INT(*(float *)&t0 + dt)) ^ 0x80000000) >> 14;
-        else
-            v30 = 0x3FFF;
-        if ( v30 > -16384 )
-            v10 = v30;
-        else
-            v10 = -16384;
-        verts->texCoord.packed = (v10 & 0x3FFF | (int(*(float *)&t0 + dt) >> 16) & 0xC000) + ((v11 & 0x3FFF | (int((float)(v58 * bottomSideSoffset) + s0) >> 16) & 0xC000) << 16);
-        v29 = verts + 1;
-        verts[1].xyz[0] = leftSide[0] - up[0];
-        v29->xyz[1] = leftSide[1] - up[1];
-        v29->xyz[2] = leftSide[2] - up[2];
-        v26 = verts + 1;
-        v27 = 1.0 - topSideWidth;
-        v28 = verts + 1;
-        verts[1].xyz[0] = (float)((float)(1.0 - topSideWidth) * left[0]) + verts[1].xyz[0];
-        v26->xyz[1] = (float)(v27 * left[1]) + v28->xyz[1];
-        v26->xyz[2] = (float)(v27 * left[2]) + v28->xyz[2];
-        verts[1].color.packed = *(unsigned int *)draw->visState.color;
-        if ( (int)((2 * COERCE_INT((float)(v58 * topSideSoffset) + s0)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v25 = (int)((2 * COERCE_INT((float)(v58 * topSideSoffset) + s0)) ^ 0x80000000) >> 14;
-        else
-            v25 = 0x3FFF;
-        if ( v25 > -16384 )
-            v9 = v25;
-        else
-            v9 = -16384;
-        if ( (int)((2 * t0) ^ 0x80000000) >> 14 < 0x3FFF )
-            v24 = (int)((2 * t0) ^ 0x80000000) >> 14;
-        else
-            v24 = 0x3FFF;
-        if ( v24 > -16384 )
-            v8 = v24;
-        else
-            v8 = -16384;
-        verts[1].texCoord.packed = (v8 & 0x3FFF | (t0 >> 16) & 0xC000)
-                                                         + ((v9 & 0x3FFF | (int((float)(v58 * topSideSoffset) + s0) >> 16) & 0xC000) << 16);
-        v23 = verts + 2;
-        verts[2].xyz[0] = rightSide[0] - up[0];
-        v23->xyz[1] = rightSide[1] - up[1];
-        v23->xyz[2] = rightSide[2] - up[2];
-        v20 = verts + 2;
-        //LODWORD(v21) = COERCE_UNSIGNED_INT(1.0 - topSideWidth) ^ _mask__NegFloat_;
-        v21 = -(1.0 - topSideWidth);
-        v22 = verts + 2;
-        verts[2].xyz[0] = (float)(v21 * left[0]) + verts[2].xyz[0];
-        v20->xyz[1] = (float)(v21 * left[1]) + v22->xyz[1];
-        v20->xyz[2] = (float)(v21 * left[2]) + v22->xyz[2];
-        verts[2].color.packed = *(unsigned int *)draw->visState.color;
-        if ( (int)((2 * COERCE_INT((float)((float)(1.0 - topSideSoffset) * v58) + s0)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v19 = (int)((2 * COERCE_INT((float)((float)(1.0 - topSideSoffset) * v58) + s0)) ^ 0x80000000) >> 14;
-        else
-            v19 = 0x3FFF;
-        if ( v19 > -16384 )
-            v7 = v19;
-        else
-            v7 = -16384;
-        if ( (int)((2 * t0) ^ 0x80000000) >> 14 < 0x3FFF )
-            v18 = (int)((2 * t0) ^ 0x80000000) >> 14;
-        else
-            v18 = 0x3FFF;
-        if ( v18 > -16384 )
-            v6 = v18;
-        else
-            v6 = -16384;
-        verts[2].texCoord.packed = (v6 & 0x3FFF | (t0 >> 16) & 0xC000) + ((v7 & 0x3FFF | (int((float)((float)(1.0 - topSideSoffset) * v58) + s0) >> 16) & 0xC000) << 16);
-        v17 = verts + 3;
-        verts[3].xyz[0] = rightSide[0] + up[0];
-        v17->xyz[1] = rightSide[1] + up[1];
-        v17->xyz[2] = rightSide[2] + up[2];
-        v14 = verts + 3;
-        //LODWORD(v15) = COERCE_UNSIGNED_INT(1.0 - bottomSideWidth) ^ _mask__NegFloat_;
-        v15 = -(1.0 - bottomSideWidth);
-        v16 = verts + 3;
-        verts[3].xyz[0] = (float)(v15 * left[0]) + verts[3].xyz[0];
-        v14->xyz[1] = (float)(v15 * left[1]) + v16->xyz[1];
-        v14->xyz[2] = (float)(v15 * left[2]) + v16->xyz[2];
-        if ( (int)((2 * COERCE_INT((float)((float)(1.0 - bottomSideSoffset) * v58) + s0)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v13 = (int)((2 * COERCE_INT((float)((float)(1.0 - bottomSideSoffset) * v58) + s0)) ^ 0x80000000) >> 14;
-        else
-            v13 = 0x3FFF;
-        if ( v13 > -16384 )
-            v5 = v13;
-        else
-            v5 = -16384;
-        if ( (int)((2 * COERCE_INT(*(float *)&t0 + dt)) ^ 0x80000000) >> 14 < 0x3FFF )
-            v12 = (int)((2 * COERCE_INT(*(float *)&t0 + dt)) ^ 0x80000000) >> 14;
-        else
-            v12 = 0x3FFF;
-        if ( v12 > -16384 )
-            v4 = v12;
-        else
-            v4 = -16384;
-        verts[3].texCoord.packed = (v4 & 0x3FFF | (int(*(float *)&t0 + dt) >> 16) & 0xC000)
-                                                         + ((v5 & 0x3FFF
-                                                             | (int((float)((float)(1.0 - bottomSideSoffset) * v58) + s0) >> 16) & 0xC000) << 16);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float topInset = (1.0f - topSideWidth) * left[axis];
+            const float bottomInset = (1.0f - bottomSideWidth) * left[axis];
+            verts[0].xyz[axis] = leftSide[axis] + up[axis] + bottomInset;
+            verts[1].xyz[axis] = leftSide[axis] - up[axis] + topInset;
+            verts[2].xyz[axis] = rightSide[axis] - up[axis] - topInset;
+            verts[3].xyz[axis] = rightSide[axis] + up[axis] - bottomInset;
+        }
+        const float texCoords[4][2] = {
+            {s0 + ds * bottomSideSoffset, t0 + dt},
+            {s0 + ds * topSideSoffset, t0},
+            {s0 + ds * (1.0f - topSideSoffset), t0},
+            {s0 + ds * (1.0f - bottomSideSoffset), t0 + dt},
+        };
+        for (int vertex = 0; vertex < 4; ++vertex)
+            verts[vertex].texCoord = Vec2PackTexCoords(texCoords[vertex]);
     }
 }
 
@@ -1163,7 +1037,7 @@ void __cdecl FX_DrawElem_Cloud_Main(FxDrawState *draw)
     if ( v1 )
     {
         offset = ((1024 - v1 + 1) * LOWORD(fx_randomTable[draw->randomSeed + 29])) >> 16;
-        _InterlockedExchangeAdd((volatile unsigned long long* )&draw->system->gfxCloudCount, 1u);
+        _InterlockedExchangeAdd(const_cast<volatile unsigned int *>(&draw->system->gfxCloudCount), 1u);
         visuals.anonymous = FX_GetElemVisuals(draw->elemDef, draw->randomSeed).anonymous;
         if ( !visuals.anonymous
             && !Assert_MyHandler(
@@ -2164,9 +2038,9 @@ void __cdecl Fx_GenTrail_PopulateSegmentDrawState(
     outState->basis[0][0] = (*basis)[0];
     outState->basis[0][1] = (*basis)[1];
     outState->basis[0][2] = (*basis)[2];
-    outState->basis[1][0] = (*basis)[3];
-    outState->basis[1][1] = (*basis)[4];
-    outState->basis[1][2] = (*basis)[5];
+    outState->basis[1][0] = basis[1][0];
+    outState->basis[1][1] = basis[1][1];
+    outState->basis[1][2] = basis[1][2];
     outState->rotation = draw->visState.rotationTotal;
     *(double *)outState->size = *(double *)draw->visState.size;
     *(unsigned int *)outState->color = *(unsigned int *)draw->visState.color;

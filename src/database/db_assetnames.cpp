@@ -1,3 +1,4 @@
+#include <stringed/stringed_hooks.h>
 #include "db_assetnames.h"
 #include "db_registry.h"
 
@@ -16,6 +17,13 @@
 #include <bgame/bg_emblems.h>
 #include <qcommon/com_bsp.h>
 #include <gfx_d3d/r_extracam.h>
+#include <sound/snd_bank.h>
+#include <game/g_bsp.h>
+#include <qcommon/cm_load_obj.h>
+#include <ui/ui_shared.h>
+#include <cgame/cg_effects_load_obj.h>
+#include <ddl/ddl_api.h>
+#include <physics/destructible.h>
 
 const char *(__cdecl *DB_XAssetGetNameHandler[43])(const XAssetHeader *) =
 {
@@ -158,193 +166,203 @@ void(__cdecl *DB_XAssetSetNameHandler[43])(XAssetHeader *, const char *) =
   NULL
 };
 
-static_assert(sizeof(RawFile) == 12);
+LAYOUT32_ASSERT(sizeof(RawFile) == 12);
 int __cdecl DB_SizeofXAsset_RawFile_()
 {
-    return 12;
+    return sizeof(RawFile); // 12 in the 32-bit build
 }
 
-static_assert(sizeof(PhysPreset) == 84);
+LAYOUT32_ASSERT(sizeof(PhysPreset) == 84);
 int __cdecl DB_SizeofXAsset_PhysPreset_()
 {
-    return 84;
+    return sizeof(PhysPreset); // 84 in the 32-bit build
 }
 
-static_assert(sizeof(PhysConstraints) == 2696);
+LAYOUT32_ASSERT(sizeof(PhysConstraints) == 2696);
 int __cdecl DB_SizeofXAsset_PhysConstraints_()
 {
-    return 2696;
+    return sizeof(PhysConstraints); // 2696 in the 32-bit build
 }
 
-static_assert(sizeof(DestructibleDef) == 24);
+LAYOUT32_ASSERT(sizeof(DestructibleDef) == 24);
 //int __cdecl SV_GetMaxAttachCount()
 int __cdecl DB_SizeofXAsset_DestructibleDef_()
 {
-    return 24;
+    return sizeof(DestructibleDef); // 24 in the 32-bit build
 }
 
-static_assert(sizeof(Font_s) == 24);
+LAYOUT32_ASSERT(sizeof(Font_s) == 24);
 int __cdecl DB_SizeofXAsset_Font_s_()
 {
-    return 24;
+    return sizeof(Font_s); // 24 in the 32-bit build
 }
 
-static_assert(sizeof(XAnimParts) == 104);
+LAYOUT32_ASSERT(sizeof(XAnimParts) == 104);
 //int __cdecl PM_MediumLandingForSurface()
 int __cdecl DB_SizeofXAsset_XAnimParts_()
 {
-    return 104;
+    return sizeof(XAnimParts); // 104 in the 32-bit build
 }
 
-static_assert(sizeof(XModel) == 252);
+LAYOUT32_ASSERT(sizeof(XModel) == 252);
 int __cdecl DB_SizeofXAsset_XModel_()
 {
-    return 252;
+    return sizeof(XModel); // 252 in the 32-bit build
 }
 
 // (for some reason the intellisense size is wrong unless it's right next to the struct definition)
 int __cdecl DB_SizeofXAsset_Material_()
 {
-    return 192;
+    return sizeof(Material); // 192 in the 32-bit build
 }
 
-static_assert(sizeof(MaterialTechniqueSet) == 528);
+LAYOUT32_ASSERT(sizeof(MaterialTechniqueSet) == 528);
 int __cdecl DB_SizeofXAsset_MaterialTechniqueSet_()
 {
-    return 528;
+    return sizeof(MaterialTechniqueSet); // 528 in the 32-bit build
 }
 
-static_assert(sizeof(SndDriverGlobals) == 52);
+LAYOUT32_ASSERT(sizeof(SndDriverGlobals) == 52);
 int __cdecl DB_SizeofXAsset_SndDriverGlobals_()
 {
-    return 52;
+    return sizeof(SndDriverGlobals); // 52 in the 32-bit build
 }
 
-static_assert(sizeof(XGlobals) == 40);
+LAYOUT32_ASSERT(sizeof(XGlobals) == 40);
 int __cdecl DB_SizeofXAsset_XGlobals_()
 {
-    return 40;
+    return sizeof(XGlobals); // 40 in the 32-bit build
 }
 
-static_assert(sizeof(StringTable) == 20);
+LAYOUT32_ASSERT(sizeof(StringTable) == 20);
 int __cdecl DB_SizeofXAsset_StringTable_()
 {
-    return 20;
+    return sizeof(StringTable); // 20 in the 32-bit build
 }
 
-static_assert(sizeof(clipMap_t) == 332);
+LAYOUT32_ASSERT(sizeof(clipMap_t) == 332);
 int __cdecl DB_SizeofXAsset_clipMap_t_()
 {
-    return 332;
+    return sizeof(clipMap_t); // 332 in the 32-bit build
 }
 
-static_assert(sizeof(ComWorld) == 64);
+LAYOUT32_ASSERT(sizeof(ComWorld) == 64);
 int __cdecl DB_SizeofXAsset_ComWorld_()
 {
-    return 64;
+    return sizeof(ComWorld); // 64 in the 32-bit build
 }
 
-static_assert(sizeof(EmblemSet) == 44);
+LAYOUT32_ASSERT(sizeof(EmblemSet) == 44);
 int __cdecl DB_SizeofXAsset_EmblemSet_()
 {
-    return 44;
+    return sizeof(EmblemSet); // 44 in the 32-bit build
 }
 
-static_assert(sizeof(GfxWorld) == 1084);
+LAYOUT32_ASSERT(sizeof(GfxWorld) == 1084);
 int __cdecl DB_SizeofXAsset_GfxWorld_()
 {
-    return 1084;
+    return sizeof(GfxWorld); // 1084 in the 32-bit build
 }
 
-static_assert(sizeof(GfxLightDef) == 16);
+LAYOUT32_ASSERT(sizeof(GfxLightDef) == 16);
 int __cdecl DB_SizeofXAsset_GfxLightDef_()
 {
-    return 16;
+    return sizeof(GfxLightDef); // 16 in the 32-bit build
 }
 
-static_assert(sizeof(menuDef_t) == 400);
+LAYOUT32_ASSERT(sizeof(menuDef_t) == 400);
 int __cdecl DB_SizeofXAsset_menuDef_t_()
 {
-    return 400;
+    return sizeof(menuDef_t); // 400 in the 32-bit build
 }
 
-static_assert(sizeof(XAnimTree_s) == 8);
+LAYOUT32_ASSERT(sizeof(XAnimTree_s) == 8);
 //int __cdecl XAnimTreeSize()
 //{
 //    return 8;
 //}
 
-static_assert(sizeof(WeaponVariantDef) == 228);
+LAYOUT32_ASSERT(sizeof(WeaponVariantDef) == 228);
 int __cdecl DB_SizeofXAsset_WeaponVariantDef_()
 {
-    return 228;
+    return sizeof(WeaponVariantDef); // 228 in the 32-bit build
 }
 
-static_assert(sizeof(FxEffectDef) == 60);
+LAYOUT32_ASSERT(sizeof(FxEffectDef) == 60);
 int __cdecl DB_SizeofXAsset_FxEffectDef_()
 {
-    return 60;
+    return sizeof(FxEffectDef); // 60 in the 32-bit build
 }
 
-static_assert(sizeof(PackIndex) == 28);
+LAYOUT32_ASSERT(sizeof(PackIndex) == 28);
 int __cdecl DB_SizeofXAsset_PackIndex_()
 {
-    return 28;
+    return sizeof(PackIndex); // 28 in the 32-bit build
 }
 
-static_assert(sizeof(Glasses) == 56);
+LAYOUT32_ASSERT(sizeof(Glasses) == 56);
 int __cdecl DB_SizeofXAsset_Glasses_()
 {
-    return 56;
+    return sizeof(Glasses); // 56 in the 32-bit build
+}
+
+// The size of the struct each asset type's header points to: what DB_CloneXAssetInternal and DB_SwapXAsset copy.
+// The 32-bit executable's table pointed several types at one shared function (identical code folding: types with the same
+// 32-bit size, e.g. a 12-byte RawFile and XModelPieces). Natively those sizes differ, so every type names its own struct;
+// a shared entry gave LocalizeEntry another type's size and the copy dropped its `name`.
+template <class T>
+static int __cdecl DB_SizeofAsset()
+{
+    return (int)sizeof(T);
 }
 
 int(__cdecl *DB_GetXAssetSizeHandler[43])() =
 {
-  &DB_SizeofXAsset_RawFile_,
-  &DB_SizeofXAsset_PhysPreset_,
-  &DB_SizeofXAsset_PhysConstraints_,
-  &DB_SizeofXAsset_DestructibleDef_,
-  //&PM_MediumLandingForSurface,
-  DB_SizeofXAsset_XAnimParts_,
-  &DB_SizeofXAsset_XModel_,
-  &DB_SizeofXAsset_Material_,
-  &DB_SizeofXAsset_MaterialTechniqueSet_,
-  &DB_SizeofXAsset_SndDriverGlobals_,
-  &DB_SizeofXAsset_XGlobals_,
-  &DB_SizeofXAsset_StringTable_,
-  &DB_SizeofXAsset_clipMap_t_,
-  &DB_SizeofXAsset_clipMap_t_,
-  &DB_SizeofXAsset_ComWorld_,
-  &DB_SizeofXAsset_EmblemSet_,
-  &DB_SizeofXAsset_EmblemSet_,
-  &DB_SizeofXAsset_RawFile_,
-  &DB_SizeofXAsset_GfxWorld_,
-  &DB_SizeofXAsset_GfxLightDef_,
-  NULL,
-  &DB_SizeofXAsset_Font_s_,
-  &DB_SizeofXAsset_RawFile_,
-  &DB_SizeofXAsset_menuDef_t_,
-  &XAnimTreeSize,
-  &DB_SizeofXAsset_WeaponVariantDef_,
-  NULL,
-  NULL,
-  &DB_SizeofXAsset_SndDriverGlobals_,
-  &DB_SizeofXAsset_FxEffectDef_,
-  &XAnimTreeSize,
-  NULL,
-  NULL,
-  NULL,
-  NULL,
-  NULL,
-  NULL,
-  &DB_SizeofXAsset_RawFile_,
-  &DB_SizeofXAsset_StringTable_,
-  &DB_SizeofXAsset_PackIndex_,
-  &DB_SizeofXAsset_XGlobals_,
-  &XAnimTreeSize,
-  &DB_SizeofXAsset_Glasses_,
-  &DB_SizeofXAsset_EmblemSet_
+    &DB_SizeofAsset<XModelPieces>,          // ASSET_TYPE_XMODELPIECES
+    &DB_SizeofAsset<PhysPreset>,            // ASSET_TYPE_PHYSPRESET
+    &DB_SizeofAsset<PhysConstraints>,       // ASSET_TYPE_PHYSCONSTRAINTS
+    &DB_SizeofAsset<DestructibleDef>,       // ASSET_TYPE_DESTRUCTIBLEDEF
+    &DB_SizeofAsset<XAnimParts>,            // ASSET_TYPE_XANIMPARTS
+    &DB_SizeofAsset<XModel>,                // ASSET_TYPE_XMODEL
+    &DB_SizeofAsset<Material>,              // ASSET_TYPE_MATERIAL
+    &DB_SizeofAsset<MaterialTechniqueSet>,  // ASSET_TYPE_TECHNIQUE_SET
+    &DB_SizeofAsset<GfxImage>,              // ASSET_TYPE_IMAGE
+    &DB_SizeofAsset<SndBank>,               // ASSET_TYPE_SOUND
+    &DB_SizeofAsset<SndPatch>,              // ASSET_TYPE_SOUND_PATCH
+    &DB_SizeofAsset<clipMap_t>,             // ASSET_TYPE_CLIPMAP
+    &DB_SizeofAsset<clipMap_t>,             // ASSET_TYPE_CLIPMAP_PVS
+    &DB_SizeofAsset<ComWorld>,              // ASSET_TYPE_COMWORLD
+    &DB_SizeofAsset<GameWorldSp>,           // ASSET_TYPE_GAMEWORLD_SP
+    &DB_SizeofAsset<GameWorldMp>,           // ASSET_TYPE_GAMEWORLD_MP
+    &DB_SizeofAsset<MapEnts>,               // ASSET_TYPE_MAP_ENTS
+    &DB_SizeofAsset<GfxWorld>,              // ASSET_TYPE_GFXWORLD
+    &DB_SizeofAsset<GfxLightDef>,           // ASSET_TYPE_LIGHT_DEF
+    NULL,                                   // ASSET_TYPE_UI_MAP (unused)
+    &DB_SizeofAsset<Font_s>,                // ASSET_TYPE_FONT
+    &DB_SizeofAsset<MenuList>,              // ASSET_TYPE_MENULIST
+    &DB_SizeofAsset<menuDef_t>,             // ASSET_TYPE_MENU
+    &DB_SizeofAsset<LocalizeEntry>,         // ASSET_TYPE_LOCALIZE_ENTRY
+    &DB_SizeofAsset<WeaponVariantDef>,      // ASSET_TYPE_WEAPON: the weapon variant asset (the original table's entry 24)
+    NULL,                                   // ASSET_TYPE_WEAPONDEF (unused)
+    NULL,                                   // ASSET_TYPE_WEAPON_VARIANT (unused)
+    &DB_SizeofAsset<SndDriverGlobals>,      // ASSET_TYPE_SNDDRIVER_GLOBALS
+    &DB_SizeofAsset<FxEffectDef>,           // ASSET_TYPE_FX
+    &DB_SizeofAsset<FxImpactTable>,         // ASSET_TYPE_IMPACT_FX
+    NULL,                                   // ASSET_TYPE_AITYPE (unused)
+    NULL,                                   // ASSET_TYPE_MPTYPE (unused)
+    NULL,                                   // ASSET_TYPE_MPBODY (unused)
+    NULL,                                   // ASSET_TYPE_MPHEAD (unused)
+    NULL,                                   // ASSET_TYPE_CHARACTER (unused)
+    NULL,                                   // ASSET_TYPE_XMODELALIAS (unused)
+    &DB_SizeofAsset<RawFile>,               // ASSET_TYPE_RAWFILE
+    &DB_SizeofAsset<StringTable>,           // ASSET_TYPE_STRINGTABLE
+    &DB_SizeofAsset<PackIndex>,             // ASSET_TYPE_PACK_INDEX
+    &DB_SizeofAsset<XGlobals>,              // ASSET_TYPE_XGLOBALS
+    &DB_SizeofAsset<ddlRoot_t>,             // ASSET_TYPE_DDL
+    &DB_SizeofAsset<Glasses>,               // ASSET_TYPE_GLASSES
+    &DB_SizeofAsset<EmblemSet>,             // ASSET_TYPE_EMBLEMSET
 };
+static_assert(sizeof(DB_GetXAssetSizeHandler) / sizeof(DB_GetXAssetSizeHandler[0]) == ASSET_TYPE_COUNT, "one size per asset type");
 
 
 
@@ -363,12 +381,12 @@ void __cdecl DB_ImageSetName(XAssetHeader *header, const char *name)
 
 const char *__cdecl DB_LocalizeEntryGetName(const XAssetHeader *header)
 {
-    return (const char *)header->xmodelPieces->numpieces;
+    return header->localize->name;
 }
 
 void __cdecl DB_LocalizeEntrySetName(XAssetHeader *header, const char *name)
 {
-    header->xmodelPieces->numpieces = (int)name;
+    header->localize->name = name;
 }
 
 void __cdecl DB_DDLSetname(XAssetHeader *header, const char *name)

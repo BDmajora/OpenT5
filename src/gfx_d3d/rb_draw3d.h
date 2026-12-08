@@ -20,10 +20,10 @@ struct GfxPointLitSurfsInfo // sizeof=0x1C
 const float (*__cdecl R_GetCloudArea())[4];
 void __cdecl R_CalcGameTimeVec(float gameTime, float *out);
 void __cdecl R_ShowTris(GfxCmdBufContext context, const GfxDrawSurfListInfo *info);
-void    R_DrawEmissive(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf);
+void    R_DrawEmissive(const GfxViewInfo *viewInfo);
 void __cdecl R_DrawEmissiveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
-void __cdecl R_HW_DisableScissor(IDirect3DDevice9 *device);
-void    R_DrawReflected(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf);
+void __cdecl R_HW_DisableScissor();
+void    R_DrawReflected(const GfxViewInfo *viewInfo);
 void __cdecl R_DrawReflectedCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_InitLocalCmdBufState(GfxCmdBufState *state);
 bool __cdecl RB_ShouldDrawCoronas();
@@ -31,11 +31,10 @@ void __cdecl RB_Draw3DInternal(GfxViewInfo *viewInfo);
 void __cdecl RB_FullbrightDrawCommands(const GfxViewInfo *viewInfo);
 void __cdecl RB_EndSceneRendering(GfxCmdBufContext context, const GfxCmdBufInput *input, const GfxViewInfo *viewInfo);
 void __cdecl R_SetAndClearSceneTarget(const GfxViewport *viewport, const GfxViewInfo *viewInfo);
-void __cdecl R_ClearForFrameBuffer(IDirect3DDevice9 *device, const GfxViewport *viewport);
-void __cdecl R_DrawFullbright(const GfxViewInfo *viewInfo, GfxCmdBufInput *input, GfxCmdBuf *cmdBuf);
+void __cdecl R_ClearForFrameBuffer(const GfxViewport *viewport);
+void __cdecl R_DrawFullbright(const GfxViewInfo *viewInfo, GfxCmdBufInput *input);
 void __cdecl R_DrawFullbrightLitCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_HW_EnableScissor(
-                IDirect3DDevice9 *device,
                 unsigned int x,
                 unsigned int y,
                 unsigned int w,
@@ -45,17 +44,16 @@ void __cdecl R_DrawFullbrightEmissiveCallback(const void *userData, GfxCmdBufCon
 void    R_DrawFullbrightOrDebugShader(
                 void(__cdecl *callback)(const void *, GfxCmdBufContext, GfxCmdBufContext),
                 const GfxViewInfo *viewInfo,
-                const GfxDrawSurfListInfo *info,
-                GfxCmdBuf *cmdBuf);
+                const GfxDrawSurfListInfo *info);
 void __cdecl RB_DebugShaderDrawCommands(const GfxViewInfo *viewInfo);
-void __cdecl R_DrawDebugShader(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf);
+void __cdecl R_DrawDebugShader(const GfxViewInfo *viewInfo);
 void __cdecl R_DrawDebugShaderLitCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_DrawDebugShaderDecalCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_DrawDebugShaderEmissiveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo);
 void RB_SetFrameBufferAlpha();
-void    R_DrawLights(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf);
-void __cdecl R_DrawPointLitSurfs(GfxCmdBufSourceState *source, const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf);
+void    R_DrawLights(const GfxViewInfo *viewInfo);
+void __cdecl R_DrawPointLitSurfs(GfxCmdBufSourceState *source, const GfxViewInfo *viewInfo);
 void __cdecl R_DrawPointLitSurfsCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);
 void __cdecl R_ResolveDistortion(const GfxViewInfo *viewInfo);
 void __cdecl RB_StandardPostEffects(GfxViewInfo *viewInfo);
@@ -68,7 +66,7 @@ void RB_ShowFloatZDebug();
 void __cdecl RB_Draw3DCommon();
 void RB_FullbrightDrawCommandsCommon();
 void __cdecl RB_FullbrightRenderCommands(GfxViewInfo *viewInfo);
-GfxCmdBufSourceState *RB_DebugShaderDrawCommandsCommon();
+void RB_DebugShaderDrawCommandsCommon();
 void __cdecl RB_DebugShaderRenderCommands(GfxViewInfo *viewInfo);
 void RB_StandardDrawCommandsCommon();
 void __cdecl R_SetCodeImageTexture(GfxCmdBufSourceState *source, unsigned int codeTexture, const GfxImage *image);

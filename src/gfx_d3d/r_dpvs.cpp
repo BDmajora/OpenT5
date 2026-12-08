@@ -128,7 +128,31 @@ int __cdecl R_CellForPoint(const float *origin)
     return cellIndex - 1;
 }
 
+static unsigned int R_CalcReflectionProbeIndexAny(const float *origin);
+
+// The probe of a scene entity (brush model, xmodel). Its draw surfaces keep the probe in MTL_SORT_ENVMAP_BITS (3)
+// bits of the sort key, so it must be one of the first 8 probes; the release engine wraps a larger index (& 7, an
+// unrelated probe). mod (T4 maps): World at War worlds and big maps have more; take the nearest of the first 8.
 unsigned int __cdecl R_CalcReflectionProbeIndex(const float *origin)
+{
+    const unsigned int probe = R_CalcReflectionProbeIndexAny(origin);
+    if (probe < 8 || !g_worldDraw)
+        return probe;
+    unsigned int best = 0;
+    float bestDist = FLT_MAX;
+    for (unsigned int i = 1; i < 8 && i < g_worldDraw->reflectionProbeCount; ++i)
+    {
+        const float dist = Vec3DistanceSq(origin, g_worldDraw->reflectionProbes[i].origin);
+        if (dist < bestDist)
+        {
+            bestDist = dist;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static unsigned int R_CalcReflectionProbeIndexAny(const float *origin)
 {
     unsigned int cellIndex; // [esp+0h] [ebp-8h]
     unsigned int bestProbe; // [esp+4h] [ebp-4h]
@@ -1279,7 +1303,7 @@ void __cdecl R_AddSceneDObj(unsigned int entnum, unsigned int viewIndex)
     {
         __debugbreak();
     }
-    *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum) = 1;
+    scene.dpvs.entVisData[viewIndex][entnum] = 1;
 }
 
 void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
@@ -1347,7 +1371,7 @@ void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
                 }
                 while ( viewIndex < 7 )
                 {
-                    sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                    sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
                     visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
                 }
             }
@@ -1361,13 +1385,13 @@ void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
                         if ( (views[viewIndex].renderFxFlagsCull & gfxEnt->renderFxFlags) != 0 )
                             v2 = 0;
                         else
-                            v2 = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                            v2 = scene.dpvs.entVisData[viewIndex][entnum];
                         sceneEntVisData[viewIndex][sceneEntIndex] = v2;
                         visData |= sceneEntVisData[viewIndex][sceneEntIndex];
                     }
                     while ( viewIndex < 7 )
                     {
-                        sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                        sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
                         visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
                     }
                     if ( (visData & 1) != 0
@@ -1387,7 +1411,7 @@ void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
                 visData = 0;
                 for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
                 {
-                    viewVisData = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                    viewVisData = scene.dpvs.entVisData[viewIndex][entnum];
                     if ( !viewVisData )
                         viewVisData = 1;
                     sceneEntVisData[viewIndex][sceneEntIndex] = (views[viewIndex].renderFxFlagsCull & gfxEnt->renderFxFlags) == 0
@@ -1397,7 +1421,7 @@ void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
                 }
                 while ( viewIndex < 7 )
                 {
-                    sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                    sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
                     visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
                 }
             }
@@ -1413,7 +1437,7 @@ void __cdecl R_DrawAllSceneEnt(const GfxViewInfo *viewInfo)
             }
             while ( viewIndex < 7 )
             {
-                sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
                 visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
             }
 LABEL_65:
@@ -1446,7 +1470,7 @@ LABEL_65:
             visData = 0;
             for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
             {
-                viewVisDataa = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                viewVisDataa = scene.dpvs.entVisData[viewIndex][entnum];
                 if ( !viewVisDataa )
                     viewVisDataa = 1;
                 sceneEntVisData[viewIndex][sceneEntIndex] = viewVisDataa;
@@ -1454,7 +1478,7 @@ LABEL_65:
             }
             while ( viewIndex < 7 )
             {
-                sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+                sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
                 visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
             }
             goto LABEL_65;
@@ -1462,12 +1486,12 @@ LABEL_65:
         visData = 0;
         for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
         {
-            sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+            sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
             visData |= sceneEntVisData[viewIndex][sceneEntIndex];
         }
         while ( viewIndex < 7 )
         {
-            sceneEntVisData[viewIndex][sceneEntIndex] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum);
+            sceneEntVisData[viewIndex][sceneEntIndex] = scene.dpvs.entVisData[viewIndex][entnum];
             visData |= sceneEntVisData[viewIndex++][sceneEntIndex];
         }
         if ( (visData & 1) != 0
@@ -1510,7 +1534,7 @@ LABEL_65:
                     if ( (views[viewIndex].renderFxFlagsCull & gfxEnta->renderFxFlags) != 0 )
                         v1 = 0;
                     else
-                        v1 = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                        v1 = scene.dpvs.entVisData[viewIndex][entnuma];
                     sceneEntVisData[viewIndex][sceneEntIndexa] = v1;
                     visData |= sceneEntVisData[viewIndex][sceneEntIndexa];
                 }
@@ -1519,7 +1543,7 @@ LABEL_65:
             {
                 for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
                 {
-                    viewVisDatab = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                    viewVisDatab = scene.dpvs.entVisData[viewIndex][entnuma];
                     if ( !viewVisDatab )
                         viewVisDatab = 1;
                     sceneEntVisData[viewIndex][sceneEntIndexa] = (views[viewIndex].renderFxFlagsCull & gfxEnta->renderFxFlags) == 0
@@ -1530,7 +1554,7 @@ LABEL_65:
             }
             while ( viewIndex < 7 )
             {
-                sceneEntVisData[viewIndex][sceneEntIndexa] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                sceneEntVisData[viewIndex][sceneEntIndexa] = scene.dpvs.entVisData[viewIndex][entnuma];
                 visData |= sceneEntVisData[viewIndex++][sceneEntIndexa];
             }
         }
@@ -1545,7 +1569,7 @@ LABEL_65:
             {
                 for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
                 {
-                    sceneEntVisData[viewIndex][sceneEntIndexa] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                    sceneEntVisData[viewIndex][sceneEntIndexa] = scene.dpvs.entVisData[viewIndex][entnuma];
                     visData |= sceneEntVisData[viewIndex][sceneEntIndexa];
                 }
             }
@@ -1553,7 +1577,7 @@ LABEL_65:
             {
                 for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
                 {
-                    viewVisDatac = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                    viewVisDatac = scene.dpvs.entVisData[viewIndex][entnuma];
                     if ( !viewVisDatac )
                         viewVisDatac = 1;
                     sceneEntVisData[viewIndex][sceneEntIndexa] = viewVisDatac;
@@ -1562,7 +1586,7 @@ LABEL_65:
             }
             while ( viewIndex < 7 )
             {
-                sceneEntVisData[viewIndex][sceneEntIndexa] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnuma);
+                sceneEntVisData[viewIndex][sceneEntIndexa] = scene.dpvs.entVisData[viewIndex][entnuma];
                 visData |= sceneEntVisData[viewIndex++][sceneEntIndexa];
             }
         }
@@ -1608,7 +1632,7 @@ LABEL_65:
         {
             for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
             {
-                sceneEntVisData[viewIndex][sceneEntIndexb] = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnumb);
+                sceneEntVisData[viewIndex][sceneEntIndexb] = scene.dpvs.entVisData[viewIndex][entnumb];
                 visData |= sceneEntVisData[viewIndex][sceneEntIndexb];
             }
         }
@@ -1616,7 +1640,7 @@ LABEL_65:
         {
             for ( viewIndex = 0; viewIndex < 3; ++viewIndex )
             {
-                viewVisDatad = *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnumb);
+                viewVisDatad = scene.dpvs.entVisData[viewIndex][entnumb];
                 if ( !viewVisDatad )
                     viewVisDatad = 1;
                 sceneEntVisData[viewIndex][sceneEntIndexb] = viewVisDatad;
@@ -1669,9 +1693,10 @@ int __cdecl R_DrawBModel(
     {
         __debugbreak();
     }
-    size = 20 * surfaceCount + 32;
-    if ( constSet )
-        size = 20 * surfaceCount + 152;
+    size = sizeof(BModelSurface) * surfaceCount + sizeof(GfxScaledPlacement);
+    if (constSet)
+        size += sizeof(ShaderConstantSet);
+    size = (size + alignof(void *) - 1) & ~(alignof(void *) - 1);
     newConstantSet = 0;
     startSurfPos = _InterlockedExchangeAdd(&frontEndDataOut->surfPos, size);
     if ( size + startSurfPos <= 0x40000 )
@@ -1689,15 +1714,15 @@ int __cdecl R_DrawBModel(
         if ( constSet )
         {
             newConstantSet = (ShaderConstantSet *)&frontEndDataOut->surfsBuffer[startSurfPos];
-            memcpy(&frontEndDataOut->surfsBuffer[startSurfPos], constSet, 0x78u);
-            startSurfPos += 120;
+            memcpy(&frontEndDataOut->surfsBuffer[startSurfPos], constSet, sizeof(*constSet));
+            startSurfPos += sizeof(*constSet);
         }
         newPlacement = (GfxScaledPlacement *)&frontEndDataOut->surfsBuffer[startSurfPos];
-        memcpy(&frontEndDataOut->surfsBuffer[startSurfPos], placement, 0x1Cu);
+        newPlacement->base = *placement;
         newPlacement->scale = 1.0f;
         bmodelSurf = (BModelSurface *)&newPlacement[1];
         surfId = (char *)&newPlacement[1] - (char *)frontEndDataOut;
-        if ( (((_BYTE)newPlacement + 32 - (_BYTE)frontEndDataOut) & 3) != 0
+        if ( (((_BYTE)(uintptr_t)newPlacement + 32 - (_BYTE)(uintptr_t)frontEndDataOut) & 3) != 0
             && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_dpvs.cpp", 2154, 0, "%s", "!(surfId & 3)") )
         {
             __debugbreak();
@@ -2130,7 +2155,7 @@ void __cdecl R_FilterEntIntoCells_r(FilterEntInfo *entInfo, mnode_t *node, const
         bit = 0x80000000 >> (entnum & 0x1F);
         entCellBits[entnum >> 5] |= bit;
         dpvsGlob.entVisBits[localClientNum][wordIndex] |= bit;
-        *(unsigned int *)(scene.dynSModelVisBitsCamera[localClientNum - 4] + 4 * entnum) = (unsigned int)entInfo->info.bmodel;
+        scene.dpvs.entInfo[localClientNum][entnum] = entInfo->info;
     }
 }
 
@@ -2488,7 +2513,7 @@ void __cdecl R_InitialEntityCulling()
                         v11 = 0;
 LABEL_20:
                         if ( v11 )
-                            *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum) = 2;
+                            scene.dpvs.entVisData[viewIndex][entnum] = 2;
                     }
                 }
                 if ( r_showCullXModels->current.enabled )
@@ -2517,7 +2542,7 @@ LABEL_20:
                              dpvsView->frustumPlanes,
                              dpvsView->frustumPlaneCount) )
                 {
-                    *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum) = 2;
+                    scene.dpvs.entVisData[viewIndex][entnum] = 2;
                 }
             }
             if ( r_showCullXModels->current.enabled )
@@ -2588,7 +2613,7 @@ LABEL_20:
             v5 = 0;
 LABEL_51:
             if ( v5 )
-                *(_BYTE *)(scene.dynSModelVisBitsCamera[viewIndex - 13] + entnum) = 2;
+                scene.dpvs.entVisData[viewIndex][entnum] = 2;
         }
     }
     glassBrushCount = scene.glassBrushCount;
@@ -2715,21 +2740,21 @@ void __cdecl R_GetStaticModelsAabb(
     }
 }
 
-void __cdecl R_AddCellDynBrushSurfacesInFrustumCmd(DpvsPlane **data)
+void __cdecl R_AddCellDynBrushSurfacesInFrustumCmd(const DpvsDynamicCellCmd *data)
 {
     unsigned int oldViewIndex; // [esp+0h] [ebp-8h]
 
-    oldViewIndex = R_SetVisData(*((unsigned __int16 *)data + 4));
+    oldViewIndex = R_SetVisData(data->viewIndex);
     if ( r_drawDynEnts->current.enabled )
-        R_CullDynBrushInCell((unsigned int)data[1], *data, *((unsigned __int8 *)data + 10));
+        R_CullDynBrushInCell(data->cellIndex, data->planes, data->planeCount);
     R_SetVisData(oldViewIndex);
 }
 
-void __cdecl R_CullDynBrushInCell(unsigned int cellIndex, DpvsPlane *planes, int planeCount)
+void __cdecl R_CullDynBrushInCell(unsigned int cellIndex, const DpvsPlane *planes, int planeCount)
 {
     DWORD v4; // eax
     int v5; // [esp+4h] [ebp-38h]
-    DpvsPlane *plane; // [esp+Ch] [ebp-30h]
+    const DpvsPlane *plane;
     int v7; // [esp+10h] [ebp-2Ch]
     unsigned int dynEntIndex; // [esp+18h] [ebp-24h]
     const DynEntityDef *dynEntDef; // [esp+1Ch] [ebp-20h]
@@ -3880,7 +3905,7 @@ void __cdecl R_ShowCull(const float *viewOrigin)
     {
         sceneEntCount = scene.sceneDObjCount;
         sceneEntVisData = scene.sceneDObjVisData[0];
-        entInfo = (GfxEntCellRefInfo *)scene.dynSModelVisBitsCamera[scene.dpvs.localClientNum - 4];
+        entInfo = scene.dpvs.entInfo[scene.dpvs.localClientNum];
         for ( sceneEntIndex = 0; sceneEntIndex < sceneEntCount; ++sceneEntIndex )
         {
             sceneEnt = &scene.sceneDObj[sceneEntIndex];
@@ -3992,7 +4017,7 @@ void __cdecl R_InitSceneData(int localClientNum)
     for ( cellIndex = 0; cellIndex < 2 * cellCount; ++cellIndex )
         Com_Memset(&rgp.world->dpvsPlanes.sceneEntCellBits[256 * cellIndex + offset], 0, 4 * (gfxCfg.entCount >> 5));
     memset((unsigned __int8 *)dpvsGlob.entVisBits[localClientNum], 0, 4 * (gfxCfg.entCount >> 5));
-    memset((unsigned __int8 *)scene.dynSModelVisBitsCamera[localClientNum - 4], 0, 4 * gfxCfg.entCount);
+    memset(scene.dpvs.entInfo[localClientNum], 0, sizeof(GfxEntCellRefInfo) * gfxCfg.entCount);
 }
 
 void __cdecl DynEntCl_InitFilter()
@@ -4035,9 +4060,7 @@ void __cdecl R_InitSceneBuffers()
     }
     scene.entOverflowedDrawBuf = (unsigned int *)R_AllocGlobalVariable(gfxCfg.entCount >> 3, "R_InitSceneBuffers");
     for ( viewIndex = 0; viewIndex < 7; ++viewIndex )
-        scene.dynSModelVisBitsCamera[viewIndex - 13] = (unsigned int)R_AllocGlobalVariable(
-                                                                                                                                     gfxCfg.entCount,
-                                                                                                                                     "R_InitSceneBuffers");
+        scene.dpvs.entVisData[viewIndex] = reinterpret_cast<unsigned char *>(R_AllocGlobalVariable(gfxCfg.entCount, "R_InitSceneBuffers"));
     scene.dpvs.sceneXModelIndex = (unsigned __int16 *)R_AllocGlobalVariable(2 * gfxCfg.entCount, "R_InitSceneBuffers");
     scene.dpvs.sceneDObjIndex = (unsigned __int16 *)R_AllocGlobalVariable(2 * gfxCfg.entCount, "R_InitSceneBuffers");
     for ( localClientNum = 0; localClientNum < gfxCfg.maxClientViews; ++localClientNum )
@@ -4045,9 +4068,8 @@ void __cdecl R_InitSceneBuffers()
         dpvsGlob.entVisBits[localClientNum] = (unsigned int *)R_AllocGlobalVariable(
                                                                                                                         4 * (gfxCfg.entCount >> 5),
                                                                                                                         "R_InitSceneBuffers");
-        scene.dynSModelVisBitsCamera[localClientNum - 4] = (unsigned int)R_AllocGlobalVariable(
-                                                                                                                                             4 * gfxCfg.entCount,
-                                                                                                                                             "R_InitSceneBuffers");
+        scene.dpvs.entInfo[localClientNum] = reinterpret_cast<GfxEntCellRefInfo *>(
+            R_AllocGlobalVariable(sizeof(GfxEntCellRefInfo) * gfxCfg.entCount, "R_InitSceneBuffers"));
     }
 }
 
@@ -4057,13 +4079,13 @@ void __cdecl R_ShutdownSceneBuffers()
     unsigned int viewIndex; // [esp+4h] [ebp-4h]
 
     for ( viewIndex = 0; viewIndex < 7; ++viewIndex )
-        R_FreeGlobalVariable((void *)scene.dynSModelVisBitsCamera[viewIndex - 13]);
+        R_FreeGlobalVariable(scene.dpvs.entVisData[viewIndex]);
     R_FreeGlobalVariable(scene.dpvs.sceneXModelIndex);
     R_FreeGlobalVariable(scene.dpvs.sceneDObjIndex);
     for ( localClientNum = 0; localClientNum < gfxCfg.maxClientViews; ++localClientNum )
     {
         R_FreeGlobalVariable(dpvsGlob.entVisBits[localClientNum]);
-        R_FreeGlobalVariable((void *)scene.dynSModelVisBitsCamera[localClientNum - 4]);
+        R_FreeGlobalVariable(scene.dpvs.entInfo[localClientNum]);
     }
 }
 
@@ -4119,7 +4141,7 @@ void __cdecl R_ClearDpvsScene()
     }
     Com_Memset(scene.entOverflowedDrawBuf, 0, gfxCfg.entCount >> 3);
     for ( i = 0; i < 7; ++i )
-        Com_Memset((unsigned int *)scene.dynSModelVisBitsCamera[i - 13], 0, gfxCfg.entCount);
+        memset(scene.dpvs.entVisData[i], 0, gfxCfg.entCount);
     Com_Memcpy(rgp.world->dpvs.smodelVisDataCameraSaved, rgp.world->dpvs.smodelVisData[0], rgp.world->dpvs.smodelCount);
     Com_Memcpy(
         rgp.world->dpvs.surfaceVisDataCameraSaved,
@@ -4170,7 +4192,7 @@ void __cdecl R_ClearDpvsScene_For_ExtraCam()
     }
     Com_Memset(scene.entOverflowedDrawBuf, 0, gfxCfg.entCount >> 3);
     for ( i = 0; i < 7; ++i )
-        Com_Memset((unsigned int *)scene.dynSModelVisBitsCamera[i - 13], 0, gfxCfg.entCount);
+        memset(scene.dpvs.entVisData[i], 0, gfxCfg.entCount);
     for ( ia = 0; ia < 3; ++ia )
     {
         Com_Memset((unsigned int *)rgp.world->dpvs.smodelVisData[ia], 0, rgp.world->dpvs.smodelCount);
@@ -4583,8 +4605,8 @@ void __cdecl R_SetupWorldSurfacesDpvs(const GfxViewParms *viewParms, unsigned in
                     v6[2] = cross[2];
                     v6[3] = v18;
                     ++out;
-                    if ( (float)((float)((float)((*out)[-4] * insideViewPos[0]) + (float)((*out)[-3] * insideViewPos[1]))
-                                         + (float)((*out)[-2] * insideViewPos[2])) > (*out)[-1] )
+                    if ( (float)((float)((float)(out[-1][0] * insideViewPos[0]) + (float)(out[-1][1] * insideViewPos[1]))
+                                         + (float)(out[-1][2] * insideViewPos[2])) > out[-1][3] )
                         viewPointInside = 0;
                     if ( (usePlanes & (1 << j)) != 0 )
                     {
@@ -4593,9 +4615,9 @@ void __cdecl R_SetupWorldSurfacesDpvs(const GfxViewParms *viewParms, unsigned in
                     }
                     else
                     {
-                        v4 = &(*out)[-4];
-                        v5 = &(*out)[-8];
-                        (*out)[-4] = (*out)[-8];
+                        v4 = &out[-1][0];
+                        v5 = &out[-2][0];
+                        out[-1][0] = out[-2][0];
                         v4[1] = v5[1];
                         v4[2] = v5[2];
                         v4[3] = v5[3];
@@ -4841,7 +4863,7 @@ void __cdecl R_AddWorldSurfacesPortalWalk(int cameraCellIndex)
                         {
                             __debugbreak();
                         }
-                        v6[v5++] = (GfxCell *)j;
+                        v6[v5++] = &rgp.world->cells[j];
                     }
                 }
                 dpvsGlob.farPlaneEnabled = 0;
@@ -4849,7 +4871,7 @@ void __cdecl R_AddWorldSurfacesPortalWalk(int cameraCellIndex)
                 memset((unsigned __int8 *)dpvsGlob.cellForceInvisibleBits, 0, sizeof(dpvsGlob.cellForceInvisibleBits));
                 for ( k = 0; k < (int)v5; ++k )
                 {
-                    v1 = &rgp.world->cells[(unsigned int)v6[k]];
+                    v1 = v6[k];
                     R_AddCellSurfacesAndCullGroupsInFrustumDelayed(
                         v1,
                         dpvsView->frustumPlanes,

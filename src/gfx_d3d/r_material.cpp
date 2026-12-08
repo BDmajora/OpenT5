@@ -1,6 +1,7 @@
 #include "r_material.h"
 #include <universal/com_memory.h>
 #include "r_dvars.h"
+#include "r_buffers.h"
 #include <qcommon/com_profilemapload.h>
 #include <qcommon/threads.h>
 #include "r_init.h"
@@ -17,6 +18,9 @@
 #include <algorithm>
 #include <qcommon/common.h>
 #include "r_rendercmds.h"
+#include <gfx_rhi/shader/dxso.h>
+#include <string>
+#include <cstdlib>
 
 const stream_source_info_t s_streamSourceInfo[18][STREAM_SRC_COUNT] =
 {
@@ -227,7 +231,7 @@ const stream_source_info_t s_streamSourceInfo[18][STREAM_SRC_COUNT] =
   {
     { 0u, 0u, 10u },
     { 255u, 0u, 0u },
-    { 255u, 0u, 0u },
+    { 0u, offsetof(GfxParticleCloudVertex, texcoord), static_cast<unsigned char>(rhi::VertexFormat::UShort2N) },
     { 255u, 0u, 0u },
     { 255u, 0u, 0u },
     { 255u, 0u, 0u },
@@ -453,33 +457,39 @@ unsigned __int8 *__cdecl Material_Alloc(unsigned int size)
 
 void __cdecl Load_CreateMaterialPixelShader(GfxPixelShaderLoadDef *loadDef, MaterialPixelShader *mtlShader)
 {
-    HRESULT hr; // [esp+0h] [ebp-8h]
-
-    if ( loadDef != &mtlShader->prog.loadDef
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                    763,
-                    0,
-                    "%s",
-                    "loadDef == &mtlShader->prog.loadDef") )
+    iassert(loadDef == &mtlShader->prog.loadDef);
+    if (const char *want = getenv("BO1_DUMP_PS")) // test evidence: the translated GLSL of matching pixel shaders
     {
-        __debugbreak();
+        static int dumped;
+        if (mtlShader->name && strstr(mtlShader->name, want) && dumped < 12)
+        {
+            ++dumped;
+            std::string src, err;
+            rhi::DxsoShaderInfo info;
+            rhi::DxsoTranslate((const uint32_t *)loadDef->program, loadDef->programSize, rhi::ShaderLanguage::GLSL_Vulkan, &src, &info, &err, 0);
+            Com_Printf(16, "BO1PS %s\n", mtlShader->name);
+            size_t at = 0;
+            while (at < src.size())
+            {
+                const size_t nl = src.find('\n', at);
+                const std::string line = src.substr(at, nl == std::string::npos ? std::string::npos : nl - at);
+                Com_Printf(16, "BO1PSL %s\n", line.c_str());
+                if (nl == std::string::npos)
+                    break;
+                at = nl + 1;
+            }
+        }
     }
     if ( r_loadForRenderer && r_loadForRenderer->current.enabled )
     {
         ProfLoad_Begin("Create pixel shader");
         if ( Sys_IsRenderThread() )
         {
-            hr = dx.device->CreatePixelShader((DWORD*)loadDef->program, (IDirect3DPixelShader9 **)&mtlShader->prog);
-            if ( hr < 0 )
-            {
-                g_hr = hr;
-                mem = dx.device->GetAvailableTextureMem();
-            }
+            R_CreateMaterialShader(rhi::ShaderStage::Pixel, loadDef->program, loadDef->programSize, &mtlShader->prog.ps);
         }
         else
         {
-            RB_Resource_CreatePixelShader((unsigned int*)loadDef->program, &mtlShader->prog.ps);
+            RB_Resource_CreatePixelShader(loadDef->program, loadDef->programSize, &mtlShader->prog.ps);
             RB_Resource_Flush();
         }
         DB_LoadedExternalData(0x2710u);
@@ -493,42 +503,17 @@ void __cdecl Load_CreateMaterialPixelShader(GfxPixelShaderLoadDef *loadDef, Mate
 
 void __cdecl Load_CreateMaterialVertexShader(GfxVertexShaderLoadDef *loadDef, MaterialVertexShader *mtlShader)
 {
-    const char *v2; // eax
-    int hr; // [esp+4h] [ebp-8h]
-
-    if ( loadDef != &mtlShader->prog.loadDef
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                    808,
-                    0,
-                    "%s",
-                    "loadDef == &mtlShader->prog.loadDef") )
-    {
-        __debugbreak();
-    }
+    iassert(loadDef == &mtlShader->prog.loadDef);
     if ( r_loadForRenderer && r_loadForRenderer->current.enabled && !skipShaderCreationHack )
     {
         ProfLoad_Begin("Create vertex shader");
         if ( Sys_IsRenderThread() )
         {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("dx.device->CreateVertexShader( loadDef->program, &mtlShader->prog.vs )\n");
-            hr = dx.device->CreateVertexShader(loadDef->program, (IDirect3DVertexShader9 **)&mtlShader->prog);
-            if ( hr < 0 )
-            {
-                ++g_disableRendering;
-                v2 = R_ErrorDescription(hr);
-                Com_Error(
-                    ERR_FATAL,
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp (%i) dx.device->CreateVertexShader( loadDef->progra"
-                    "m, &mtlShader->prog.vs ) failed: %s\n",
-                    829,
-                    v2);
-            }
+            R_CreateMaterialShader(rhi::ShaderStage::Vertex, loadDef->program, loadDef->programSize, &mtlShader->prog.vs);
         }
         else
         {
-            RB_Resource_CreateVertexShader((unsigned int*)loadDef->program, &mtlShader->prog.vs);
+            RB_Resource_CreateVertexShader(loadDef->program, loadDef->programSize, &mtlShader->prog.vs);
             RB_Resource_Flush();
         }
         DB_LoadedExternalData(0x2710u);
@@ -542,7 +527,7 @@ void __cdecl Load_CreateMaterialVertexShader(GfxVertexShaderLoadDef *loadDef, Ma
 
 void __cdecl Load_BuildVertexDecl(MaterialVertexDeclaration **mtlVertDecl)
 {
-    IDirect3DVertexDeclaration9 *v1; // eax
+    GfxVertexLayoutObj *v1; // eax
     MaterialStreamRouting data[16]; // [esp+8h] [ebp-28h] BYREF
     int vertDeclType; // [esp+2Ch] [ebp-4h]
 
@@ -562,94 +547,49 @@ void __cdecl Load_BuildVertexDecl(MaterialVertexDeclaration **mtlVertDecl)
     (*mtlVertDecl)->isLoaded = 1;
 }
 
-IDirect3DVertexDeclaration9 *__cdecl Material_BuildVertexDecl(
+GfxVertexLayoutObj *__cdecl Material_BuildVertexDecl(
                 const MaterialStreamRouting *routingData,
                 int streamCount,
                 const stream_source_info_t *sourceTable)
 {
-    int v4; // edx
-    int v5; // edx
-    const char *v6; // eax
-    int hr; // [esp+4h] [ebp-828h]
-    int elemIndexInsert; // [esp+Ch] [ebp-820h]
-    const stream_source_info_t *sourceInfo; // [esp+10h] [ebp-81Ch]
-    _D3DVERTEXELEMENT9 declEnd; // [esp+14h] [ebp-818h]
-    _D3DVERTEXELEMENT9 elemTable[256]; // [esp+1Ch] [ebp-810h] BYREF
-    IDirect3DVertexDeclaration9 *decl; // [esp+820h] [ebp-Ch] BYREF
-    const stream_dest_info_t *destInfo; // [esp+824h] [ebp-8h]
-    int elemIndex; // [esp+828h] [ebp-4h]
-
-    decl = NULL;
-
-    declEnd.Stream = 255;
-    declEnd.Offset = 0;
-    declEnd.Type = 17;
-    declEnd.Method = 0;
-    declEnd.Usage = 0;
-    declEnd.UsageIndex = 0;
-
-    elemIndex = 0;
+    // stream_source_info_t::Type holds rhi::VertexFormat codes
+    static_assert(static_cast<int>(rhi::VertexFormat::Half4) == 16);
+    GfxVertexElement elemTable[256];
+    int elemCount = 0;
 
     while ( streamCount )
     {
         bcassert(routingData->source, STREAM_SRC_COUNT);
-
-        sourceInfo = &sourceTable[routingData->source];
-
+        const stream_source_info_t *sourceInfo = &sourceTable[routingData->source];
         if ( sourceInfo->Stream == 255 )
             return 0;
-        
-        destInfo = &s_streamDestInfo[routingData->dest];
-
         bcassert(routingData->dest, ARRAY_COUNT(s_streamDestInfo)); // ADD
         const stream_dest_info_t *destInfo = &s_streamDestInfo[routingData->dest];
 
-        for (elemIndexInsert = elemIndex;
-            elemIndexInsert > 0 && elemTable[elemIndexInsert - 1].Stream > sourceInfo->Stream;
-            --elemIndexInsert)
-        {
-            elemTable[elemIndexInsert] = elemTable[elemIndexInsert - 1];
-        }
+        // the elements stay ordered by stream
+        int insert;
+        for ( insert = elemCount; insert > 0 && elemTable[insert - 1].stream > sourceInfo->Stream; --insert )
+            elemTable[insert] = elemTable[insert - 1];
+        elemTable[insert] = { sourceInfo->Stream, sourceInfo->Offset, (rhi::VertexFormat)sourceInfo->Type,
+                              (GfxDeclUsage)destInfo->Usage, destInfo->UsageIndex };
 
-        elemTable[elemIndexInsert].Stream = sourceInfo->Stream;
-        elemTable[elemIndexInsert].Offset = sourceInfo->Offset;
-        elemTable[elemIndexInsert].Type = sourceInfo->Type;
-        elemTable[elemIndexInsert].Method = 0;
-        elemTable[elemIndexInsert].Usage = destInfo->Usage;
-        elemTable[elemIndexInsert].UsageIndex = destInfo->UsageIndex;
-
-        elemIndex++;
-        routingData++;
-        streamCount--;
+        ++elemCount;
+        ++routingData;
+        --streamCount;
     }
 
-    elemTable[elemIndex] = declEnd;
-
-    if ( dx.device )
+    GfxVertexLayoutObj *decl = nullptr;
+    if ( Gfx_HasDevice() )
     {
         if ( Sys_IsRenderThread() )
         {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("dx.device->CreateVertexDeclaration( elemTable, &decl )\n");
-            hr = dx.device->CreateVertexDeclaration(elemTable, &decl);
-            if ( hr < 0 )
-            {
-                ++g_disableRendering;
-                v6 = R_ErrorDescription(hr);
-                Com_Error(
-                    ERR_FATAL,
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp (%i) dx.device->CreateVertexDeclaration( elemTable,"
-                    " &decl ) failed: %s\n",
-                    952,
-                    v6);
-            }
+            decl = Gfx_CreateVertexLayout(elemTable, elemCount);
         }
         else
         {
-            RB_Resource_CreateVertexDeclaration(elemTable, &decl);
+            RB_Resource_CreateVertexDeclaration(elemTable, elemCount, &decl);
             RB_Resource_Flush();
         }
-
         iassert(decl);
     }
     return decl;
@@ -784,9 +724,6 @@ void __cdecl Material_ReleaseTechniqueSetResources(MaterialTechniqueSet *techniq
 
 void __cdecl Material_ReleasePassResources(MaterialPass *pass)
 {
-    IDirect3DSurface9 *v1; // [esp+0h] [ebp-10h]
-    IDirect3DSurface9 *var; // [esp+4h] [ebp-Ch]
-    IDirect3DPixelShader9 *varCopy; // [esp+8h] [ebp-8h]
     int declIndex; // [esp+Ch] [ebp-4h]
     int declIndexa; // [esp+Ch] [ebp-4h]
 
@@ -806,19 +743,8 @@ void __cdecl Material_ReleasePassResources(MaterialPass *pass)
             }
             if ( pass->pixelShader->prog.ps )
             {
-                do
-                {
-                    if ( r_logFile && r_logFile->current.integer )
-                        RB_LogPrint("pass->pixelShader->prog.ps->Release()\n");
-                    varCopy = pass->pixelShader->prog.ps;
-                    pass->pixelShader->prog.ps = 0;
-                    R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                        (IDirect3DSurface9 *)varCopy,
-                        "pass->pixelShader->prog.ps",
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                        1203);
-                }
-                while ( alwaysfails );
+                Gfx_Release(pass->pixelShader->prog.ps);
+                pass->pixelShader->prog.ps = nullptr;
             }
             if ( !pass->vertexShader
                 && !Assert_MyHandler(
@@ -832,19 +758,8 @@ void __cdecl Material_ReleasePassResources(MaterialPass *pass)
             }
             if ( pass->vertexShader->prog.vs )
             {
-                do
-                {
-                    if ( r_logFile && r_logFile->current.integer )
-                        RB_LogPrint("pass->vertexShader->prog.vs->Release()\n");
-                    var = (IDirect3DSurface9 *)pass->vertexShader->prog.vs;
-                    pass->vertexShader->prog.vs = 0;
-                    R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                        var,
-                        "pass->vertexShader->prog.vs",
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                        1207);
-                }
-                while ( alwaysfails );
+                Gfx_Release(pass->vertexShader->prog.vs);
+                pass->vertexShader->prog.vs = nullptr;
             }
             if ( !pass->vertexDecl
                 && !Assert_MyHandler(
@@ -863,19 +778,8 @@ void __cdecl Material_ReleasePassResources(MaterialPass *pass)
                 {
                     if ( pass->vertexDecl->routing.decl[declIndexa] )
                     {
-                        do
-                        {
-                            if ( r_logFile && r_logFile->current.integer )
-                                RB_LogPrint("pass->vertexDecl->routing.decl[declIndex]->Release()\n");
-                            v1 = (IDirect3DSurface9 *)pass->vertexDecl->routing.decl[declIndexa];
-                            pass->vertexDecl->routing.decl[declIndexa] = 0;
-                            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                                v1,
-                                "pass->vertexDecl->routing.decl[declIndex]",
-                                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                                1216);
-                        }
-                        while ( alwaysfails );
+                        Gfx_Release(pass->vertexDecl->routing.decl[declIndexa]);
+                        pass->vertexDecl->routing.decl[declIndexa] = nullptr;
                     }
                 }
             }
@@ -952,15 +856,8 @@ void __cdecl Material_DirtySort()
 
 Material *__cdecl Material_Duplicate(Material *mtlCopy, char *name)
 {
-    unsigned int v3; // [esp+8h] [ebp-30h]
-    const char *nameBackup; // [esp+18h] [ebp-20h]
-    Material *mtlNewa; // [esp+1Ch] [ebp-1Ch]
-    unsigned __int8 *mtlNew; // [esp+1Ch] [ebp-1Ch]
-    int constantTableSize; // [esp+24h] [ebp-14h]
-    unsigned __int16 hashIndex[3]; // [esp+28h] [ebp-10h] BYREF
-    bool exists; // [esp+2Fh] [ebp-9h] BYREF
-    unsigned int textureTableSize; // [esp+30h] [ebp-8h]
-    unsigned int stateBitsTableSize; // [esp+34h] [ebp-4h]
+    unsigned short hashIndex[3];
+    bool exists;
 
     if ( !mtlCopy
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp", 1397, 0, "%s", "mtlCopy") )
@@ -972,8 +869,8 @@ Material *__cdecl Material_Duplicate(Material *mtlCopy, char *name)
     Material_GetHashIndex(name, hashIndex, &exists);
     if ( exists )
     {
-        mtlNewa = rg.materialHashTable[hashIndex[0]];
-        nameBackup = mtlNewa->info.name;
+        Material *mtlNewa = rg.materialHashTable[hashIndex[0]];
+        const char *nameBackup = mtlNewa->info.name;
         memcpy(mtlNewa, mtlCopy, sizeof(Material));
         mtlNewa->info.name = nameBackup;
         rgp.needSortMaterials = 1;
@@ -981,28 +878,33 @@ Material *__cdecl Material_Duplicate(Material *mtlCopy, char *name)
     }
     else
     {
-        v3 = strlen(name);
-        mtlNew = Material_Alloc(v3 + 193);
-        memcpy(mtlNew, mtlCopy, 0xC0u);
-        *(unsigned int *)mtlNew = (unsigned int)(mtlNew + 192);
-        memcpy(*(unsigned __int8 **)mtlNew, (unsigned __int8 *)name, v3 + 1);
-        stateBitsTableSize = 8 * mtlCopy->stateBitsCount;
-        *((unsigned int *)mtlNew + 47) = (unsigned int)Material_Alloc(stateBitsTableSize);
-        memcpy(*((unsigned __int8 **)mtlNew + 47), (unsigned __int8 *)mtlCopy->stateBitsTable, stateBitsTableSize);
-        if ( mtlCopy->textureTable )
+        const size_t nameSize = strlen(name) + 1;
+        auto *newMaterial = reinterpret_cast<Material *>(Material_Alloc(sizeof(Material) + nameSize));
+        *newMaterial = *mtlCopy;
+        auto *storedName = reinterpret_cast<char *>(newMaterial + 1);
+        memcpy(storedName, name, nameSize);
+        newMaterial->info.name = storedName;
+
+        const size_t stateBytes = sizeof(GfxStateBits) * mtlCopy->stateBitsCount;
+        if (stateBytes)
         {
-            textureTableSize = 16 * mtlCopy->textureCount;
-            *((unsigned int *)mtlNew + 45) = (unsigned int)Material_Alloc(textureTableSize);
-            memcpy(*((unsigned __int8 **)mtlNew + 45), (unsigned __int8 *)mtlCopy->textureTable, textureTableSize);
+            newMaterial->stateBitsTable = reinterpret_cast<GfxStateBits *>(Material_Alloc(stateBytes));
+            memcpy(newMaterial->stateBitsTable, mtlCopy->stateBitsTable, stateBytes);
         }
-        if ( mtlCopy->localConstantTable )
+        if (mtlCopy->textureTable && mtlCopy->textureCount)
         {
-            constantTableSize = 32 * mtlCopy->constantCount;
-            *((unsigned int *)mtlNew + 46) = (unsigned int)Material_Alloc(constantTableSize);
-            memcpy(*((unsigned __int8 **)mtlNew + 46), (unsigned __int8 *)mtlCopy->localConstantTable, constantTableSize);
+            const size_t textureBytes = sizeof(MaterialTextureDef) * mtlCopy->textureCount;
+            newMaterial->textureTable = reinterpret_cast<MaterialTextureDef *>(Material_Alloc(textureBytes));
+            memcpy(newMaterial->textureTable, mtlCopy->textureTable, textureBytes);
         }
-        Material_Add((Material *)mtlNew, hashIndex[0]);
-        return (Material *)mtlNew;
+        if (mtlCopy->localConstantTable && mtlCopy->constantCount)
+        {
+            const size_t constantBytes = sizeof(MaterialConstantDef) * mtlCopy->constantCount;
+            newMaterial->localConstantTable = reinterpret_cast<MaterialConstantDef *>(Material_Alloc(constantBytes));
+            memcpy(newMaterial->localConstantTable, mtlCopy->localConstantTable, constantBytes);
+        }
+        Material_Add(newMaterial, hashIndex[0]);
+        return newMaterial;
     }
 }
 
@@ -1108,7 +1010,7 @@ void __cdecl Material_GetHashIndex(const char *name, unsigned __int16 *hashIndex
 Material *__cdecl Material_Register(char *name, int imageTrack)
 {
     if ( useFastFile->current.enabled )
-        return (Material *)((int (__cdecl *)(char *, int))Material_Register_FastFile)(name, imageTrack);
+        return Material_Register_FastFile(name);
     else
         return Material_Register_LoadObj(name, imageTrack);
 }
@@ -1193,78 +1095,41 @@ Material *__cdecl Material_RegisterHandle(char *name, int imageTrack)
         return rgp.defaultMaterial;
 }
 
-void __cdecl R_MaterialList_f()
+struct MaterialList
 {
-    const char *fmt; // [esp+8h] [ebp-8150h]
-    unsigned int i; // [esp+138h] [ebp-8020h]
-    const char **p_name; // [esp+13Ch] [ebp-801Ch]
-    int v3; // [esp+140h] [ebp-8018h]
-    MaterialMemory *v4; // [esp+144h] [ebp-8014h]
-    unsigned int inData; // [esp+148h] [ebp-8010h] BYREF
-    MaterialMemory v6[4097]; // [esp+14Ch] [ebp-800Ch] BYREF
-    float v7; // [esp+8154h] [ebp-4h]
+    unsigned int count;
+    MaterialMemory sorted[4096];
+};
 
-    v3 = 0;
-    Com_Printf(8, "-----------------------\n");
-    inData = 0;
-    DB_EnumXAssets(ASSET_TYPE_MATERIAL, (void (__cdecl *)(XAssetHeader, void *))R_GetMaterialList, &inData, 0);
-
-    //std::_Sort<RagdollSortStruct *,int,bool (__cdecl *)(RagdollSortStruct const &,RagdollSortStruct const &)>(
-    //    v6,
-    //    &v6[inData],
-    //    (int)(8 * inData) >> 3,
-    //    (bool (__cdecl *)(const MaterialMemory *, const MaterialMemory *))R_MaterialCompare);
-
-    std::sort(v6, v6 + inData, R_MaterialCompare);
-
-    Com_Printf(8, "geo KB     name\n");
-    for ( i = 0; i < inData; ++i )
-    {
-        v4 = &v6[i];
-        p_name = &v4->material->info.name;
-        if ( !v4->material
-            && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp", 1733, 0, "%s", "material") )
-        {
-            __debugbreak();
-        }
-        v3 += v4->memory;
-        v7 = (float)v4->memory / 1024.0;
-        if ( v7 >= 10.0 )
-            fmt = "%6.0f";
-        else
-            fmt = "%6.1f";
-        Com_Printf(8, fmt, v7);
-        Com_Printf(8, "     %s\n", *p_name);
-    }
-    Com_Printf(8, "-----------------------\n");
-    Com_Printf(8, "current total    %5.1f MB\n", (float)((float)v3 / 1048576.0));
-    Com_Printf(8, "%i total geometry materials\n", inData);
-    Com_Printf(8, "Related commands: meminfo, imagelist, gfx_world, gfx_model, cg_drawfps, com_statmon, tempmeminfo\n");
+static void __cdecl R_GetMaterialList(XAssetHeader header, void *data)
+{
+    auto &list = *static_cast<MaterialList *>(data);
+    const int memory = R_GetMaterialMemory(header.material);
+    if (memory && list.count < ARRAY_COUNT(list.sorted))
+        list.sorted[list.count++] = {header.material, memory};
 }
 
-void __cdecl R_GetMaterialList(XAssetHeader header, char *data)
+void __cdecl R_MaterialList_f()
 {
-    int memory; // [esp+0h] [ebp-Ch]
-    XAssetHeader *materialMemory; // [esp+4h] [ebp-8h]
+    MaterialList list{};
+    Com_Printf(8, "-----------------------\n");
+    DB_EnumXAssets(ASSET_TYPE_MATERIAL, R_GetMaterialList, &list, 0);
+    std::sort(list.sorted, list.sorted + list.count, R_MaterialCompare);
 
-    memory = R_GetMaterialMemory(header.material);
-    if ( memory )
+    int totalBytes = 0;
+    Com_Printf(8, "geo KB     name\n");
+    for (unsigned int i = 0; i < list.count; ++i)
     {
-        if ( *(unsigned int *)data >= 0x1000u
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
-                        1697,
-                        0,
-                        "%s",
-                        "materialList->count < ARRAY_COUNT( materialList->sorted )") )
-        {
-            __debugbreak();
-        }
-        materialMemory = (XAssetHeader *)&data[8 * *(unsigned int *)data + 4];
-        materialMemory->xmodelPieces = header.xmodelPieces;
-        materialMemory[1].xmodelPieces = (XModelPieces *)memory;
-        ++*(unsigned int *)data;
+        const auto &entry = list.sorted[i];
+        totalBytes += entry.memory;
+        const float kilobytes = entry.memory / 1024.0f;
+        Com_Printf(8, kilobytes >= 10.0f ? "%6.0f" : "%6.1f", kilobytes);
+        Com_Printf(8, "     %s\n", entry.material->info.name);
     }
+    Com_Printf(8, "-----------------------\n");
+    Com_Printf(8, "current total    %5.1f MB\n", totalBytes / 1048576.0f);
+    Com_Printf(8, "%i total geometry materials\n", list.count);
+    Com_Printf(8, "Related commands: meminfo, imagelist, gfx_world, gfx_model, cg_drawfps, com_statmon, tempmeminfo\n");
 }
 
 int __cdecl R_GetMaterialMemory(Material *material)
@@ -1764,10 +1629,10 @@ void __cdecl Material_UpdatePicmipAll()
 
 void __cdecl Material_UpdatePicmipSingle(XAssetHeader header)
 {
-    int textureIndex; // [esp+4h] [ebp-4h]
+    const Material *material = header.material;
 
-    for ( textureIndex = 0; textureIndex < BYTE2(header.xmodelPieces[14].name); ++textureIndex )
-        Material_UpdatePicmipForTexdef((const MaterialTextureDef *)&header.xmodelPieces[15].name[16 * textureIndex]);
+    for ( int textureIndex = 0; textureIndex < material->textureCount; ++textureIndex )
+        Material_UpdatePicmipForTexdef(&material->textureTable[textureIndex]);
 }
 
 void __cdecl Material_UpdatePicmipForTexdef(const MaterialTextureDef *texdef)
@@ -1875,9 +1740,40 @@ unsigned int __cdecl Material_LoadFile(const char *filename, int *file)
     return FS_FOpenFileReadCurrentThread(fullFilename, file);
 }
 
+static Material *s_textIconMaterials[1024];
+static volatile int s_textIconCount;
+
+unsigned int __cdecl Material_TextIconHandle(Material *material)
+{
+    // Producers run on the main thread; the render thread only reads entries that were published before the text.
+    const int count = s_textIconCount;
+    for ( int i = 0; i < count; ++i )
+    {
+        if ( s_textIconMaterials[i] == material )
+            return (unsigned int)i + 1;
+    }
+    if ( count == (int)ARRAY_COUNT(s_textIconMaterials) )
+    {
+        Com_PrintWarning(8, "WARNING: more than %i hud icon materials used in text\n", count);
+        return 0;
+    }
+    s_textIconMaterials[count] = material;
+    s_textIconCount = count + 1;
+    return (unsigned int)count + 1;
+}
+
+Material *__cdecl Material_FromTextIcon(const char *iconBytes)
+{
+    unsigned int handle;
+    memcpy(&handle, iconBytes, sizeof(handle));
+    if ( !handle || handle > (unsigned int)s_textIconCount )
+        return 0;
+    return s_textIconMaterials[handle - 1];
+}
+
 bool __cdecl IsValidMaterialHandle(Material *const handle)
 {
-    if ( ((unsigned __int8)handle & 3) != 0
+    if ( ((unsigned __int8)(uintptr_t)handle & 3) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_material.cpp",
                     2407,

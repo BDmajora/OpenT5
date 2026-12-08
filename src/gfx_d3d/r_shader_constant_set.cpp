@@ -272,8 +272,8 @@ int __cdecl R_ShaderConstantSet_CopyToFrontEndDataOut(const ShaderConstantSet *s
 // mod (L43): r_mod_scsShare 1. The frame's set index is 7 bits of the 64-bit draw-surf sort key (XModelDrawSurf_EncodeIndex:
 // bits 16-19 and 22-24; XModelDrawSurf_DecodeIndex), so the 128 slots can't grow without re-packing the key. Instead a
 // set byte-identical to one already copied this frame reuses that slot: same constants, same draw. Off = retail.
-volatile long g_scsFrameStamp = 1; // bumped where shaderConstantSetCount is reset (R_ToggleSmpFrame, r_rendercmds.cpp)
-static volatile long s_scsReadyStamp[128]; // g_scsFrameStamp once slot i is fully copied
+volatile LONG g_scsFrameStamp = 1; // bumped where shaderConstantSetCount is reset (R_ToggleSmpFrame, r_rendercmds.cpp)
+static volatile LONG s_scsReadyStamp[128]; // g_scsFrameStamp once slot i is fully copied
 
 int __cdecl CopyShaderConstantSetToBackendData(const ShaderConstantSet *scs)
 {
@@ -286,7 +286,7 @@ int __cdecl CopyShaderConstantSetToBackendData(const ShaderConstantSet *scs)
     }
     if ( r_mod_scsShare && r_mod_scsShare->current.enabled && scs ) // mod (L43)
     {
-        const long stamp = g_scsFrameStamp;
+        const LONG stamp = g_scsFrameStamp;
         unsigned int count = frontEndDataOut->shaderConstantSetCount;
         if ( count > 128 )
             count = 128;
@@ -421,7 +421,7 @@ void __cdecl R_ShaderConstantShowDebug(
                 colors[5] = colorOrange;
                 colors[6] = colorRed;
                 colors[7] = colorGreen;
-                colorIndex = (unsigned __int8)scs >> 5;
+                colorIndex = (unsigned __int8)(uintptr_t)scs >> 5;
                 color = colors[colorIndex];
                 R_AddDebugLine(&frontEndDataOut->debugGlobals, objOrigin, textOrigin, color, 0);
                 for ( i = 0; i < 7; ++i )

@@ -15,9 +15,9 @@
 // mod: follows bo1_mod_scriptvars (server instance; saves are server-script only)
 #define SAVE_OBJECT_LIMIT VARIABLELIST_PARENT_SIZE(SCRIPTINSTANCE_SERVER)
 #define SAVE_CHILD_BEGIN VARIABLELIST_CHILD_BEGIN(SCRIPTINSTANCE_SERVER)
-static_assert(sizeof(VariableValueInternal) == 0x1C, "review save traversal for changed VM layout");
-static_assert(sizeof(VariableUnion) == 4, "save stacks contain four-byte values");
-static_assert(offsetof(VariableStackBuffer, buf) == 13, "KB save stack payload offset (SP 11)");
+LAYOUT32_ASSERT(sizeof(VariableValueInternal) == 0x1C, "review save traversal for changed VM layout");
+// Saved stacks hold SCR_STACK_ENTRY_SIZE-byte entries (5 in the 32-bit build); the save file stores values by type.
+LAYOUT32_ASSERT(offsetof(VariableStackBuffer, buf) == 13, "KB save stack payload offset (SP 11)");
 
 static void Scr_SaveId(scriptInstance_t inst, unsigned int id)
 {
@@ -47,7 +47,7 @@ static void Scr_AddSaveValue(scriptInstance_t inst, int type, VariableUnion valu
 
 static void Scr_AddSaveStack(scriptInstance_t inst, const VariableStackBuffer *stack)
 {
-    // zombies: SP 0x0058D770. localId is a ushort in SP, uint in KB; payload entries are five bytes.
+    // zombies: SP 0x0058D770. localId is a ushort in SP, uint in KB; payload entries are SCR_STACK_ENTRY_SIZE bytes.
     Scr_SaveId(inst, stack->localId);
     const char *buf = stack->buf;
     for (unsigned int size = stack->size; size; --size)
@@ -478,7 +478,7 @@ static VariableStackBuffer *Scr_LoadStack(ScrSaveContext *ctx)
 {
     // zombies: SP 0x005FD3F0. DERIVED: KB uses a uint localId and a 13-byte stack header.
     const unsigned short size = Scr_LoadShort(ctx);
-    const unsigned int length = offsetof(VariableStackBuffer, buf) + 5 * size;
+    const unsigned int length = SCR_STACK_BUFFER_SIZE(size);
     iassert(length <= 0xFFFF);
     VariableStackBuffer *stack = (VariableStackBuffer *)MT_Alloc(length, 1, ctx->inst);
     stack->size = size;

@@ -294,10 +294,12 @@ bool __cdecl LiveStorage_DecompressBuffer(
     int err; // [esp+0h] [ebp-38h]
     z_stream_s stream; // [esp+4h] [ebp-34h] BYREF
 
-    memset(&stream.zalloc, 0, 12);
+    stream.zalloc = Z_NULL;
+    stream.zfree = Z_NULL;
+    stream.opaque = Z_NULL;
     stream.avail_in = compressedSize;
     stream.next_in = compressedBuffer;
-    inflateInit2_(&stream, 15, "1.2.3", 52);
+    inflateInit2_(&stream, 15, "1.2.3", (int)sizeof(z_stream_s));
     stream.avail_out = uncompressedSize;
     stream.next_out = uncompressedBuffer;
     err = inflate(&stream, 0);

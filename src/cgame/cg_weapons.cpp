@@ -76,72 +76,76 @@ snd_autosim g_snd_autosims[64];
 snd_autosim_play g_snd_autosim_history[64];
 unsigned int snd_autosim_frame;
 
+// Where each animation's duration lives, as byte offsets into WeaponDef / WeaponVariantDef (-1: not from that structure). The
+// decompile held the 32-bit offsets (956, 36, ...), which name other members once the structures contain 8-byte pointers.
+static_assert(offsetof(WeaponDef, szOverlayName) == 0 && offsetof(WeaponVariantDef, szInternalName) == 0,
+              "code below addresses the table's offsets from the first member of each structure");
 AnimRateOffset g_animRateOffsets[66] =
 {
   { -1, -1 },
   { -1, -1 },
   { -1, -1 },
   { -1, -1 },
-  { 956, -1 },
+  { (int)offsetof(WeaponDef, iHoldFireTime), -1 },
   { -1, -1 },
-  { 948, -1 },
-  { 964, -1 },
-  { 968, -1 },
-  { -1, 36 },
-  { 972, -1 },
-  { -1, 40 },
-  { 1004, -1 },
-  { 1012, -1 },
-  { -1, 44 },
-  { -1, 48 },
-  { 1020, -1 },
-  { 1036, -1 },
-  { 1016, -1 },
-  { -1, 60 },
-  { 1024, -1 },
-  { 1032, -1 },
-  { 1028, -1 },
-  { 1040, -1 },
-  { 1044, -1 },
-  { 1048, -1 },
-  { 1052, -1 },
-  { 1056, -1 },
-  { 1048, -1 },
-  { 1052, -1 },
-  { 1056, -1 },
-  { 1060, -1 },
-  { 1064, -1 },
-  { 1068, -1 },
-  { 1072, -1 },
-  { 1076, -1 },
-  { 1080, -1 },
-  { 1100, -1 },
-  { 1104, -1 },
+  { (int)offsetof(WeaponDef, iRechamberTime), -1 },
+  { (int)offsetof(WeaponDef, iMeleeTime), -1 },
+  { (int)offsetof(WeaponDef, meleeChargeTime), -1 },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadTime) },
+  { (int)offsetof(WeaponDef, iReloadTimeRight), -1 },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadEmptyTime) },
+  { (int)offsetof(WeaponDef, iReloadStartTime), -1 },
+  { (int)offsetof(WeaponDef, iReloadEndTime), -1 },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadQuickTime) },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadQuickEmptyTime) },
+  { (int)offsetof(WeaponDef, iRaiseTime), -1 },
+  { (int)offsetof(WeaponDef, iFirstRaiseTime), -1 },
+  { (int)offsetof(WeaponDef, iDropTime), -1 },
+  { -1, (int)offsetof(WeaponVariantDef, iAltRaiseTime) },
+  { (int)offsetof(WeaponDef, iAltDropTime), -1 },
+  { (int)offsetof(WeaponDef, quickRaiseTime), -1 },
+  { (int)offsetof(WeaponDef, quickDropTime), -1 },
+  { (int)offsetof(WeaponDef, iEmptyRaiseTime), -1 },
+  { (int)offsetof(WeaponDef, iEmptyDropTime), -1 },
+  { (int)offsetof(WeaponDef, sprintInTime), -1 },
+  { (int)offsetof(WeaponDef, sprintLoopTime), -1 },
+  { (int)offsetof(WeaponDef, sprintOutTime), -1 },
+  { (int)offsetof(WeaponDef, sprintInTime), -1 },
+  { (int)offsetof(WeaponDef, sprintLoopTime), -1 },
+  { (int)offsetof(WeaponDef, sprintOutTime), -1 },
+  { (int)offsetof(WeaponDef, lowReadyInTime), -1 },
+  { (int)offsetof(WeaponDef, lowReadyLoopTime), -1 },
+  { (int)offsetof(WeaponDef, lowReadyOutTime), -1 },
+  { (int)offsetof(WeaponDef, contFireInTime), -1 },
+  { (int)offsetof(WeaponDef, contFireLoopTime), -1 },
+  { (int)offsetof(WeaponDef, contFireOutTime), -1 },
+  { (int)offsetof(WeaponDef, deployTime), -1 },
+  { (int)offsetof(WeaponDef, breakdownTime), -1 },
   { -1, -1 },
-  { 1108, -1 },
-  { 1120, -1 },
-  { -1, -1 },
-  { -1, -1 },
-  { -1, -1 },
-  { 1084, -1 },
-  { 1088, -1 },
-  { 1092, -1 },
-  { 1084, -1 },
-  { 1088, -1 },
-  { 1092, -1 },
-  { 1096, -1 },
-  { -1, -1 },
-  { 1052, -1 },
-  { 1084, -1 },
-  { 1088, -1 },
-  { 1092, -1 },
+  { (int)offsetof(WeaponDef, nightVisionWearTime), -1 },
+  { (int)offsetof(WeaponDef, nightVisionRemoveTime), -1 },
   { -1, -1 },
   { -1, -1 },
   { -1, -1 },
+  { (int)offsetof(WeaponDef, dtpInTime), -1 },
+  { (int)offsetof(WeaponDef, dtpLoopTime), -1 },
+  { (int)offsetof(WeaponDef, dtpOutTime), -1 },
+  { (int)offsetof(WeaponDef, dtpInTime), -1 },
+  { (int)offsetof(WeaponDef, dtpLoopTime), -1 },
+  { (int)offsetof(WeaponDef, dtpOutTime), -1 },
+  { (int)offsetof(WeaponDef, slideInTime), -1 },
+  { -1, -1 },
+  { (int)offsetof(WeaponDef, sprintLoopTime), -1 },
+  { (int)offsetof(WeaponDef, dtpInTime), -1 },
+  { (int)offsetof(WeaponDef, dtpLoopTime), -1 },
+  { (int)offsetof(WeaponDef, dtpOutTime), -1 },
   { -1, -1 },
   { -1, -1 },
-  { -1, 40 },
-  { -1, 36 },
+  { -1, -1 },
+  { -1, -1 },
+  { -1, -1 },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadEmptyTime) },
+  { -1, (int)offsetof(WeaponVariantDef, iReloadTime) },
   { -1, -1 },
   { -1, -1 }
 };
@@ -411,11 +415,11 @@ double __cdecl GetWeaponAnimRate(
     {
         if ( g_animRateOffsets[animIndex].fromWeaponVariantDef < 0 )
             return 1.0;
-        time = *(int *)((char *)&weapVariantDef->szInternalName + g_animRateOffsets[animIndex].fromWeaponVariantDef);
+        time = *(int *)((char *)weapVariantDef + g_animRateOffsets[animIndex].fromWeaponVariantDef);
     }
     else
     {
-        time = *(int *)((char *)&weapVariantDef->weapDef->szOverlayName + g_animRateOffsets[animIndex].fromWeaponDef);
+        time = *(int *)((char *)weapVariantDef->weapDef + g_animRateOffsets[animIndex].fromWeaponDef);
     }
     if ( time < 0
         && !Assert_MyHandler(
@@ -995,7 +999,7 @@ void __cdecl ChangeViewmodelDobj(
                         XAnimSetGoalWeight(viewModelInfo->viewModelDObj, 1u, 1.0, 0.0, 1.0, 0, 1u, 0, -1);
                     else
                         XAnimSetGoalWeight(viewModelInfo->viewModelDObj, 2u, 1.0, 0.0, 1.0, 0, 1u, 0, -1);
-                    if (**((_BYTE **)weapVariantDef->szXAnims + 65))
+                    if (*weapVariantDef->szXAnims[65])
                     {
                         XAnimSetGoalWeight(viewModelInfo->viewModelDObj, 0x41u, 1.0, 0.0, 0.0, 0, 1u, 0, -1);
                         XAnimSetTime(viewModelInfo->tree, 0x41u, 1.0, -1);
@@ -1105,10 +1109,10 @@ void __cdecl CG_CreateWeaponViewModelXAnim(ViewModelInfo *viewModelInfo, const W
             BG_CreateXAnim(pAnimsa, animIndex, weapVariantDef->szXAnims[v2]);
         }
     }
-    if ( **((_BYTE **)weapVariantDef->szXAnims + 64) && XAnimIsLooped(pAnimsa, 0x40u) )
-        Com_Error(ERR_DROP, "CG_RegisterWeapon: ADS anim [%s] cannot be looping", *((unsigned int *)weapVariantDef->szXAnims + 64));
-    if ( **((_BYTE **)weapVariantDef->szXAnims + 65) && XAnimIsLooped(pAnimsa, 0x41u) )
-        Com_Error(ERR_DROP, "CG_RegisterWeapon: ADS anim [%s] cannot be looping", *((unsigned int *)weapVariantDef->szXAnims + 65));
+    if ( *weapVariantDef->szXAnims[64] && XAnimIsLooped(pAnimsa, 0x40u) )
+        Com_Error(ERR_DROP, "CG_RegisterWeapon: ADS anim [%s] cannot be looping", weapVariantDef->szXAnims[64]);
+    if ( *weapVariantDef->szXAnims[65] && XAnimIsLooped(pAnimsa, 0x41u) )
+        Com_Error(ERR_DROP, "CG_RegisterWeapon: ADS anim [%s] cannot be looping", weapVariantDef->szXAnims[65]);
     for ( animIndexa = 53; animIndexa <= 57; ++animIndexa )
     {
         if ( *weapVariantDef->szXAnims[animIndexa] )
@@ -1135,7 +1139,7 @@ void __cdecl CG_CreateWeaponViewModelXAnim(ViewModelInfo *viewModelInfo, const W
 
 bool __cdecl CG_NonDualWieldAnimsValid(const WeaponVariantDef *weapVariantDef)
 {
-    return *((unsigned int *)weapVariantDef->szXAnims + 1) && **((_BYTE **)weapVariantDef->szXAnims + 1);
+    return weapVariantDef->szXAnims[1] && *weapVariantDef->szXAnims[1];
 }
 
 void __cdecl CG_UpdateHandViewmodels(int localClientNum)
@@ -2468,7 +2472,7 @@ void __cdecl CG_AddPlayerWeapon(
                     {
                         if ( ps->weaponstate == 6
                             || ps->weaponstate == 31
-                            || ps->weaponstate == 41 && ((*((unsigned int *)cent + 201) >> 2) & 1) != 0 )
+                            || ps->weaponstate == 41 && ((cent->flagBits >> 2) & 1) != 0 )
                         {
                             fLeanDist = scr_const.tag_flash;
                             v5 = CG_WeaponDObjHandle(localClientNum);
@@ -2476,7 +2480,7 @@ void __cdecl CG_AddPlayerWeapon(
                         }
                         if ( ps->weaponstateLeft == 6
                             || ps->weaponstateLeft == 31
-                            || ps->weaponstateLeft == 41 && ((*((unsigned int *)cent + 201) >> 3) & 1) != 0 )
+                            || ps->weaponstateLeft == 41 && ((cent->flagBits >> 3) & 1) != 0 )
                         {
                             fLeanDista = scr_const.tag_flash1;
                             v6 = CG_WeaponDObjHandle(localClientNum);
@@ -2499,20 +2503,20 @@ void __cdecl CG_AddPlayerWeapon(
                         if ( obj )
                             CG_DObjGetWorldTagPos(&cgameGlob->predictedPlayerEntity.pose, obj, scr_const.tag_flash, pos);
                     }
-                    if ( weapDef->bDualWield && ((*((unsigned int *)cent + 201) >> 3) & 1) != 0 )
+                    if ( weapDef->bDualWield && ((cent->flagBits >> 3) & 1) != 0 )
                         WeaponFlash(localClientNum, cent->nextState.number, weaponNum, 0, scr_const.tag_flash1);
-                    if ( ((*((unsigned int *)cent + 201) >> 2) & 1) != 0 && weapDef->bUseAltTagFlash )
+                    if ( ((cent->flagBits >> 2) & 1) != 0 && weapDef->bUseAltTagFlash )
                     {
                         WeaponFlash(localClientNum, cent->nextState.number, weaponNum, 0, scr_const.tag_flash_alt);
                     }
-                    else if ( ((*((unsigned int *)cent + 201) >> 2) & 1) != 0 )
+                    else if ( ((cent->flagBits >> 2) & 1) != 0 )
                     {
                         WeaponFlash(localClientNum, cent->nextState.number, weaponNum, 0, scr_const.tag_flash);
                     }
                 }
             }
-            *((unsigned int *)cent + 201) &= ~4u;
-            *((unsigned int *)cent + 201) &= ~8u;
+            cent->flagBits &= ~4u;
+            cent->flagBits &= ~8u;
         }
         Weapon_DrawTagAxis(localClientNum, cent->nextState.number, weaponNum, bViewModel);
         if ( !bViewModel )
@@ -2618,7 +2622,7 @@ bool __cdecl CG_ShowMuzzleFlash(cg_s *cgameGlob, centity_s *cent, int bViewModel
     }
     if ( !cent && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_weapons.cpp", 3800, 0, "%s", "cent") )
         __debugbreak();
-    if ( ((*((unsigned int *)cent + 201) >> 2) & 1) == 0 && ((*((unsigned int *)cent + 201) >> 3) & 1) == 0 )
+    if ( ((cent->flagBits >> 2) & 1) == 0 && ((cent->flagBits >> 3) & 1) == 0 )
         return 0;
     if ( bViewModel )
         return 1;
@@ -2951,7 +2955,7 @@ void __cdecl WeaponRunXModelAnims(
         v4 = !v6 && v5;
         PlayADSAnim(ps->fWeaponPosFrac, weaponIndex, obj, 65 - v4);
     }
-    else if ( **((_BYTE **)weapVariantDef->szXAnims + 65) )
+    else if ( *weapVariantDef->szXAnims[65] )
     {
         PlayADSAnim(0.0, weaponIndex, obj, 65);
     }
@@ -3150,14 +3154,14 @@ void __cdecl WeaponRunXModelAnims(
                 StartWeaponAnim(localClientNum, weaponIndex, obj, 23, 0.0, newPlayerstate);
                 break;
             case 0x1Bu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 25) )
+                if ( *weapVariantDef->szXAnims[25] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 25;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 25, 0.0, newPlayerstate);
                 }
                 break;
             case 0x1Cu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 25) )
+                if ( *weapVariantDef->szXAnims[25] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 26;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 26, 0.0, newPlayerstate);
@@ -3166,37 +3170,37 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 53) )
+                if ( *weapVariantDef->szXAnims[53] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 53, 0.0);
                 break;
             case 0x1Du:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 27) )
+                if ( *weapVariantDef->szXAnims[27] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 27;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 27, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 53) )
+                if ( *weapVariantDef->szXAnims[53] )
                     StopCameraAnim(obj);
                 break;
             case 0x1Eu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 28) )
+                if ( *weapVariantDef->szXAnims[28] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 28;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 28, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 25) )
+                else if ( *weapVariantDef->szXAnims[25] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 25;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 25, 0.0, newPlayerstate);
                 }
                 break;
             case 0x1Fu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 28) )
+                if ( *weapVariantDef->szXAnims[28] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 29;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 29, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 25) )
+                else if ( *weapVariantDef->szXAnims[25] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 26;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 26, 0.0, newPlayerstate);
@@ -3205,21 +3209,21 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 53) )
+                if ( *weapVariantDef->szXAnims[53] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 53, 0.0);
                 break;
             case 0x20u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 30) )
+                if ( *weapVariantDef->szXAnims[30] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 30;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 30, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 27) )
+                else if ( *weapVariantDef->szXAnims[27] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 27;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 27, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 53) )
+                if ( *weapVariantDef->szXAnims[53] )
                     StopCameraAnim(obj);
                 break;
             case 0x24u:
@@ -3259,7 +3263,7 @@ void __cdecl WeaponRunXModelAnims(
                 StartWeaponAnim(localClientNum, weaponIndex, obj, 38, 0.0, newPlayerstate);
                 break;
             case 0x2Du:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 45) )
+                if ( *weapVariantDef->szXAnims[45] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 45;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 45, 0.0, newPlayerstate);
@@ -3268,11 +3272,11 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 54) )
+                if ( *weapVariantDef->szXAnims[54] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 54, 0.0);
                 break;
             case 0x2Eu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 46) )
+                if ( *weapVariantDef->szXAnims[46] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 46;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 46, 0.0, newPlayerstate);
@@ -3281,11 +3285,11 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 55) )
+                if ( *weapVariantDef->szXAnims[55] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 55, 0.0);
                 break;
             case 0x2Fu:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 47) )
+                if ( *weapVariantDef->szXAnims[47] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 47;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 47, 0.0, newPlayerstate);
@@ -3294,16 +3298,16 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 56) )
+                if ( *weapVariantDef->szXAnims[56] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 56, 0.0);
                 break;
             case 0x30u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 48) )
+                if ( *weapVariantDef->szXAnims[48] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 48;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 48, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 45) )
+                else if ( *weapVariantDef->szXAnims[45] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 45;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 45, 0.0, newPlayerstate);
@@ -3312,16 +3316,16 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 54) )
+                if ( *weapVariantDef->szXAnims[54] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 54, 0.0);
                 break;
             case 0x31u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 49) )
+                if ( *weapVariantDef->szXAnims[49] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 49;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 49, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 46) )
+                else if ( *weapVariantDef->szXAnims[46] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 46;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 46, 0.0, newPlayerstate);
@@ -3330,16 +3334,16 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 55) )
+                if ( *weapVariantDef->szXAnims[55] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 55, 0.0);
                 break;
             case 0x32u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 50) )
+                if ( *weapVariantDef->szXAnims[50] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 50;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 50, 0.0, newPlayerstate);
                 }
-                else if ( **((_BYTE **)weapVariantDef->szXAnims + 47) )
+                else if ( *weapVariantDef->szXAnims[47] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 47;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 47, 0.0, newPlayerstate);
@@ -3348,11 +3352,11 @@ void __cdecl WeaponRunXModelAnims(
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 56) )
+                if ( *weapVariantDef->szXAnims[56] )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 56, 0.0);
                 break;
             case 0x33u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 51) )
+                if ( *weapVariantDef->szXAnims[51] )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 51;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 51, 0.0, newPlayerstate);
@@ -3364,7 +3368,7 @@ LABEL_68:
                 }
                 break;
             case 0x34u:
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 52) && Mantle_DoAnim(ps) )
+                if ( *weapVariantDef->szXAnims[52] && Mantle_DoAnim(ps) )
                 {
                     viewModelInfo->hand[0].iHandAnimIndex = 52;
                     StartWeaponAnim(localClientNum, weaponIndex, obj, 52, 0.0, newPlayerstate);
@@ -3373,7 +3377,7 @@ LABEL_68:
                 {
                     PlayIdleAnim(localClientNum, ps, viewModelInfo, obj, weaponIndex, 0.0, newPlayerstate);
                 }
-                if ( **((_BYTE **)weapVariantDef->szXAnims + 57) && Mantle_DoAnim(ps) )
+                if ( *weapVariantDef->szXAnims[57] && Mantle_DoAnim(ps) )
                     StartCameraAnim(localClientNum, weaponIndex, obj, 57, 0.0);
                 break;
             default:
@@ -3585,8 +3589,7 @@ void __cdecl ProcessWeaponNoteTracks(int localClientNum, const playerState_s *pr
             noteListSize = pNotifyList->m_numNotifies;
             for ( i = 0; i < noteListSize; ++i )
             {
-                //notify = (XAnimClientNotify *)((char *)XAnimClientNotifyList::GetNotifyList(pNotifyList) + 24 * i);
-                notify = (XAnimClientNotify *)((char *)pNotifyList->GetNotifyList() + 24 * i);
+                notify = pNotifyList->Notifies() + i; // was (char *)list + 24 * i: the 32-bit entry size
                 //NotifyStringName = XAnimClientNotify::GetNotifyStringName(notify);
                 NotifyStringName = notify->GetNotifyStringName();
                 if ( I_stricmp(NotifyStringName, "end") )
@@ -4931,7 +4934,7 @@ void __cdecl CG_VehicleJolt(centity_s *cent, float *origin, float *dir)
         {
             __debugbreak();
         }
-        Phys_ObjAddForce((int)cent->nitrousVeh->m_phys_user_data, origin, dir, 0);
+        Phys_ObjAddForce(Phys_GetObjectId(cent->nitrousVeh->m_phys_user_data), origin, dir, 0);
     }
 }
 
@@ -5098,10 +5101,10 @@ void __cdecl CG_FireWeapon(
             __debugbreak();
         }
         if ( leftGun )
-            v7 = *((unsigned int *)cent + 201) | 8;
+            v7 = cent->flagBits | 8;
         else
-            v7 = *((unsigned int *)cent + 201) | 4;
-        *((unsigned int *)cent + 201) = v7;
+            v7 = cent->flagBits | 4;
+        cent->flagBits = v7;
         cgameGlob = CG_GetLocalClientGlobals((int)localClientNum);
         isLocalPlayer = 0;
         nextSnap = cgameGlob->nextSnap;
@@ -5172,7 +5175,7 @@ void __cdecl CG_FireWeapon(
             AnglesToAxis(cent->pose.angles, entMatrix);
             R_FoliageNofityWeaponFiring(
                 (int)localClientNum,
-                (unsigned int)cent,
+                (uintptr_t)cent,
                 fireOrigin,
                 entMatrix[0],
                 weaponDef->weapClass == WEAPCLASS_GAS);
@@ -5945,7 +5948,7 @@ void __cdecl CG_SndWeaponFakeFire(snd_weapon_shot *shot, const WeaponDef *weapon
     shotDirection[1] = cgameGlob->refdef.vieworg[1] - endPosition[1];
     shotDirection[2] = cgameGlob->refdef.vieworg[2] - endPosition[2];
     Vec3NormalizeFast(shotDirection);
-    if ( ((*((unsigned int *)shot_ent + 201) >> 1) & 1) != 0 )
+    if ( ((shot_ent->flagBits >> 1) & 1) != 0 )
     {
         shooter_index = shot_ent->nextState.otherEntityNum;
         CG_CompassAddFakeFirePingInfo(
@@ -5973,7 +5976,7 @@ void __cdecl CG_SndWeaponFakeFireNotify(int localClientNum, unsigned int entNum,
 {
     unsigned __int16 t; // [esp+4h] [ebp-4h]
 
-    if ( ((*((unsigned int *)shot_ent + 201) >> 1) & 1) != 0 && shot_ent->nextState.eType < 21 )
+    if ( ((shot_ent->flagBits >> 1) & 1) != 0 && shot_ent->nextState.eType < 21 )
     {
         CScr_NotifyNum(localClientNum, entNum, 0, cscr_const.fake_fire, 0);
     }
@@ -6088,7 +6091,7 @@ void __cdecl CG_SndPingAutoSim(snd_weapon_shot *shot)
         found_sim->lastPing = 0;
         if ( found_sim->shot.fakeFire )
             found_sim->shotCount = 0;
-        memcpy(found_sim, shot, 0x34u);
+        memcpy(&found_sim->shot, shot, sizeof(found_sim->shot));
     }
     else if ( free_sim )
     {
@@ -6106,7 +6109,7 @@ void __cdecl CG_SndPingAutoSim(snd_weapon_shot *shot)
         {
             __debugbreak();
         }
-        memcpy(free_sim, shot, 0x34u);
+        memcpy(&free_sim->shot, shot, sizeof(free_sim->shot));
         free_sim->lastPing = 0;
         free_sim->lastShot = fireTime;
         free_sim->fireTime = fireTime;
@@ -6504,7 +6507,7 @@ void __cdecl CG_RandomEffectAxis(float *forward, float *left, float *up)
     point[1] += (dot * forward[1]);
     point[2] += (dot * forward[2]);
 
-    degrees = random() * 360.0;
+    degrees = Com_Random01() * 360.0;
 
     RotatePointAroundVector(left, forward, point, degrees);
     Vec3Normalize(left);
@@ -6873,7 +6876,7 @@ void __cdecl CG_BulletHitEvent_Internal(
     if ( (hitContents & 0x800) == 0 )
     {
         weapDef = BG_GetWeaponDef(weaponIndex);
-        if ( ((*((unsigned int *)attackee + 201) >> 1) & 1) != 0 && attackee->nextState.eType == 17
+        if ( ((attackee->flagBits >> 1) & 1) != 0 && attackee->nextState.eType == 17
             || attackee->nextState.eType == 1 )
         {
             Scr_AddConstString(cscr_const.face_pain, SCRIPTINSTANCE_CLIENT);
@@ -6885,11 +6888,11 @@ void __cdecl CG_BulletHitEvent_Internal(
     if ( fx && surfType == 7 )
     {
         cent = CG_GetEntity(localClientNum, targetEntityNum);
-        if ( ((*((unsigned int *)cent + 201) >> 6) & 1) != 0 )
+        if ( ((cent->flagBits >> 6) & 1) != 0 )
         {
             fx = 0;
         }
-        else if ( ((*((unsigned int *)cent + 201) >> 7) & 1) != 0 )
+        else if ( ((cent->flagBits >> 7) & 1) != 0 )
         {
             fx = cgMedia.fxDtpArmSlide2;
         }
@@ -6914,11 +6917,11 @@ void __cdecl CG_BulletHitEvent_Internal(
                 if ( (nextSnap->ps.otherFlags & 6) == 0 || sourceEntityNum != nextSnap->ps.clientNum )
                     targetEntityNum = 1023;
             }
-            if ( ((*((unsigned int *)attackee + 201) >> 1) & 1) != 0 && boneIndex != 254 && surfType == 7 )
+            if ( ((attackee->flagBits >> 1) & 1) != 0 && boneIndex != 254 && surfType == 7 )
             {
                 FX_PlayBoltedEffect(localClientNum, fx, cgameGlob->time, targetEntityNum, boneIndex, position, axis);
             }
-            else if ( ((*((unsigned int *)attackee + 201) >> 1) & 1) != 0
+            else if ( ((attackee->flagBits >> 1) & 1) != 0
                          && (attackee->nextState.eType == 1 || attackee->nextState.eType == 2)
                          && boneIndex != 254
                          && surfType == 13 )
@@ -7187,7 +7190,8 @@ void __cdecl CG_MeleeBloodEvent(int localClientNum, const centity_s *cent, int e
         __debugbreak();
     }
     dobjHandle = CG_WeaponDObjHandle(localClientNum);
-    if ( BG_IsUseAsMeleeWeapon(cent->nextState.weapon) )
+    if ( BG_GetMeleeWeaponIndex(cent->nextState.weapon, cent->nextState.lerp.u.player.meleeWeapon)
+        == cent->nextState.weapon )
         CG_GetLocalClientWeaponInfo(localClientNum, cent->nextState.lerp.u.player.primaryWeapon);
     else
         CG_GetLocalClientWeaponInfo(localClientNum, cent->nextState.lerp.u.player.meleeWeapon);
@@ -7548,10 +7552,7 @@ unsigned int __cdecl CG_PlayerTurretWeaponIdx(int localClientNum)
 
 unsigned int __cdecl CG_GetPlayerMeleeWeapon(const playerState_s *ps)
 {
-    if ( BG_IsUseAsMeleeWeapon(ps->weapon) )
-        return ps->weapon;
-    else
-        return ps->meleeWeapon;
+    return BG_GetMeleeWeaponIndex(ps->weapon, ps->meleeWeapon);
 }
 
 int __cdecl CG_GetPlayerWeapon(const playerState_s *ps, int localClientNum)
@@ -7636,7 +7637,7 @@ unsigned int __cdecl CG_GetClientWeapon(unsigned int clientNum, int localClientN
         veh = CG_GetEntity(localClientNum, cgameGlob->bgs.clientinfo[clientNum].attachedVehEntNum);
         if ( veh )
         {
-            if ( ((*((unsigned int *)veh + 201) >> 1) & 1) != 0 )
+            if ( ((veh->flagBits >> 1) & 1) != 0 )
             {
                 vehInfo = CG_GetVehicleInfo(veh->nextState.vehicleState.vehicleInfoIndex);
                 if ( !vehInfo

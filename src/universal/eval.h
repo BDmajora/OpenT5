@@ -50,7 +50,7 @@ struct EvalValue // sizeof=0x10
     //EvalValue::<unnamed_type_u> u;
     union //EvalValue::<unnamed_type_u> // sizeof=0x8
     {                                       // XREF: EvalValue/r
-        long double d;
+        double d; // MSVC long double (8 bytes)
         int i;
         char *s;
     } u;

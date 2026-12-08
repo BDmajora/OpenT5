@@ -67,6 +67,11 @@ void __cdecl R_UI3D_SetBlurRadius(float blurRadius)
     g_ui3dStatus.blurRadius = blurRadius;
 }
 
+bool __cdecl R_UI3D_IsDisplaySized()
+{
+    return g_ui3dStatus.initialized && g_ui3dStatus.useDisplaySize;
+}
+
 void __cdecl R_UI3D_CheckRenderTarget()
 {
     ScreenPlacement *scrPlace; // [esp+10h] [ebp-Ch]
@@ -91,7 +96,9 @@ void __cdecl R_UI3D_CheckRenderTarget()
                 g_ui3d_windows[i].normY,
                 g_ui3d_windows[i].normW,
                 g_ui3d_windows[i].normH);
-        if (r_glob.isMultiplayer)
+        // Only a display-sized target (Com_InitUI3DCallback) overlays the whole screen. A level's own small target
+        // (the front end's TV) keeps the texture window placements set above, or its menu is drawn off the texture.
+        if (r_glob.isMultiplayer && R_UI3D_IsDisplaySized())
         {
             scrPlace = R_UI3D_ScrPlaceFromTextureWindow(0);
             ScrPlace_SetupUI3DForFullscreen(scrPlace, &scrPlaceFull);
@@ -455,7 +462,7 @@ void __cdecl RB_UI3D_RenderToTexture(const void *cmds, const GfxUI3DBackend *rbU
             v3 = scissor_min_y;
           vpBounds.height = v3 - vpBounds.y;
           memset(clearColor, 0, sizeof(clearColor));
-          R_ClearScreen(gfxCmdBufState.prim.device, 1u, clearColor, 1.0, 0, &vpBounds);
+          R_ClearScreen(1u, clearColor, 1.0, 0, &vpBounds);
           for ( i = 0; i < validWindowsCount; ++i )
           {
             ui3dTextureWindow = validWindows[i];
@@ -465,7 +472,6 @@ void __cdecl RB_UI3D_RenderToTexture(const void *cmds, const GfxUI3DBackend *rbU
               R_SetCodeImageTexture(&gfxCmdBufSourceState, 0x2Au, rgp.whiteImage);
             viewport = &rbUI3D->viewport[ui3dTextureWindow];
             R_HW_EnableScissor(
-              gfxCmdBufContext.state->prim.device,
               viewport->x,
               viewport->y,
               viewport->width,
@@ -474,7 +480,7 @@ void __cdecl RB_UI3D_RenderToTexture(const void *cmds, const GfxUI3DBackend *rbU
             R_Set2D(&gfxCmdBufSourceState);
             RB_ExecuteRenderCommandsLoop(cmds, &ui3dTextureWindow);
           }
-          R_HW_DisableScissor(gfxCmdBufContext.state->prim.device);
+          R_HW_DisableScissor();
           memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
           if (rbUI3D->blurRadius > 0.0
               && gfxRenderTargets[R_RENDERTARGET_UI3D_PING_PONG].image

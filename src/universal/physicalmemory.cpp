@@ -8,12 +8,15 @@
 #include <qcommon/mem_track.h>
 #include "../../tl/tl_system.h"
 #include <win32/win_main.h>
+#include <algorithm>
+#include <bit>
+#include <limits>
 
 bool g_physicalMemoryInit;
 PhysicalMemory g_mem;
 
 thread_local int g_alloc_type;
-int freeTot;
+static uint64_t s_totalFreedBytes;
 int g_overAllocatedSize;
 
 void __cdecl PMem_Init()
@@ -22,16 +25,16 @@ void __cdecl PMem_Init()
 
     if ( !g_physicalMemoryInit )
     {
-        g_physicalMemoryInit = 1;
         // mod: bo1_mod_zones on the command line adds 256 MB for the extra zones (a whole map zone such as
         // zombie_temple inflates to ~110 MB); without it the size is retail's. The first PMem alloc can come before
         // the dvars exist, so this reads the command line itself.
         // Three or four zones (mods/nightmare: temple + coast + moon is ~320 MB, L60 f1 ran out with 256) add 128 MB each.
-        unsigned int size = 0x14800000u;
+        // 64-bit: retail's 328 MB plus 128 MB for the zones' native structs (DB_NativeBlockSize).
+        uint64_t size = 0x14800000u + 0x8000000u;
         const char *modZones = I_stristr(GetCommandLineA(), "bo1_mod_zones");
         if ( modZones )
         {
-            int zoneWords = 0;
+            uint64_t zoneWords = 0;
             const char *p = modZones + strlen("bo1_mod_zones");
             for ( ;; )
             {
@@ -43,10 +46,21 @@ void __cdecl PMem_Init()
                 while ( *p && *p != ' ' && *p != '\t' && *p != '"' )
                     ++p;
             }
-            size += zoneWords > 2 ? (unsigned int)zoneWords * 0x8000000u : 0x10000000u;
+            size += zoneWords > 2 ? zoneWords * 0x8000000u : 0x10000000u;
         }
-        memory = (unsigned __int8 *)VirtualAlloc(0, size, 0x1000u, 4u);
-        PMem_InitPhysicalMemory(&g_mem, "main", memory, size);
+        if (size > (std::numeric_limits<unsigned int>::max)())
+        {
+            Sys_OutOfMemErrorInternal(__FILE__, __LINE__);
+            return;
+        }
+        memory = static_cast<unsigned __int8 *>(VirtualAlloc(nullptr, static_cast<SIZE_T>(size), MEM_COMMIT, PAGE_READWRITE));
+        if (!memory)
+        {
+            Sys_OutOfMemErrorInternal(__FILE__, __LINE__);
+            return;
+        }
+        PMem_InitPhysicalMemory(&g_mem, "main", memory, static_cast<unsigned int>(size));
+        g_physicalMemoryInit = true;
     }
 }
 
@@ -75,51 +89,30 @@ void __cdecl PMem_InitPhysicalMemory(
 
 void __cdecl PMem_BeginAlloc(const char *name, unsigned int allocType, EMemTrack memTrack)
 {
-    //*(unsigned int *)(*((unsigned int *)NtCurrentTeb()->ThreadLocalStoragePointer + _tls_index) + 28) = allocType;
-    g_alloc_type = allocType;
-    if ( allocType >= 2
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp",
-                    589,
-                    0,
-                    "allocType doesn't index PHYS_ALLOC_COUNT\n\t%i not in [0, %i)",
-                    allocType,
-                    2) )
+    if (allocType >= 2)
     {
-        __debugbreak();
+        Com_Error(ERR_FATAL, "Invalid physical allocation arena %u", allocType);
+        return;
     }
+    g_alloc_type = allocType;
     PMem_BeginAllocInPrim(&g_mem.prim[allocType], name, memTrack);
 }
 
 void __cdecl PMem_BeginAllocInPrim(PhysicalMemoryPrim *prim, const char *name, EMemTrack memTrack)
 {
-    PhysicalMemoryAllocation *allocEntry; // [esp+0h] [ebp-4h]
-
-    if ( prim->allocName
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp",
-                    566,
-                    0,
-                    "%s",
-                    "!prim->allocName") )
+    if (prim->allocName)
     {
-        __debugbreak();
+        Com_Error(ERR_FATAL, "Cannot begin allocation '%s' while allocating '%s'", name, prim->allocName);
+        return;
     }
-    if ( prim->allocListCount >= 0x20
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp",
-                    567,
-                    0,
-                    "%s",
-                    "prim->allocListCount < MAX_PHYSICAL_ALLOCATIONS") )
+    if (prim->allocListCount >= ARRAY_COUNT(prim->allocList))
     {
-        __debugbreak();
+        Com_Error(ERR_FATAL, "Physical allocation stack exhausted while beginning '%s'", name);
+        return;
     }
     prim->allocName = name;
     prim->memTrack = memTrack;
-    allocEntry = &prim->allocList[prim->allocListCount++];
-    allocEntry->name = name;
-    allocEntry->pos = prim->pos;
+    prim->allocList[prim->allocListCount++] = {name, prim->pos};
 }
 
 void __cdecl PMem_EndAlloc(const char *name, unsigned int allocType)
@@ -183,8 +176,6 @@ void __cdecl PMem_FreeInPrim(PhysicalMemoryPrim *prim, const char *name, int loc
 
 void __cdecl PMem_FreeIndex(PhysicalMemoryPrim *prim, unsigned int allocIndex, int location)
 {
-    __int64 v3; // rax
-    __int64 v4; // rax
     PhysicalMemoryAllocation *allocEntry; // [esp+8h] [ebp-8h]
     const char *name; // [esp+Ch] [ebp-4h]
 
@@ -198,6 +189,11 @@ void __cdecl PMem_FreeIndex(PhysicalMemoryPrim *prim, unsigned int allocIndex, i
     {
         __debugbreak();
     }
+    if (allocIndex >= prim->allocListCount)
+    {
+        Com_Error(ERR_FATAL, "Invalid physical allocation index %u", allocIndex);
+        return;
+    }
     allocEntry = &prim->allocList[allocIndex];
     name = allocEntry->name;
     if ( !allocEntry->name
@@ -209,11 +205,11 @@ void __cdecl PMem_FreeIndex(PhysicalMemoryPrim *prim, unsigned int allocIndex, i
     track_flush_physical_alloc(name, prim->memTrack);
     if ( allocIndex == prim->allocListCount - 1 )
     {
-        v3 = prim->pos - prim->allocList[allocIndex].pos;
-        track_physical_alloc(HIDWORD(v3) - (HIDWORD(v3) ^ v3), name, prim->memTrack, location);
-        v4 = prim->pos - prim->allocList[allocIndex].pos;
-        freeTot += HIDWORD(v4) - (HIDWORD(v4) ^ v4);
-        tlPrintf("freed %.2f\n", (float)((float)freeTot / 1048576.0));
+        const unsigned int freed = prim->pos > allocEntry->pos ? prim->pos - allocEntry->pos : allocEntry->pos - prim->pos;
+        const auto tracked = (std::min)(freed, static_cast<unsigned int>((std::numeric_limits<int>::max)()));
+        track_physical_alloc(-static_cast<int>(tracked), name, prim->memTrack, location);
+        s_totalFreedBytes += freed;
+        tlPrintf("freed %.2f\n", static_cast<double>(s_totalFreedBytes) / 1048576.0);
         do
         {
             prim->pos = allocEntry->pos;
@@ -229,7 +225,7 @@ void __cdecl PMem_FreeIndex(PhysicalMemoryPrim *prim, unsigned int allocIndex, i
             }
             if ( !--prim->allocListCount )
                 break;
-            allocEntry = (PhysicalMemoryAllocation *)(&prim->allocListCount + 2 * prim->allocListCount);
+            allocEntry = &prim->allocList[prim->allocListCount - 1];
         }
         while ( !allocEntry->name );
     }
@@ -253,66 +249,41 @@ unsigned __int8 *__cdecl _PMem_AllocNamed(
                 const char *name,
                 EMemTrack memTrack)
 {
-    unsigned int highPos; // [esp+8h] [ebp-20h]
-    unsigned __int8 *result; // [esp+Ch] [ebp-1Ch]
-    unsigned int lowPos; // [esp+1Ch] [ebp-Ch]
-    int allocedSize; // [esp+20h] [ebp-8h]
-    unsigned int alignmenta; // [esp+34h] [ebp+Ch]
-
     PMem_Init();
-    if ( !size
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp", 972, 0, "%s", "size") )
+    if (!g_physicalMemoryInit)
+        return nullptr;
+    if (!size || !std::has_single_bit(alignment) || allocType >= 2)
     {
-        __debugbreak();
+        Com_Error(ERR_FATAL, "Invalid physical allocation: size %u, alignment %u, arena %u", size, alignment, allocType);
+        return nullptr;
     }
-    if ( !alignment
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp", 973, 0, "%s", "alignment") )
+
+    // Work relative to the arena using signed 64-bit offsets so an exhausted
+    // high arena can produce a negative start without wrapping.
+    const int64_t low = g_mem.prim[0].pos;
+    const int64_t high = g_mem.prim[1].pos;
+    const int64_t mask = alignment - 1;
+    const int64_t baseOffset = static_cast<int64_t>(reinterpret_cast<uintptr_t>(g_mem.buf) & static_cast<uintptr_t>(mask));
+    const bool fromHigh = allocType == 1;
+    const int64_t unaligned = fromHigh ? high - size : low + mask;
+    const int64_t start = ((unaligned + baseOffset) & ~mask) - baseOffset;
+    const int64_t end = start + size;
+    const int64_t shortage = fromHigh ? low - start : end - high;
+    constexpr int infoLimit = (std::numeric_limits<int>::max)();
+    if (shortage > 0)
     {
-        __debugbreak();
+        g_overAllocatedSize = static_cast<int>((std::min)(shortage, int64_t{infoLimit}));
+        Com_PrintError(16, "Need %lld more bytes of '%s' physical ram for alloc to succeed\n",
+                       static_cast<long long>(shortage), g_mem.name);
+        Sys_OutOfMemErrorInternal(__FILE__, __LINE__);
+        return nullptr;
     }
-    alignmenta = alignment - 1;
-    if ( allocType )
-    {
-        if ( allocType != 1
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp",
-                        1064,
-                        0,
-                        "%s",
-                        "allocType == PHYS_ALLOC_HIGH") )
-        {
-            __debugbreak();
-        }
-        lowPos = ~alignmenta & (g_mem.prim[allocType].pos - size);
-        g_overAllocatedSize = g_mem.prim[0].pos - lowPos;
-        if ( g_overAllocatedSize > 0 )
-        {
-            Com_Printf(16, "requested size:    %d    over allocation:    %d\n", size, g_overAllocatedSize);
-            Sys_OutOfMemErrorInternal("C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp", 1090);
-        }
-        allocedSize = g_mem.prim[allocType].pos - lowPos;
-        g_mem.prim[allocType].pos = lowPos;
-    }
-    else
-    {
-        lowPos = ~alignmenta & (alignmenta + g_mem.prim[0].pos);
-        highPos = size + lowPos;
-        g_overAllocatedSize = size + lowPos - g_mem.prim[1].pos;
-        if ( g_overAllocatedSize > 0 )
-        {
-            Com_PrintError(
-                16,
-                "Need %i more bytes of '%s' physical ram for alloc to succeed\n",
-                g_overAllocatedSize,
-                g_mem.name);
-            Sys_OutOfMemErrorInternal("C:\\projects_pc\\cod\\codsrc\\src\\universal\\physicalmemory.cpp", 1056);
-        }
-        allocedSize = highPos - g_mem.prim[allocType].pos;
-        g_mem.prim[allocType].pos = highPos;
-    }
-    result = &g_mem.buf[lowPos];
-    track_physical_alloc(allocedSize, name, memTrack, type < 0);
-    return result;
+
+    const int64_t used = fromHigh ? high - start : end - low;
+    g_overAllocatedSize = 0;
+    g_mem.prim[allocType].pos = static_cast<unsigned int>(fromHigh ? start : end);
+    track_physical_alloc(static_cast<int>((std::min)(used, int64_t{infoLimit})), name, memTrack, type < 0);
+    return g_mem.buf + start;
 }
 
 unsigned __int8 *__cdecl _PMem_Alloc(
@@ -326,7 +297,8 @@ unsigned __int8 *__cdecl _PMem_Alloc(
 {
     char allocIdBuf[260]; // [esp+0h] [ebp-108h] BYREF
 
-    sprintf(allocIdBuf, "%s::%s %d", g_mem.prim[allocType].allocName, file, lineNum);
+    const char *group = allocType < 2 ? g_mem.prim[allocType].allocName : nullptr;
+    snprintf(allocIdBuf, sizeof(allocIdBuf), "%s::%s %d", group ? group : "", file, lineNum);
     return _PMem_AllocNamed(size, alignment, type, allocType, allocIdBuf, memTrack);
 }
 

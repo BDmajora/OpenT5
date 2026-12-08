@@ -74,10 +74,7 @@ void __cdecl XModelSurfsSetData(const char *name, XModelSurfs *modelSurfs, void 
 XModel *__cdecl XModelPrecache(char *name, void *(__cdecl *Alloc)(int), void *(__cdecl *AllocColl)(int))
 {
     if ( useFastFile->current.enabled )
-        return (XModel *)((int (__cdecl *)(char *, void *(__cdecl *)(int), void *(__cdecl *)(int)))XModelPrecache_FastFile)(
-                                             name,
-                                             Alloc,
-                                             AllocColl);
+        return XModelPrecache_FastFile(name);
     else
         return XModelPrecache_LoadObj(name, Alloc, AllocColl);
 }
@@ -118,7 +115,7 @@ XModel *__cdecl XModelCreateDefault(void *(__cdecl *Alloc)(int))
 {
     XModel *model; // [esp+0h] [ebp-4h]
 
-    model = (XModel *)Alloc(380);
+    model = (XModel *)Alloc(sizeof(XModel) + (380 - 252)); // the 32-bit build allocated 128 bytes past XModel (0xFC) audit:size-ok deliberate trailing slack
     XModelMakeDefault(model);
     return model;
 }
@@ -423,7 +420,7 @@ int __cdecl XModelTraceLineAnimated(
                                             - ctri->plane[3];
                             if ( endDist < 0.0 )
                             {
-                                v9 = phys_dot((const phys_vec3 *)&boneExtents, (const phys_vec3 *)ctri);
+                                v9 = Vec3Dot(boneExtents.start.vec.v, ctri->plane);
                                 startDist = v9 - ctri->plane[3];
                                 if ( startDist > 0.0 )
                                 {
@@ -434,11 +431,11 @@ int __cdecl XModelTraceLineAnimated(
                                     {
                                         hitFrac = startDist / (float)(startDist - endDist);
                                         Vec3Mad(boneExtents.start.vec.v, hitFrac, delta, hit);
-                                        v10 = phys_dot((const phys_vec3 *)hit, (const phys_vec3 *)ctri->svec);
+                                        v10 = Vec3Dot(hit, ctri->svec);
                                         s = v10 - ctri->svec[3];
                                         if ( s >= -0.001 && s <= 1.001 )
                                         {
-                                            v11 = phys_dot((const phys_vec3 *)hit, (const phys_vec3 *)ctri->tvec);
+                                            v11 = Vec3Dot(hit, ctri->tvec);
                                             t = v11 - ctri->tvec[3];
                                             if ( t >= -0.001 && (float)(s + t) <= 1.001 )
                                             {
@@ -532,15 +529,15 @@ void __cdecl ConvertQuatToInverseMat(const DObjAnimMat *mat, float (*axis)[3])
     (*axis)[0] = 1.0 - (float)(yy + zz);
     (*axis)[1] = xy - zw;
     (*axis)[2] = xz + yw;
-    (*axis)[3] = xy + zw;
-    (*axis)[4] = 1.0 - (float)(xx + zz);
-    (*axis)[5] = yz - xw;
-    (*axis)[6] = xz - yw;
-    (*axis)[7] = yz + xw;
-    (*axis)[8] = 1.0 - (float)(xx + yy);
-    ((*axis)[9]) =  -((float)((float)(mat->trans[0] * (*axis)[0]) + (float)(mat->trans[1] * (*axis)[3])) + (float)(mat->trans[2] * (*axis)[6]));
-    ((*axis)[10]) = -((float)((float)(mat->trans[0] * (*axis)[1]) + (float)(mat->trans[1] * (*axis)[4])) + (float)(mat->trans[2] * (*axis)[7]));
-    ((*axis)[11]) = -((float)((float)(mat->trans[0] * (*axis)[2]) + (float)(mat->trans[1] * (*axis)[5])) + (float)(mat->trans[2] * (*axis)[8]));
+    axis[1][0] = xy + zw;
+    axis[1][1] = 1.0 - (float)(xx + zz);
+    axis[1][2] = yz - xw;
+    axis[2][0] = xz - yw;
+    axis[2][1] = yz + xw;
+    axis[2][2] = 1.0 - (float)(xx + yy);
+    (axis[3][0]) =  -((float)((float)(mat->trans[0] * (*axis)[0]) + (float)(mat->trans[1] * axis[1][0])) + (float)(mat->trans[2] * axis[2][0]));
+    (axis[3][1]) = -((float)((float)(mat->trans[0] * (*axis)[1]) + (float)(mat->trans[1] * axis[1][1])) + (float)(mat->trans[2] * axis[2][1]));
+    (axis[3][2]) = -((float)((float)(mat->trans[0] * (*axis)[2]) + (float)(mat->trans[1] * axis[1][2])) + (float)(mat->trans[2] * axis[2][2]));
 }
 
 void __cdecl XModelTraceLineAnimatedPartBits(
@@ -780,17 +777,17 @@ void __cdecl XSurfaceVisitTrianglesInAabb_ConvertAabb(
 
 void __cdecl PrefetchArrayIndexed(char *mem, unsigned int elementCount, unsigned int index, unsigned int elementSize)
 {
-    unsigned int umem; // [esp+4h] [ebp-Ch]
+    uintptr_t umem; // [esp+4h] [ebp-Ch]
     const unsigned __int8 *memIter; // [esp+8h] [ebp-8h]
 
-    umem = (unsigned int)&mem[elementSize * index];
+    umem = (uintptr_t)&mem[elementSize * index];
     if ( !elementCount
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\xanim\\xmodel.cpp", 1095, 0, "%s", "elementCount") )
     {
         __debugbreak();
     }
-    for ( memIter = (const unsigned __int8 *)(umem & 0xFFFFFF80);
-                (unsigned int)memIter <= ((umem + elementSize * elementCount - 1) & 0xFFFFFF80);
+    for ( memIter = (const unsigned __int8 *)(umem & ~(uintptr_t)0x7F);
+                (uintptr_t)memIter <= ((umem + elementSize * elementCount - 1) & ~(uintptr_t)0x7F);
                 memIter += 128 )
     {
         _mm_prefetch((const char *)memIter, 1);

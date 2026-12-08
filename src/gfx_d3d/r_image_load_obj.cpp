@@ -9,6 +9,9 @@
 #include "rb_resource.h"
 #include "r_pixelcost_load_obj.h"
 #include "r_outdoor.h"
+#include <database/t4/t4_convert.h>
+
+#include <climits>
 
 const BuiltinImageConstructorTable constructorTable[12] =
 {
@@ -27,6 +30,113 @@ const BuiltinImageConstructorTable constructorTable[12] =
 };
 
 FastCriticalSection s_imageLoadLock;
+
+static int Image_OpenFileRead(const char *path, int *file)
+{
+    constexpr char importedFxDirectory[] = "images/t4/fx/";
+    if (!I_strnicmp(path, importedFxDirectory, sizeof(importedFxDirectory) - 1))
+    {
+        // Atlas variants are registered under a distinct asset name. Reload
+        // them from the same staged image used for their first upload.
+        char original[64];
+        if (Com_sprintf(original, sizeof(original), "images/%s", path + sizeof(importedFxDirectory) - 1) < 0)
+            return -1;
+        return FS_FOpenT4ImageRead(original, file);
+    }
+    const int length = FS_FOpenFileRead(path, file);
+    if (length != -1 || !T4_ScriptCompatActive())
+        return length;
+
+    // Shared color textures can have a generated name in the native archives.
+    constexpr char directory[] = "images/";
+    if (I_strnicmp(path, directory, sizeof(directory) - 1))
+        return length;
+    const char *name = path + sizeof(directory) - 1;
+    if (*name == '~' || *name == '*' || *name == '$')
+        return length;
+
+    char alias[64];
+    if (Com_sprintf(alias, sizeof(alias), "%s~-g%s", directory, name) >= 0)
+    {
+        const int aliasLength = FS_FOpenFileRead(alias, file);
+        if (aliasLength != -1)
+            return aliasLength;
+    }
+
+    // Shared lens-flare textures were also renamed with the _rvn suffix.
+    if (!I_stricmp(name, "fxt_fx_lensflare.iwi") || !I_stricmp(name, "fxt_light_ray_ribbon_flare.iwi"))
+    {
+        const int stemLength = static_cast<int>(strlen(name)) - 4;
+        if (Com_sprintf(alias, sizeof(alias), "%s%.*s_rvn.iwi", directory, stemLength, name) >= 0)
+            return FS_FOpenFileRead(alias, file);
+    }
+    return length;
+}
+
+bool Image_HasFile(const char *name)
+{
+    char path[64];
+    return Com_sprintf(path, sizeof(path), "images/%s.iwi", name) >= 0
+        && Image_OpenFileRead(path, nullptr) > 0;
+}
+
+// mod (T4 maps): World at War's .iwi files are version 6: a 28-byte header (tag, version, format, flags, dimensions[3],
+// fileSizeForPicmip[4]) in front of the same format codes and the same smallest-mip-first data. Reads either version
+// and hands back a version 13 header (sizes shifted to its 48-byte header, *fileSize likewise), leaving the file at
+// the first pixel byte, so the callers below read both the same way.
+static int Image_ReadFileHeader(int fileHandle, GfxImageFileHeader *header, int *fileSize)
+{
+    auto *bytes = reinterpret_cast<unsigned char *>(header);
+    constexpr int prefixSize = 4;
+    constexpr int legacyHeaderSize = 28;
+    constexpr int headerSize = sizeof(GfxImageFileHeader);
+    if ( *fileSize < prefixSize || FS_Read(bytes, prefixSize, fileHandle) != prefixSize )
+        return 0;
+    const bool legacy = !memcmp(header->tag, "IWi", 3) && header->version == 6;
+    // mod (T6 maps): Black Ops II files are version 27: the version 13 fields with 16 per-mip gloss bytes between
+    // gamma and fileSizeForPicmip (a 64-byte header); same format codes and smallest-mip-first data.
+    const bool blackOps2 = !memcmp(header->tag, "IWi", 3) && header->version == 27;
+    if ( blackOps2 )
+    {
+        constexpr int t6HeaderSize = 64;
+        constexpr int glossBytes = t6HeaderSize - headerSize;
+        unsigned char rest[t6HeaderSize - prefixSize];
+        if ( *fileSize < t6HeaderSize || FS_Read(rest, sizeof(rest), fileHandle) != (int)sizeof(rest) )
+            return 0;
+        memcpy(bytes + prefixSize, rest, 12);                          // format, flags, dimensions, gamma
+        memcpy(header->fileSizeForPicmip, rest + 12 + glossBytes, 32); // after maxGlossForMip[16]
+        header->version = 13;
+        for ( int &size : header->fileSizeForPicmip )
+        {
+            if ( size < t6HeaderSize || size > *fileSize )
+                return 0;
+            size -= glossBytes;
+        }
+        *fileSize -= glossBytes;
+        return headerSize;
+    }
+    const int diskHeaderSize = legacy ? legacyHeaderSize : headerSize;
+    if ( *fileSize < diskHeaderSize
+        || FS_Read(bytes + prefixSize, diskHeaderSize - prefixSize, fileHandle) != diskHeaderSize - prefixSize )
+        return 0;
+    if ( !legacy )
+        return headerSize;
+
+    int sizes6[4];
+    memcpy(sizes6, bytes + 12, sizeof(sizes6));
+    constexpr int sizeDifference = headerSize - legacyHeaderSize;
+    if ( *fileSize > INT_MAX - sizeDifference )
+        return 0;
+    for ( int size : sizes6 )
+        if ( size < legacyHeaderSize || size > *fileSize )
+            return 0;
+    header->version = 13;
+    header->gamma = 0.0f;
+    for ( int i = 0; i < 8; ++i )
+        header->fileSizeForPicmip[i] = sizes6[i < 4 ? i : 3] + sizeDifference;
+    *fileSize += sizeDifference;
+    return headerSize;
+}
 
 char __cdecl Image_ValidateHeader(GfxImageFileHeader *imageFile, const char *filepath)
 {
@@ -60,46 +170,46 @@ void __cdecl Image_LoadFromData(GfxImage *image, GfxImageFileHeader *fileHeader,
     switch ( fileHeader->format )
     {
         case 1u:
-            Image_LoadBitmap(image, fileHeader, srcData, D3DFMT_A8R8G8B8, 4);
+            Image_LoadBitmap(image, fileHeader, srcData, GFX_FORMAT_A8R8G8B8, 4);
             break;
         case 2u:
-            Image_LoadBitmap(image, fileHeader, srcData, D3DFMT_X8R8G8B8, 3);
+            Image_LoadBitmap(image, fileHeader, srcData, GFX_FORMAT_X8R8G8B8, 3);
             break;
         case 3u:
-            Image_LoadBitmap(image, fileHeader, srcData, D3DFMT_A8L8, 2);
+            Image_LoadBitmap(image, fileHeader, srcData, GFX_FORMAT_A8L8, 2);
             break;
         case 4u:
-            Image_LoadBitmap(image, fileHeader, srcData, D3DFMT_L8, 1);
+            Image_LoadBitmap(image, fileHeader, srcData, GFX_FORMAT_L8, 1);
             break;
         case 5u:
-            Image_LoadBitmap(image, fileHeader, srcData, D3DFMT_A8, 1);
+            Image_LoadBitmap(image, fileHeader, srcData, GFX_FORMAT_A8, 1);
             break;
         case 6u:
-            Image_LoadWavelet(image, fileHeader, srcData, D3DFMT_A8R8G8B8, 4);
+            Image_LoadWavelet(image, fileHeader, srcData, GFX_FORMAT_A8R8G8B8, 4);
             break;
         case 7u:
-            Image_LoadWavelet(image, fileHeader, srcData, D3DFMT_X8R8G8B8, 3);
+            Image_LoadWavelet(image, fileHeader, srcData, GFX_FORMAT_X8R8G8B8, 3);
             break;
         case 8u:
-            Image_LoadWavelet(image, fileHeader, srcData, D3DFMT_A8L8, 2);
+            Image_LoadWavelet(image, fileHeader, srcData, GFX_FORMAT_A8L8, 2);
             break;
         case 9u:
-            Image_LoadWavelet(image, fileHeader, srcData, D3DFMT_L8, 1);
+            Image_LoadWavelet(image, fileHeader, srcData, GFX_FORMAT_L8, 1);
             break;
         case 0xAu:
-            Image_LoadWavelet(image, fileHeader, srcData, D3DFMT_A8, 1);
+            Image_LoadWavelet(image, fileHeader, srcData, GFX_FORMAT_A8, 1);
             break;
         case 0xBu:
-            Image_LoadDxtc(image, fileHeader, srcData, D3DFMT_DXT1, 8);
+            Image_LoadDxtc(image, fileHeader, srcData, GFX_FORMAT_DXT1, 8);
             break;
         case 0xCu:
-            Image_LoadDxtc(image, fileHeader, srcData, D3DFMT_DXT3, 16);
+            Image_LoadDxtc(image, fileHeader, srcData, GFX_FORMAT_DXT3, 16);
             break;
         case 0xDu:
-            Image_LoadDxtc(image, fileHeader, srcData, D3DFMT_DXT5, 16);
+            Image_LoadDxtc(image, fileHeader, srcData, GFX_FORMAT_DXT5, 16);
             break;
         case 0x13u:
-            Image_LoadDxtc(image, fileHeader, srcData, D3DFMT_A16B16G16R16F, 128);
+            Image_LoadDxtc(image, fileHeader, srcData, GFX_FORMAT_A16B16G16R16F, 128);
             break;
         default:
             v3 = va("unhandled case: %d", fileHeader->format);
@@ -113,7 +223,7 @@ void __cdecl Image_LoadWavelet(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 const unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerPixel)
 {
     unsigned __int8 *v5; // eax
@@ -124,7 +234,7 @@ void __cdecl Image_LoadWavelet(
     int sizeForLevel; // [esp+44h] [ebp-58h]
     int width; // [esp+48h] [ebp-54h]
     int height; // [esp+4Ch] [ebp-50h]
-    _D3DCUBEMAP_FACES face; // [esp+50h] [ebp-4Ch]
+    GfxCubeFace face; // [esp+50h] [ebp-4Ch]
     unsigned int faceCount; // [esp+54h] [ebp-48h]
     unsigned int faceIndex; // [esp+58h] [ebp-44h]
     WaveletDecode decode; // [esp+5Ch] [ebp-40h] BYREF
@@ -189,7 +299,7 @@ void __cdecl Image_LoadWavelet(
             from[faceIndex] = to[faceIndex];
             to[faceIndex] = &pixels[faceIndex][totalSize - sizeForLevel];
             Wavelet_DecompressLevel(from[faceIndex], to[faceIndex], &decode);
-            face = (_D3DCUBEMAP_FACES)Image_CubemapFace(faceIndex);
+            face = (GfxCubeFace)Image_CubemapFace(faceIndex);
             Image_UploadData(image, format, face, decode.mipLevel - picmip, to[faceIndex]);
         }
         --decode.mipLevel;
@@ -200,7 +310,7 @@ void __cdecl Image_LoadWavelet(
     while ( faceIndex );
 }
 
-void __cdecl Image_SetupFromFile(GfxImage *image, const GfxImageFileHeader *fileHeader, _D3DFORMAT imageFormat)
+void __cdecl Image_SetupFromFile(GfxImage *image, const GfxImageFileHeader *fileHeader, GfxFormat imageFormat)
 {
     unsigned int v3; // [esp+0h] [ebp-2Ch]
     unsigned int v4; // [esp+4h] [ebp-28h]
@@ -306,14 +416,14 @@ void __cdecl Image_LoadBitmap(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerPixel)
 {
     unsigned int v5; // [esp+0h] [ebp-48h]
     unsigned int v6; // [esp+4h] [ebp-44h]
     unsigned int v7; // [esp+8h] [ebp-40h]
     unsigned int mipCount; // [esp+20h] [ebp-28h]
-    _D3DCUBEMAP_FACES face; // [esp+2Ch] [ebp-1Ch]
+    GfxCubeFace face; // [esp+2Ch] [ebp-1Ch]
     unsigned int faceCount; // [esp+30h] [ebp-18h]
     unsigned int faceIndex; // [esp+34h] [ebp-14h]
     unsigned __int8 *expandedData; // [esp+38h] [ebp-10h]
@@ -343,7 +453,7 @@ void __cdecl Image_LoadBitmap(
         faceCount = 1;
     expandedData = 0;
     expandedSize = 4 * image->height * image->width * image->depth;
-    if ( format == D3DFMT_X8R8G8B8 )
+    if ( format == GFX_FORMAT_X8R8G8B8 )
         expandedData = Image_AllocTempMemory(expandedSize);
     mipCount = Image_CountMipmapsForFile(fileHeader);
     picmip = image->picmip.platform[!useFastFile->current.enabled];
@@ -363,15 +473,15 @@ void __cdecl Image_LoadBitmap(
             v5 = 1;
         for ( faceIndex = 0; faceIndex < faceCount; ++faceIndex )
         {
-            face = (D3DCUBEMAP_FACES)Image_CubemapFace(faceIndex);
-            if ( format == D3DFMT_X8R8G8B8 )
+            face = (GfxCubeFace)Image_CubemapFace(faceIndex);
+            if ( format == GFX_FORMAT_X8R8G8B8 )
             {
                 Image_ExpandBgr(data, v5 * v6 * v7, expandedData);
-                Image_UploadData(image, D3DFMT_X8R8G8B8, face, mipLevel - picmip, expandedData);
+                Image_UploadData(image, GFX_FORMAT_X8R8G8B8, face, mipLevel - picmip, expandedData);
             }
             else
             {
-                if (format == D3DFMT_A8R8G8B8)
+                if (format == GFX_FORMAT_A8R8G8B8)
                 {
                     //BLOPS_NULLSUB();
                 }
@@ -424,12 +534,12 @@ void __cdecl Image_LoadDxtc(
                 GfxImage *image,
                 const GfxImageFileHeader *fileHeader,
                 unsigned __int8 *data,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int bytesPerBlock)
 {
     unsigned int v5; // [esp+0h] [ebp-34h]
     unsigned int v6; // [esp+4h] [ebp-30h]
-    _D3DCUBEMAP_FACES face; // [esp+14h] [ebp-20h]
+    GfxCubeFace face; // [esp+14h] [ebp-20h]
     unsigned int faceIndex; // [esp+18h] [ebp-1Ch]
     int mipLevel; // [esp+1Ch] [ebp-18h]
     unsigned int mipCount; // [esp+20h] [ebp-14h]
@@ -451,10 +561,10 @@ void __cdecl Image_LoadDxtc(
     {
         __debugbreak();
     }
-    if ( format != D3DFMT_A16B16G16R16F
-        && format != D3DFMT_DXT1
-        && format != D3DFMT_DXT3
-        && format != D3DFMT_DXT5
+    if ( format != GFX_FORMAT_A16B16G16R16F
+        && format != GFX_FORMAT_DXT1
+        && format != GFX_FORMAT_DXT3
+        && format != GFX_FORMAT_DXT5
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_obj.cpp",
                     442,
@@ -483,14 +593,14 @@ void __cdecl Image_LoadDxtc(
             v5 = 1;
         for ( faceIndex = 0; faceIndex < faceCount; ++faceIndex )
         {
-            face = (_D3DCUBEMAP_FACES)Image_CubemapFace(faceIndex);
+            face = (GfxCubeFace)Image_CubemapFace(faceIndex);
             Image_UploadData(image, format, face, mipLevel - picmip, data);
             data += bytesPerBlock * ((int)(v5 + 3) >> 2) * ((int)(v6 + 3) >> 2);
         }
     }
 }
 
-char __cdecl Image_LoadToBuffer(GfxImage *image, bool loadHighmip, unsigned __int8 **imageBuffer, int *bufferSize)
+char __cdecl Image_LoadToBuffer(GfxImage *image, bool loadHighmip, unsigned __int8 **imageBuffer, int *bufferSize, bool *missing)
 {
     unsigned int v5; // eax
     int v6; // [esp+8h] [ebp-98h]
@@ -520,29 +630,20 @@ char __cdecl Image_LoadToBuffer(GfxImage *image, bool loadHighmip, unsigned __in
     }
     *imageBuffer = 0;
     *bufferSize = 0;
+    *missing = false;
     if ( Com_sprintf(filepath, 0x40u, "%s%s%s", "images/", image->name, ".iwi") < 0 )
     {
         Com_PrintError(8, "ERROR: filename '%s' too long\n", filepath);
         return 0;
     }
-    fileSize = FS_FOpenFileRead(filepath, &fileHandle);
+    fileSize = Image_OpenFileRead(filepath, &fileHandle);
     if ( fileSize < 0 )
     {
+        *missing = true;
         Com_PrintError(8, "ERROR: image '%s' is missing\n", filepath);
         return 0;
     }
-    if ( (unsigned int)fileSize < 0x30
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_obj.cpp",
-                    1334,
-                    0,
-                    "%s\n\t(filepath) = %s",
-                    "(fileSize >= sizeof( fileHeader ))",
-                    filepath) )
-    {
-        __debugbreak();
-    }
-    if ( FS_Read((unsigned __int8 *)&fileHeader, 0x30u, fileHandle) != 48 )
+    if ( Image_ReadFileHeader(fileHandle, &fileHeader, &fileSize) != 48 )
         goto LABEL_15;
     if ( Image_ValidateHeader(&fileHeader, filepath) )
     {
@@ -725,18 +826,7 @@ char __cdecl _Image_LoadFromFileWithReader(
         fileSize = OpenFileRead(filepath, &fileHandle);
         if ( fileSize >= 0 )
         {
-            if ( (unsigned int)fileSize < 0x30
-                && !Assert_MyHandler(
-                            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_obj.cpp",
-                            1505,
-                            0,
-                            "%s\n\t(filepath) = %s",
-                            "(fileSize >= sizeof( fileHeader ))",
-                            filepath) )
-            {
-                __debugbreak();
-            }
-            if ( FS_Read((unsigned __int8 *)&fileHeader, 0x30u, fileHandle) == 48 )
+            if ( Image_ReadFileHeader(fileHandle, &fileHeader, &fileSize) == 48 )
             {
                 if ( Image_ValidateHeader(&fileHeader, filepath) )
                 {
@@ -835,14 +925,24 @@ char __cdecl _Image_LoadFromFileWithReader(
     }
 }
 
-bool __cdecl Image_LoadFromFile(GfxImage *image, bool loadHighmip)
+static bool Image_LoadFromFileLocked(GfxImage *image, bool loadHighmip, int (__cdecl *reader)(const char *, int *))
 {
     bool ret; // [esp+3h] [ebp-1h]
 
     Sys_LockWrite(&s_imageLoadLock);
-    ret = Image_LoadFromFileWithReader(image, loadHighmip, FS_FOpenFileRead);
+    ret = Image_LoadFromFileWithReader(image, loadHighmip, reader);
     Sys_UnlockWrite(&s_imageLoadLock);
     return ret;
+}
+
+bool __cdecl Image_LoadFromFile(GfxImage *image, bool loadHighmip)
+{
+    return Image_LoadFromFileLocked(image, loadHighmip, Image_OpenFileRead);
+}
+
+bool Image_LoadT4FromFile(GfxImage *image)
+{
+    return Image_LoadFromFileLocked(image, true, FS_FOpenT4ImageRead);
 }
 
 char __cdecl Image_LoadFromFileWithReader(
@@ -862,7 +962,7 @@ char __cdecl Image_LoadFromFileWithReader(
     return callbackParams.ret;
 }
 
-void __cdecl Image_Generate2D(GfxImage *image, unsigned __int8 *pixels, int width, int height, _D3DFORMAT imageFormat)
+void __cdecl Image_Generate2D(GfxImage *image, unsigned __int8 *pixels, int width, int height, GfxFormat imageFormat)
 {
     if ( !pixels
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_obj.cpp", 1898, 0, "%s", "pixels") )
@@ -902,17 +1002,17 @@ void __cdecl Image_Generate2D(GfxImage *image, unsigned __int8 *pixels, int widt
     {
         __debugbreak();
     }
-    Image_UploadData(image, imageFormat, D3DCUBEMAP_FACE_POSITIVE_X, 0, pixels);
+    Image_UploadData(image, imageFormat, GFX_CUBEFACE_POSITIVE_X, 0, pixels);
 }
 
 void __cdecl Image_GenerateCube(
                 GfxImage *image,
                 const unsigned __int8 *(*pixels)[15],
                 int edgeLen,
-                _D3DFORMAT imageFormat,
+                GfxFormat imageFormat,
                 unsigned int mipCount)
 {
-    _D3DCUBEMAP_FACES face; // [esp+0h] [ebp-10h]
+    GfxCubeFace face; // [esp+0h] [ebp-10h]
     unsigned int mipIndex; // [esp+4h] [ebp-Ch]
     unsigned int faceIndex; // [esp+8h] [ebp-8h]
     unsigned __int8 imageFlags; // [esp+Fh] [ebp-1h]
@@ -968,7 +1068,7 @@ void __cdecl Image_GenerateCube(
     }
     for ( faceIndex = 0; faceIndex < 6; ++faceIndex )
     {
-        face = (_D3DCUBEMAP_FACES)Image_CubemapFace(faceIndex);
+        face = (GfxCubeFace)Image_CubemapFace(faceIndex);
         for ( mipIndex = 0; mipIndex < mipCount; ++mipIndex )
             Image_UploadData(image, imageFormat, face, mipIndex, (unsigned __int8 *)(&(*pixels)[15 * faceIndex])[mipIndex]);
     }
@@ -989,7 +1089,7 @@ void __cdecl Image_LoadSolid(
     unsigned __int8 pic[4]; // [esp+8h] [ebp-4h] BYREF
 
     *(unsigned int *)pic = (a << 24) | b | (g << 8) | (r << 16);
-    Image_Generate2D(image, pic, 1, 1, D3DFMT_A8R8G8B8);
+    Image_Generate2D(image, pic, 1, 1, GFX_FORMAT_A8R8G8B8);
 }
 
 void __cdecl Image_LoadWhiteR32F(GfxImage *image)
@@ -997,7 +1097,7 @@ void __cdecl Image_LoadWhiteR32F(GfxImage *image)
     float pic; // [esp+0h] [ebp-4h] BYREF
 
     pic = FLT_MAX;
-    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, D3DFMT_R32F);
+    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, GFX_FORMAT_R32F);
 }
 
 void __cdecl Image_LoadG16R16(GfxImage *image)
@@ -1005,7 +1105,7 @@ void __cdecl Image_LoadG16R16(GfxImage *image)
     float pic; // [esp+0h] [ebp-4h] BYREF
 
     pic = 1.0f;
-    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, D3DFMT_G16R16);
+    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, GFX_FORMAT_G16R16);
 }
 
 void __cdecl Image_LoadR5G6B5(GfxImage *image)
@@ -1015,7 +1115,7 @@ void __cdecl Image_LoadR5G6B5(GfxImage *image)
 
     col = 8;
     pic = 16392;
-    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, D3DFMT_R5G6B5);
+    Image_Generate2D(image, (unsigned __int8 *)&pic, 1, 1, GFX_FORMAT_R5G6B5);
 }
 
 void __cdecl Image_LoadBlack(GfxImage *image)
@@ -1048,7 +1148,7 @@ void __cdecl Image_LoadPixelCostColorCode(GfxImage *image)
     unsigned __int8 pic[257][4]; // [esp+0h] [ebp-408h] BYREF
 
     RB_PixelCost_BuildColorCodeMap(pic, 256);
-    Image_Generate2D(image, pic[0], 256, 1, D3DFMT_X8R8G8B8);
+    Image_Generate2D(image, pic[0], 256, 1, GFX_FORMAT_X8R8G8B8);
 }
 
 GfxImage *__cdecl Image_Load(char *name, unsigned __int8 semantic, unsigned __int8 imageTrack)
@@ -1111,7 +1211,7 @@ void __cdecl Image_BuildWaterMap(GfxImage *image)
     {
         __debugbreak();
     }
-    Image_SetupAndLoad(image, image->width, image->height, 1, 65537, D3DFMT_L8);
+    Image_SetupAndLoad(image, image->width, image->height, 1, 65537, GFX_FORMAT_L8);
 }
 
 GfxImage *__cdecl R_CreateWaterMap(char *name, unsigned __int16 imageWidth, unsigned __int16 imageHeight)

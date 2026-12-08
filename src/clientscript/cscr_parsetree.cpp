@@ -48,7 +48,7 @@ sval_u __cdecl node0(scriptInstance_t inst, ParseToken_t type)
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 1);
+    result.node = Scr_AllocNode(inst, 1);
     result.node[0].type = type;
     return result;
 }
@@ -65,14 +65,18 @@ sval_u *__cdecl Scr_AllocNode(scriptInstance_t inst, int size)
     {
         __debugbreak();
     }
-    return (sval_u *)Hunk_UserAlloc(g_allocNodeUser[inst], 4 * size, 4, 0);
+    sval_u *nodes = (sval_u *)Hunk_UserAlloc(g_allocNodeUser[inst], sizeof(sval_u) * size, alignof(sval_u), 0);
+    // The parser fills nodes member by member (.stringValue, .intValue, .sourcePosValue are 32 bits); with a pointer-sized
+    // sval_u the rest of the slot would otherwise be whatever the hunk held.
+    memset(nodes, 0, sizeof(sval_u) * size);
+    return nodes;
 }
 
 sval_u __cdecl node1(scriptInstance_t inst, ParseToken_t type, sval_u val1)
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 2);
+    result.node = Scr_AllocNode(inst, 2);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     return result;
@@ -82,7 +86,7 @@ sval_u __cdecl node2(scriptInstance_t inst, ParseToken_t type, sval_u val1, sval
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 3);
+    result.node = Scr_AllocNode(inst, 3);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -93,9 +97,9 @@ sval_u __cdecl node2_(scriptInstance_t inst, sval_u val1, sval_u val2)
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 2);
-    *(unsigned int *)result.stringValue = val1.stringValue;
-    *(sval_u *)(result.stringValue + 4) = val2;
+    result.node = Scr_AllocNode(inst, 2);
+    result.node[0] = val1; // the whole value: val1 is a node pointer for list heads, and sval_u is pointer-sized here
+    result.node[1] = val2;
     return result;
 }
 
@@ -103,7 +107,7 @@ sval_u __cdecl node3(scriptInstance_t inst, ParseToken_t type, sval_u val1, sval
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 4);
+    result.node = Scr_AllocNode(inst, 4);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -115,7 +119,7 @@ sval_u __cdecl node4(scriptInstance_t inst, ParseToken_t type, sval_u val1, sval
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 5);
+    result.node = Scr_AllocNode(inst, 5);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -135,7 +139,7 @@ sval_u __cdecl node5(
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 6);
+    result.node = Scr_AllocNode(inst, 6);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -157,7 +161,7 @@ sval_u __cdecl node6(
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 7);
+    result.node = Scr_AllocNode(inst, 7);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -181,7 +185,7 @@ sval_u __cdecl node7(
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 8);
+    result.node = Scr_AllocNode(inst, 8);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -207,7 +211,7 @@ sval_u __cdecl node8(
 {
     sval_u result; // eax
 
-    result.stringValue = (unsigned int)Scr_AllocNode(inst, 9);
+    result.node = Scr_AllocNode(inst, 9);
     result.node[0].type = type;
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
@@ -227,7 +231,7 @@ sval_u __cdecl linked_list_end(scriptInstance_t inst, sval_u val)
 
     node = Scr_AllocNode(inst, 2);
     node[0].node = val.node;
-    node[1].stringValue = 0;
+    node[1].node = nullptr; // the next link is a pointer: clearing its low 32 bits would leave heap garbage in the rest
     result.node = Scr_AllocNode(inst, 2);
     result.node[0].node = node;
     result.node[1].node = node;
@@ -251,7 +255,7 @@ sval_u __cdecl append_node(scriptInstance_t inst, sval_u val1, sval_u val2)
 
     node = Scr_AllocNode(inst, 2);
     node[0] = val2;
-    node[1].stringValue = 0;
+    node[1].node = nullptr;
     val1.node[1].node[1].node = node;
     val1.node[1].node = node;
     return val1;
@@ -315,7 +319,7 @@ void __cdecl Scr_FreeDebugExpr(scriptInstance_t inst, ScriptExpression_t *expr)
 sval_u __cdecl debugger_node0(scriptInstance_t inst, ParseToken_t type)
 {
     sval_u result;
-    result.node = Scr_AllocDebugExpr(inst, type, 4, "debugger_node0");
+    result.node = Scr_AllocDebugExpr(inst, type, 1 * sizeof(sval_u), "debugger_node0");
     return result;
 }
 
@@ -323,7 +327,7 @@ sval_u __cdecl debugger_node1(scriptInstance_t inst, ParseToken_t type, sval_u v
 {
     sval_u result; // eax
 
-    result.node = Scr_AllocDebugExpr(inst, type, 8, "debugger_node1");
+    result.node = Scr_AllocDebugExpr(inst, type, 2 * sizeof(sval_u), "debugger_node1");
     result.node[1].node = val1.node;
 
     return result;
@@ -333,7 +337,7 @@ sval_u __cdecl debugger_node2(scriptInstance_t inst, ParseToken_t type, sval_u v
 {
     sval_u result; // eax
 
-    result.node = Scr_AllocDebugExpr(inst, type, 12, "debugger_node2");
+    result.node = Scr_AllocDebugExpr(inst, type, 3 * sizeof(sval_u), "debugger_node2");
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
     return result;
@@ -343,7 +347,7 @@ sval_u __cdecl debugger_node3(scriptInstance_t inst, ParseToken_t type, sval_u v
 {
     sval_u result; // eax
 
-    result.node = Scr_AllocDebugExpr(inst, type, 16, "debugger_node3");
+    result.node = Scr_AllocDebugExpr(inst, type, 4 * sizeof(sval_u), "debugger_node3");
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
     result.node[3].node = val3.node;
@@ -361,7 +365,7 @@ sval_u __cdecl debugger_node4(
 {
     sval_u result; // eax
 
-    result.node = Scr_AllocDebugExpr(inst, type, 20, "debugger_node4");
+    result.node = Scr_AllocDebugExpr(inst, type, 5 * sizeof(sval_u), "debugger_node4");
     result.node[1].node = val1.node;
     result.node[2].node = val2.node;
     result.node[3].node = val3.node;
@@ -371,8 +375,9 @@ sval_u __cdecl debugger_node4(
 
 sval_u __cdecl debugger_prepend_node(scriptInstance_t inst, sval_u val1, sval_u val2)
 {
-    //*(unsigned int *)val2.stringValue = *(unsigned int *)&debugger_node2(inst, 0, val1, *val2.node) + 4;
-    *(_DWORD *)val2.type = debugger_node2(inst, ENUM_NOP, val1, (sval_u)val2.node->type).type + 4;
+    //val2.node[0].stringValue = *(unsigned int *)&debugger_node2(inst, 0, val1, *val2.node) + 4;
+    // the 32-bit original stored the new node's address + 4 bytes, which is one sval_u element
+    val2.node[0].node = debugger_node2(inst, ENUM_NOP, val1, val2.node[0]).node + 1;
     return val2;
 }
 
@@ -398,10 +403,10 @@ sval_u __cdecl debugger_buffer(
     //    __debugbreak();
     //}
     //alignmenta = alignment - 1;
-    //result = Scr_AllocDebugExpr(inst, type, size + alignmenta + 8, "debugger_buffer");
+    //result = Scr_AllocDebugExpr(inst, type, size + alignmenta + 2 * sizeof(sval_u), "debugger_buffer");
     //bufCopy = (unsigned __int8 *)(~alignmenta & (result.stringValue + alignmenta + 8));
     //memcpy(bufCopy, (unsigned __int8 *)buf, size);
-    //*(unsigned int *)(result.stringValue + 4) = bufCopy;
+    //result.node[1].stringValue = bufCopy;
     //return result;
 
     sval_u *result; // [esp+4h] [ebp-8h]
@@ -411,10 +416,10 @@ sval_u __cdecl debugger_buffer(
     //if ((alignment & (alignment - 1)) != 0)
     //    MyAssertHandler((char *)".\\script\\scr_parsetree.cpp", 594, 0, "%s", "IsPowerOf2( alignment )");
     alignmenta = alignment - 1;
-    result = Scr_AllocDebugExpr(inst, type, size + alignmenta + 8, "debugger_buffer");
-    bufCopy = (unsigned __int8 *)(~alignmenta & ((unsigned int)&result[2] + alignmenta));
+    result = Scr_AllocDebugExpr(inst, type, size + alignmenta + 2 * sizeof(sval_u), "debugger_buffer");
+    bufCopy = (unsigned __int8 *)(~alignmenta & ((uintptr_t)&result[2] + alignmenta));
     memcpy(bufCopy, (unsigned __int8 *)buf, size);
-    result[1].intValue = (int)bufCopy;
+    result[1].codePosValue = (const char *)bufCopy;
     return *result; // sus deref
 }
 

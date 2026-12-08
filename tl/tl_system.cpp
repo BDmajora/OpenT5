@@ -2,7 +2,10 @@
 #include <stdio.h>
 
 
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
+#include <limits>
 #include <corecrt_malloc.h>
 #include <Windows.h>
 #include <Psapi.h>
@@ -26,7 +29,15 @@ void __cdecl tlSetSystemCallbacks(const tlSystemCallbacks *Callbacks)
 
 void __cdecl tlSetFileServerRootPC(const char *Path)
 {
-  strcpy(tlHostPrefix, Path);
+  const size_t length = Path ? strlen(Path) : 0;
+  if (length >= sizeof(tlHostPrefix))
+  {
+    tlWarning("File server root is too long.");
+    return;
+  }
+  if (length)
+    memcpy(tlHostPrefix, Path, length);
+  tlHostPrefix[length] = '\0';
 }
 
 void __cdecl tlMemFree(void *Ptr)
@@ -108,7 +119,7 @@ void __cdecl tlDebugPrint(const char *txt)
     OutputDebugStringA(txt);
 }
 
-void __cdecl tlVPrintf(const char *Format, char *args)
+void __cdecl tlVPrintf(const char *Format, va_list args)
 {
   char Work[512]; // [esp+0h] [ebp-204h] BYREF
 
@@ -185,7 +196,7 @@ void *__cdecl tlMemAlloc(unsigned int Size, unsigned int Align, unsigned int Fla
   if ( tlCurSystemCallbacks.MemAlloc )
     v4 = tlCurSystemCallbacks.MemAlloc(Size, v3, Flags);
   else
-    v4 = _aligned_malloc(Size, v3);
+    v4 = _aligned_malloc(Size, v3 ? v3 : alignof(std::max_align_t));
   v5 = v4;
   if ( (Flags & 2) == 0 && !v4 && Size )
     tlFatal("Memory allocation failed. %d bytes, %d align", Size, v3);
@@ -204,7 +215,7 @@ void *__cdecl tlMemRealloc(void *Ptr, unsigned int Size, unsigned int Align, uns
   if ( tlCurSystemCallbacks.MemRealloc )
     v5 = tlCurSystemCallbacks.MemRealloc(Ptr, Size, v4, Flags);
   else
-    v5 = _aligned_realloc(Ptr, Size, v4);
+    v5 = _aligned_realloc(Ptr, Size, v4 ? v4 : alignof(std::max_align_t));
   v6 = v5;
   if ( (Flags & 2) == 0 && !v5 && Size )
     tlFatal("Memory reallocation failed.");
@@ -213,23 +224,16 @@ void *__cdecl tlMemRealloc(void *Ptr, unsigned int Size, unsigned int Align, uns
 
 unsigned int __cdecl tlGetFreeMemory()
 {
-  unsigned int v0; // edi
-  unsigned int dwTotalPhys; // ebx
-  DWORD CurrentProcessId; // eax
-  HANDLE v3; // esi
-  _PROCESS_MEMORY_COUNTERS pmc; // [esp+Ch] [ebp-48h] BYREF
-  _MEMORYSTATUS stat; // [esp+34h] [ebp-20h] BYREF
+  MEMORYSTATUSEX status{};
+  status.dwLength = sizeof(status);
+  PROCESS_MEMORY_COUNTERS counters{};
+  if (!GlobalMemoryStatusEx(&status) || !GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+    return 0;
 
-  v0 = 0;
-  GlobalMemoryStatus(&stat);
-  dwTotalPhys = stat.dwTotalPhys;
-  GetCurrentProcess();
-  CurrentProcessId = GetCurrentProcessId();
-  v3 = OpenProcess(0x410u, 0, CurrentProcessId);
-  if ( GetProcessMemoryInfo(v3, &pmc, 40) )
-    v0 = dwTotalPhys - pmc.PeakWorkingSetSize;
-  CloseHandle(v3);
-  return v0;
+  if (status.ullTotalPhys <= counters.PeakWorkingSetSize)
+    return 0;
+  const auto available = status.ullTotalPhys - counters.PeakWorkingSetSize;
+  return static_cast<unsigned int>(std::min<ULONGLONG>(available, (std::numeric_limits<unsigned int>::max)()));
 }
 
 void *__cdecl tlScratchPadInit()
@@ -282,58 +286,54 @@ void tlWarning(const char *Format, ...)
     tlPrintf("%s", Work);
 }
 
-bool __cdecl tlReadFile(const char *FileName, tlFileBuf *File, unsigned int Align, unsigned int Flags)
+bool __cdecl tlReadFile(const char *fileName, tlFileBuf *file, unsigned int align, unsigned int flags)
 {
-  int v5; // eax
-  char v6; // cl
-  unsigned int v7; // eax
-  char *v8; // edi
-  char *i; // eax
-  HANDLE FileA; // eax
-  void *v12; // esi
-  unsigned int FileSize; // eax
-  unsigned __int8 *v14; // eax
-  unsigned int Size; // [esp-Ch] [ebp-21Ch]
-  DWORD bytesRead; // [esp+8h] [ebp-208h] BYREF
-  char Work[512]; // [esp+Ch] [ebp-204h] BYREF
+  if (!fileName || !*fileName || !file)
+    return false;
+  if (tlCurSystemCallbacks.ReadFile)
+    return tlCurSystemCallbacks.ReadFile(fileName, file, align, flags);
 
-  if ( tlCurSystemCallbacks.ReadFile )
-    return tlCurSystemCallbacks.ReadFile(FileName, File, Align, Flags);
-  if ( !strncmp(FileName, tlHostPrefix, strlen(tlHostPrefix)) )
+  char path[512];
+  const size_t rootLength = strlen(tlHostPrefix);
+  const size_t prefixLength = strncmp(fileName, tlHostPrefix, rootLength) == 0 ? 0 : rootLength;
+  const size_t fileNameLength = strlen(fileName);
+  if (fileNameLength >= sizeof(path) - prefixLength)
+    return false;
+  memcpy(path, tlHostPrefix, prefixLength);
+  memcpy(path + prefixLength, fileName, fileNameLength + 1);
+  std::replace(path, path + prefixLength + fileNameLength, '/', '\\');
+
+  const HANDLE handle = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_SEQUENTIAL_SCAN | FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE)
+    return false;
+
+  LARGE_INTEGER length{};
+  if (!GetFileSizeEx(handle, &length) || length.QuadPart < 0 ||
+      length.QuadPart > (std::numeric_limits<unsigned int>::max)())
   {
-    Work[0] = 0;
+    CloseHandle(handle);
+    return false;
   }
-  else
+
+  const auto size = static_cast<unsigned int>(length.QuadPart);
+  const auto buffer = static_cast<unsigned char *>(tlMemAlloc(size ? size : 1u, align, flags));
+  if (!buffer)
   {
-    v5 = 0;
-    do
-    {
-      v6 = tlHostPrefix[v5];
-      Work[v5++] = v6;
-    }
-    while ( v6 );
+    --tlMemAllocCounter;
+    CloseHandle(handle);
+    return false;
   }
-  v7 = strlen(FileName) + 1;
-  v8 = (char *)&bytesRead + 3;
-  while ( *++v8 )
-    ;
-  memcpy(v8, FileName, v7);
-  for ( i = Work; *i; ++i )
+
+  DWORD count = 0;
+  const BOOL ok = ReadFile(handle, buffer, size, &count, nullptr);
+  CloseHandle(handle);
+  if (!ok || count != size)
   {
-    if ( *i == 47 )
-      *i = 92;
+    tlMemFree(buffer);
+    return false;
   }
-  FileA = CreateFileA(Work, 0x80000000, 1u, 0, 3u, 0x8000080u, 0);
-  v12 = FileA;
-  if ( FileA == (HANDLE)-1 )
-    return 0;
-  FileSize = GetFileSize(FileA, 0);
-  File->Size = FileSize;
-  v14 = (unsigned __int8 *)tlMemAlloc(FileSize, Align, Flags);
-  Size = File->Size;
-  File->Buf = v14;
-  ReadFile(v12, v14, Size, &bytesRead, 0);
-  CloseHandle(v12);
-  return 1;
+
+  *file = {buffer, size, 0};
+  return true;
 }
-

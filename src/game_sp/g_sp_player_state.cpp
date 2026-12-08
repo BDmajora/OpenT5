@@ -12,6 +12,10 @@
 #include <server_mp/sv_main_mp.h>
 #include <bgame/bg_perks.h>
 #include <clientscript/cscr_vm.h>
+#include <database/t4/t4_convert.h>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 // zombies: SP names at 0x00B6DFE8, lookup 0x00584480. Preserve the exe's
 // "scavanger" spelling. MP's numeric perk bits have different meanings.
@@ -23,26 +27,55 @@ static const char *s_spPerkNames[] =
     "specialty_altmelee", "specialty_rof", "specialty_extraammo",
     "specialty_endurance", "specialty_deadshot", "specialty_additionalprimaryweapon"
 };
+static std::vector<std::string> s_legacyScriptPerks[ARRAY_COUNT(g_clients)];
 
 static unsigned int SP_PerkIndex(const char *name)
 {
     for (unsigned int i = 0; i < ARRAY_COUNT(s_spPerkNames); ++i)
         if (!I_stricmp(name, s_spPerkNames[i]))
             return i;
-    Scr_Error(va("Unknown perk: %s\n", name), false);
-    return 0;
+    return ARRAY_COUNT(s_spPerkNames);
 }
 
 bool G_SP_HasPerk(gclient_s *client, const char *name)
 {
+    const unsigned int index = SP_PerkIndex(name);
+    if (index >= ARRAY_COUNT(s_spPerkNames))
+    {
+        if (T4_ScriptCompatActive() && !I_strnicmp(name, "specialty_", 10))
+        {
+            const auto &perks = s_legacyScriptPerks[client - level.clients];
+            return std::any_of(perks.begin(), perks.end(), [name](const auto &perk) { return !I_stricmp(perk.c_str(), name); });
+        }
+        Scr_Error(va("Unknown perk: %s\n", name), false);
+        return false;
+    }
     // zombies: hasperk tests either of the two bits (SP 0x007D90B0).
-    return (G_SP_PlayerBuiltinState(client - level.clients).perks & (3u << (SP_PerkIndex(name) * 2))) != 0;
+    return (G_SP_PlayerBuiltinState(client - level.clients).perks & (3u << (index * 2))) != 0;
 }
 
 void G_SP_SetPerk(gclient_s *client, const char *name, bool enabled)
 {
+    const unsigned int index = SP_PerkIndex(name);
+    if (index >= ARRAY_COUNT(s_spPerkNames))
+    {
+        // Custom perks use the same script API to store map-defined effects.
+        // Their behavior is provided by the map's own scripts.
+        if (T4_ScriptCompatActive() && !I_strnicmp(name, "specialty_", 10))
+        {
+            auto &perks = s_legacyScriptPerks[client - level.clients];
+            const auto existing = std::find_if(perks.begin(), perks.end(), [name](const auto &perk) { return !I_stricmp(perk.c_str(), name); });
+            if (enabled && existing == perks.end())
+                perks.emplace_back(name);
+            else if (!enabled && existing != perks.end())
+                perks.erase(existing);
+            return;
+        }
+        Scr_Error(va("Unknown perk: %s\n", name), false);
+        return;
+    }
     // zombies: setperk / unsetperk update both PS and session (SP 0x007D8FF0 / 0x007D9170).
-    const unsigned int mask = 3u << (SP_PerkIndex(name) * 2);
+    const unsigned int mask = 3u << (index * 2);
     unsigned int &perks = G_SP_PlayerBuiltinState(client - level.clients).perks;
     unsigned int &sessionPerks = G_ClientSpExt(client).sessionPerks;
     if (enabled)
@@ -99,6 +132,11 @@ void G_SP_GetPerks(gclient_s *client)
             Scr_AddString(s_spPerkNames[i], SCRIPTINSTANCE_SERVER);
             Scr_AddArray(SCRIPTINSTANCE_SERVER);
         }
+    for (const auto &perk : s_legacyScriptPerks[client - level.clients])
+    {
+        Scr_AddString(perk.c_str(), SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    }
 }
 
 static SPPlayerBuiltinState s_playerState[ARRAY_COUNT(g_clients)];
@@ -115,6 +153,7 @@ void G_SP_ClearPlayerBuiltinState(gclient_s *client)
     const unsigned int clientNum = client - level.clients;
     iassert(clientNum < ARRAY_COUNT(g_clients));
     memset(&s_playerState[clientNum], 0, sizeof(s_playerState[clientNum]));
+    s_legacyScriptPerks[clientNum].clear();
     G_SP_ClearPlayerX1State(clientNum); // lane x1 side state
 }
 
@@ -123,6 +162,8 @@ void G_SP_ClearLevelBuiltinState()
     G_SP_ResetMissionFailed();
     G_SP_ClearSaveGameQueue();
     memset(s_playerState, 0, sizeof(s_playerState));
+    for (auto &perks : s_legacyScriptPerks)
+        perks.clear();
     s_disableGrenadeSuicide = false;
     G_SP_ClearLevelX1State(); // lane x1 side state
 }

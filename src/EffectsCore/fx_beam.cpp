@@ -345,7 +345,7 @@ void __cdecl FX_Beam_GenerateVerts(FxGenerateVertsCmd *cmd)
             tLen = step;
         }
 
-        baseArgs = (float4 *)R_GetCodeMeshArgs(argOffset);
+        baseArgs = (float4 *)R_GetCodeMeshArgs(argOffset); // audit:align-ok GfxBackEndData::codeMeshArgs is alignas(16)
         baseVerts = R_GetCodeMeshVerts(baseVertex);
         Vec3Cross(flatDelta.v, viewAxis.v, perpFlatDelta.v);
         perpFlatDelta.u[3] = 0;

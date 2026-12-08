@@ -1,6 +1,6 @@
 #pragma once
 
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 #include <database/database.h>
 #include <universal/fft.h>
 #include "r_gfx.h"
@@ -33,7 +33,7 @@ enum surfaceType_t : __int32
     SF_GLASS_MESH           = 0xF,
     SF_END_FX               = 0x10,
     SF_NUM_SURFACE_TYPES    = 0x10,
-    SF_FORCE_32_BITS        = 0xFFFFFFFF,
+    SF_FORCE_32_BITS        = -1,
 };
 
 enum GfxDepthRangeType : __int32
@@ -41,7 +41,7 @@ enum GfxDepthRangeType : __int32
                                         // ?R_ChangeDepthRange@@YAXPAUGfxCmdBufState@@W4GfxDepthRangeType@@@Z/r ...
     GFX_DEPTH_RANGE_SCENE     = 0x0,
     GFX_DEPTH_RANGE_VIEWMODEL = 0x2,
-    GFX_DEPTH_RANGE_FULL      = 0xFFFFFFFF,
+    GFX_DEPTH_RANGE_FULL      = -1,
 };
 
 enum MaterialVertexDeclType : __int32
@@ -116,7 +116,7 @@ struct MaterialStreamRouting // sizeof=0x2
 struct MaterialVertexStreamRouting // sizeof=0x68
 {                                                                             // XREF: MaterialVertexDeclaration/r
         MaterialStreamRouting data[16];
-        IDirect3DVertexDeclaration9 *decl[18];
+        GfxVertexLayoutObj *decl[18];
 };
 
 struct MaterialVertexDeclaration // sizeof=0x6C
@@ -138,7 +138,7 @@ struct __declspec(align(4)) GfxVertexShaderLoadDef // sizeof=0x8
 
 struct MaterialVertexShaderProgram // sizeof=0xC
 {                                                                             // XREF: MaterialVertexShader/r
-        IDirect3DVertexShader9 *vs;
+        GfxShaderObj *vs;
         GfxVertexShaderLoadDef loadDef;
 };
 
@@ -158,7 +158,7 @@ struct __declspec(align(4)) GfxPixelShaderLoadDef // sizeof=0x8
 
 struct MaterialPixelShaderProgram // sizeof=0xC
 {                                                                             // XREF: MaterialPixelShader/r
-        IDirect3DPixelShader9 *ps;
+        GfxShaderObj *ps;
         GfxPixelShaderLoadDef loadDef;
 };
 
@@ -232,7 +232,7 @@ struct MaterialTechniqueSet // sizeof=0x210
         unsigned __int16 techsetFlags;
         MaterialTechnique *techniques[130];
 };
-static_assert(sizeof(MaterialTechniqueSet) == 528);
+LAYOUT32_ASSERT(sizeof(MaterialTechniqueSet) == 528);
 
 struct __declspec(align(4)) GfxImageLoadDef // sizeof=0x10
 {
@@ -250,10 +250,10 @@ struct __declspec(align(4)) GfxImageLoadDef // sizeof=0x10
 
 union GfxTexture // sizeof=0x4
 {                                                                             // XREF: GfxImage/r
-        IDirect3DBaseTexture9 *basemap;
-        IDirect3DTexture9 *map;
-        IDirect3DVolumeTexture9 *volmap;
-        IDirect3DCubeTexture9 *cubemap;
+        GfxTextureObj *basemap;
+        GfxTextureObj *map;
+        GfxTextureObj *volmap;
+        GfxTextureObj *cubemap;
         GfxImageLoadDef *loadDef;
 };
 
@@ -394,7 +394,7 @@ struct Material // sizeof=0xC0
         };
         GfxStateBits *stateBitsTable;
 };
-static_assert(sizeof(Material) == 192);
+LAYOUT32_ASSERT(sizeof(Material) == 192);
 
 
 struct stream_source_info_t // sizeof=0x3
@@ -440,7 +440,7 @@ unsigned __int8 *__cdecl Material_Alloc(unsigned int size);
 void __cdecl Load_CreateMaterialPixelShader(GfxPixelShaderLoadDef *loadDef, MaterialPixelShader *mtlShader);
 void __cdecl Load_CreateMaterialVertexShader(GfxVertexShaderLoadDef *loadDef, MaterialVertexShader *mtlShader);
 void __cdecl Load_BuildVertexDecl(MaterialVertexDeclaration **mtlVertDecl);
-IDirect3DVertexDeclaration9 *__cdecl Material_BuildVertexDecl(
+GfxVertexLayoutObj *__cdecl Material_BuildVertexDecl(
                 const MaterialStreamRouting *routingData,
                 int streamCount,
                 const stream_source_info_t *sourceTable);
@@ -474,7 +474,6 @@ inline Material *Material_RegisterHandle(const char *name, int imgTrack)
     return Material_RegisterHandle((char *)name, imgTrack);
 }
 void __cdecl R_MaterialList_f();
-void __cdecl R_GetMaterialList(XAssetHeader header, char *data);
 int __cdecl R_GetMaterialMemory(Material *material);
 bool __cdecl R_MaterialCompare(const MaterialMemory &material0, const MaterialMemory &material1);
 void __cdecl R_MaterialEdit_f();
@@ -497,6 +496,10 @@ Material *__cdecl Material_Find(const char *name);
 void __cdecl Material_ReloadTextures(const Material *material);
 unsigned int __cdecl Material_LoadFile(const char *filename, int *file);
 bool __cdecl IsValidMaterialHandle(Material *const handle);
+// Hud icons embedded in text ("^" flip width height <4 bytes>) carry a 32-bit icon handle where the 32-bit build
+// stored the Material pointer, so the text layout is the same on every target. 0 is never a valid handle.
+unsigned int __cdecl Material_TextIconHandle(Material *material);
+Material *__cdecl Material_FromTextIcon(const char *iconBytes);
 int __cdecl GetCodeConst_GenericParam0();
 int __cdecl GetCodeConst_GenericParam1();
 int __cdecl GetCodeConst_GenericParam2();

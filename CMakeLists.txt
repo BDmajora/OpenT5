@@ -1,129 +1,172 @@
 cmake_minimum_required(VERSION 3.16)
 project(BO1Zombies)
 
-set(BIN_NAME "BO1Zombies")
+# This path is consumed only by the build. The engine opens the staged waw/ data.
+set(default_waw_data "$ENV{WAW_DIR}")
+if(NOT default_waw_data)
+    foreach(parent IN ITEMS "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
+        foreach(name IN ITEMS "Call of Duty World at War" "Call of Duty World At War")
+            if(IS_DIRECTORY "${parent}/${name}/main" AND IS_DIRECTORY "${parent}/${name}/zone")
+                set(default_waw_data "${parent}/${name}")
+                break()
+            endif()
+        endforeach()
+        if(default_waw_data)
+            break()
+        endif()
+    endforeach()
+endif()
+set(BO1_WAW_DATA_DIR "${default_waw_data}" CACHE PATH "World at War installation to use as build input")
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_GENERATOR_PLATFORM "WIN32")
+function(bo1_stage_world_at_war destination)
+    if(POLICY CMP0112)
+        cmake_policy(SET CMP0112 NEW)
+    endif()
+    if(NOT BO1_WAW_DATA_DIR)
+        return()
+    endif()
+    add_custom_target(bo1_stage_waw_data
+        COMMAND "${CMAKE_COMMAND}" "-Dsource=${BO1_WAW_DATA_DIR}" "-Ddestination=${destination}/waw"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageWorldAtWarAssets.cmake"
+        COMMENT "Staging World at War dependencies beside the game data"
+        VERBATIM
+    )
+    add_dependencies(BO1Zombies bo1_stage_waw_data)
+endfunction()
 
-set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
-set(TL_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/tl")
-set(DW_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/DemonWare")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    find_package(Threads REQUIRED)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        cmake_files.cmake tools/posix_build.py src/platform/posix_units.txt
+        data/main/playlists_sp.info
+    )
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/posix_build.py" --list
+        OUTPUT_VARIABLE portable_units RESULT_VARIABLE portable_list_status OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(NOT portable_list_status EQUAL 0)
+        message(FATAL_ERROR "Could not read the POSIX engine source list.")
+    endif()
+    string(REPLACE "\n" ";" portable_units "${portable_units}")
+    option(BUILD_TESTING "Build the standalone regression tests" OFF)
+    if(BUILD_TESTING)
+        add_subdirectory(src/gfx_rhi)
+    else()
+        add_subdirectory(src/gfx_rhi EXCLUDE_FROM_ALL)
+    endif()
+    if(NOT RHI_SDL)
+        message(FATAL_ERROR "The POSIX engine target requires RHI_SDL (its window provider).")
+    endif()
 
-include(cmake_files.cmake)
+    # portable_units includes the platform units in src/platform/posix_units.txt
+    add_executable(BO1Zombies ${portable_units})
+    set_target_properties(BO1Zombies PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")
+    install(TARGETS BO1Zombies RUNTIME DESTINATION bin)
+    bo1_stage_world_at_war("${CMAKE_BINARY_DIR}/bin")
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/bin/waw" DESTINATION bin OPTIONAL)
 
-# phys_gjk.cpp specific flag (experimental)
-set_source_files_properties(
-    "${SRC_DIR}/physics/phys_gjk.cpp"
-    PROPERTIES
-    COMPILE_OPTIONS "/arch:IA32"
-)
+    set(default_game_data "${CMAKE_CURRENT_SOURCE_DIR}/../Call of Duty - Black Ops")
+    if(NOT IS_DIRECTORY "${default_game_data}")
+        set(default_game_data "")
+    endif()
+    set(BO1_GAME_DATA_DIR "${default_game_data}" CACHE PATH "Black Ops game data to stage beside the Linux executable")
+    if(BO1_GAME_DATA_DIR)
+        add_custom_target(bo1_stage_linux_assets
+            COMMAND "${CMAKE_COMMAND}"
+                "-Dsource=${BO1_GAME_DATA_DIR}" "-Ddestination=${CMAKE_BINARY_DIR}/bin"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageLinuxAssets.cmake"
+            COMMENT "Staging Black Ops data beside the Linux executable"
+            VERBATIM
+        )
+        add_dependencies(BO1Zombies bo1_stage_linux_assets)
+    endif()
 
-# ----- Preprocessor Defines -----
-# Common to both Debug and Release
-target_compile_definitions(BO1Zombies PUBLIC
-    WIN32
-    _CONSOLE
-    BO1_MP
-    _CRT_SECURE_NO_WARNINGS
-    _WINSOCK_NO_DEPRECATED_NO_WARNINGS
-)
-# Debug-only
-target_compile_definitions(BO1Zombies PUBLIC
-    $<$<CONFIG:Debug>:_DEBUG>
-    $<$<CONFIG:Debug>:TRACY_ENABLE>
-    $<$<CONFIG:Debug>:TRACY_ON_DEMAND>
-)
-# Release-only
-target_compile_definitions(BO1Zombies PUBLIC
-    $<$<CONFIG:Release>:NDEBUG>
-)
+    # Black Ops II maps (src/database/t6): the build reads the Black Ops II install, never the game. bo1_t6_stage
+    # (tools/t6_stage.cpp) decrypts the zones the maps need and converts their textures into bin/bo2/ (zone/*.t6z,
+    # images/*.iwi); the engine loads only that. Rewritten when a source zone changes.
+    set(default_bo2_data "$ENV{BO2_DIR}")
+    if(NOT default_bo2_data)
+        foreach(name IN ITEMS "Call of Duty Black Ops II" "Call of Duty - Black Ops II")
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../${name}/zone/all")
+                set(default_bo2_data "${CMAKE_CURRENT_SOURCE_DIR}/../${name}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    set(BO1_BO2_DATA_DIR "${default_bo2_data}" CACHE PATH "Black Ops II installation the build converts maps from")
+    if(IS_SYMLINK "${CMAKE_BINARY_DIR}/bin/bo2")
+        file(REMOVE "${CMAKE_BINARY_DIR}/bin/bo2") # earlier builds linked the install here
+    endif()
+    if(BO1_BO2_DATA_DIR AND IS_DIRECTORY "${BO1_BO2_DATA_DIR}/zone/all")
+        file(GLOB bo1_zlib_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/zlib/*.c")
+        list(FILTER bo1_zlib_sources EXCLUDE REGEX "gzio\\.c$")
+        add_executable(bo1_t6_stage
+            tools/t6_stage.cpp
+            src/database/t6/t6_fastfile.cpp
+            src/database/t6/t6_zone.cpp
+            src/database/t6/t6_ipak.cpp
+            src/minilzo/minilzo.cpp
+            ${bo1_zlib_sources}
+        )
+        target_include_directories(bo1_t6_stage PRIVATE src src/database/t6)
+        target_compile_features(bo1_t6_stage PRIVATE cxx_std_20)
+        set_target_properties(bo1_t6_stage PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools")
+        add_custom_target(bo1_stage_bo2
+            COMMAND bo1_t6_stage "${BO1_BO2_DATA_DIR}" "${CMAKE_BINARY_DIR}/bin/bo2"
+            COMMENT "Converting Black Ops II maps into bin/bo2"
+            VERBATIM
+        )
+        add_dependencies(BO1Zombies bo1_stage_bo2)
+    endif()
 
-# ----- Include directories -----
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs")
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtomcrypt-1.17/src/headers")
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtommath-1.0")
-target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libvpx-1.5.0/include")
-# DXSDK_DIR: the June 2010 DirectX SDK root (Include/, Lib/x86/). Defaults to its installer's path;
-# pass -DDXSDK_DIR=<dir> to use an extracted copy instead.
-set(DXSDK_DIR "C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)" CACHE PATH "June 2010 DirectX SDK root")
-target_include_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Include")
+    # The port's own data (data/main/: front-end pages, playlists) goes to main/ next to the executable, and the bundled
+    # mods to mods/ (custom maps and mods are found there and in <profile>/mods; see src/qcommon/com_custommaps.h).
+    # copy_directory merges: files a player added to bin/mods or bin/main stay.
+    add_custom_target(bo1_stage_port_data ALL
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data/main" "${CMAKE_BINARY_DIR}/bin/main"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/mods" "${CMAKE_BINARY_DIR}/bin/mods"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin/usermaps"
+        COMMENT "Copying data/main/ and mods/ beside the Linux executable"
+        VERBATIM
+    )
+    add_dependencies(BO1Zombies bo1_stage_port_data)
 
-# ----- Library directories -----
-target_link_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Lib/x86")
-target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libvpx-1.5.0")
-target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/steam/redistributable_bin")
-target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/binklib")
-target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/nvapi")
+    # Keep the offline playlist defaults available when only the executable is installed.
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/data/main/playlists_sp.info" zombie_playlist)
+    file(CONFIGURE OUTPUT bo1_zombie_playlist.h CONTENT
+        "inline constexpr char bo1_zombie_playlist[] = R\"playlist(@zombie_playlist@)playlist\";\n"
+        @ONLY
+    )
+    target_compile_features(BO1Zombies PRIVATE c_std_11 cxx_std_20)
+    target_compile_definitions(BO1Zombies PRIVATE BO1_MP BO1_POSIX BO1_POSIX_SDL BO1_EMBED_ZOMBIE_PLAYLIST LTM_DESC LTC_NO_ASM)
+    target_compile_options(BO1Zombies PRIVATE
+        -include "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/pcompat.h"
+        -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks
+        $<$<CONFIG:Release>:-O1>
+        $<$<COMPILE_LANG_AND_ID:C,Clang>:-Wno-incompatible-pointer-types;-Wno-incompatible-function-pointer-types;-Wno-implicit-function-declaration;-Wno-int-conversion>
+        $<$<COMPILE_LANG_AND_ID:CXX,Clang>:-Wno-c++11-narrowing;-Werror=int-to-pointer-cast>
+        $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fpermissive;-Wno-narrowing>
+    )
+    target_include_directories(BO1Zombies PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" src/platform/posix/include . src src/libs
+        src/libs/libtomcrypt-1.17/src/headers src/libs/libtommath-1.0 src/libs/libvpx-1.5.0/include
+    )
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|i.86)$")
+        find_path(BO1_SIMDE_INCLUDE_DIR simde/x86/sse4.1.h REQUIRED)
+        target_include_directories(BO1Zombies PRIVATE "${BO1_SIMDE_INCLUDE_DIR}")
+    endif()
+    target_link_libraries(BO1Zombies PRIVATE rhi Threads::Threads ${CMAKE_DL_LIBS})
 
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /MT  /O2 /MP /W3 ${MSVC_WARNING_DISABLES} /permissive")
-set(CMAKE_CXX_FLAGS_DEBUG   "${CMAKE_CXX_FLAGS_DEBUG} /MTd /Od /MP /W3 ${MSVC_WARNING_DISABLES} /permissive")
-
-if (MSVC AND WIN32 AND NOT MSVC_VERSION VERSION_LESS 142)
-    target_link_options(BO1Zombies PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL>)
-    target_compile_options(BO1Zombies PRIVATE $<$<CONFIG:Debug>:/ZI>)
-
-    set(CMAKE_CXX_FLAGS_DEBUG           "${CMAKE_CXX_FLAGS_DEBUG} /SAFESEH:NO")
-    set(CMAKE_EXE_LINKER_FLAGS_DEBUG    "${CMAKE_EXE_LINKER_FLAGS_DEBUG} /SAFESEH:NO")
-    set(CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG} /SAFESEH:NO")
-    set(CMAKE_MODULE_LINKER_FLAGS_DEBUG "${CMAKE_MODULE_LINKER_FLAGS_DEBUG} /SAFESEH:NO")
+    # Standalone layout / portability tests (tests/layout, tests/physics, tests/audit). enable_testing() is
+    # directory scoped, so CTest is included here as well as in src/gfx_rhi.
+    include(CTest)
+    if(BUILD_TESTING)
+        add_subdirectory(tests)
+    endif()
+    return()
 endif()
 
-# ----- Links -----
-target_link_libraries(BO1Zombies PUBLIC
-    steam_api.lib
-    binkw32.lib
-    nvapi.lib
-    d3d9.lib
-    ws2_32.lib
-    dxguid.lib
-    dsound.lib
-    winmm.lib
-    xinput.lib
-    xapobase.lib
-    dxerr.lib
-    libvpx.lib
-    # June-2010 DirectX SDK libs (xapobase, dxerr) reference pre-VS2015 CRT
-    # symbols (_vsnprintf, etc.) that the modern UCRT no longer exports.
-    # legacy_stdio_definitions.lib provides shims so those static libs link.
-    legacy_stdio_definitions.lib
-)
-# ----- Debug Links -----
-target_link_libraries(BO1Zombies PUBLIC $<$<CONFIG:Debug>:d3dx9d.lib>)
-# ----- Release Links -----
-target_link_libraries(BO1Zombies PUBLIC $<$<CONFIG:Release>:d3dx9.lib>)
-target_link_options(BO1Zombies PRIVATE /machine:x86)
-
-# ----- Linker Options -----
-# /DYNAMICBASE:NO - Turning this off causes directx to crash "directx has encountered an unrecoverable error". 
-# /LARGEADDRESSAWARE - for convenience (4gb)
-# /DEBUG - PDB for both configs 
-target_link_options(BO1Zombies PRIVATE /DYNAMICBASE:NO /LARGEADDRESSAWARE /DEBUG)
-
-set_target_properties(BO1Zombies PROPERTIES WIN32_EXECUTABLE TRUE)
-
-# Set the VS debugger's working directory to the build-output dir for whichever config is active 
-set_target_properties(BO1Zombies PROPERTIES
-    VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>"
-)
-
-# Mods live apart from the base game: mods/<name>/ is copied next to the exe on every build and is only
-# loaded with +set fs_game mods/<name> (see mods/sandbox/README.md), or several at once with +set fs_mods "a b c"
-# (mods/_stack/maps/_modstack.gsc). Without fs_game / fs_mods nothing in it is read.
-add_custom_target(copy_mods ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/mods" "${CMAKE_BINARY_DIR}/$<CONFIG>/mods"
-    COMMENT "Copying mods/ to the run folder")
-
-# Base-game data files the install does not carry (data/main/ -> main/ next to the exe), e.g. playlists_sp.info,
-# the offline stand-in for the retail online WAD entry (see BG_SetZombieExternalDvars in src/bgame/bg_misc.cpp).
-add_custom_target(copy_base_data ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data/main" "${CMAKE_BINARY_DIR}/$<CONFIG>/main"
-    COMMENT "Copying data/main/ to the run folder")
-
-# Keep the build machine's folder out of the binary: source paths in asserts are trimmed to the project and the
-# PDB is referenced by file name only.
-file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" BO1_SOURCE_DIR_NATIVE)
-target_compile_options(BO1Zombies PRIVATE "/d1trimfile:${BO1_SOURCE_DIR_NATIVE}")
-target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:%_PDB%")
+# The old 32-bit MSVC target (Direct3D 9, June 2010 DirectX SDK, /machine:x86) is gone with the Direct3D code it
+# linked. Every platform builds the portable engine above; Windows and ReactOS draw with Vulkan or OpenGL.
+message(FATAL_ERROR "Only the portable engine target exists. A Windows build reuses it with the Vulkan and OpenGL "
+    "backends; configure on Linux, or wire the Windows toolchain into the portable branch above.")

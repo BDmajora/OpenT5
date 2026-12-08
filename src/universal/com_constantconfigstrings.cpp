@@ -1,5 +1,6 @@
 #include "com_constantconfigstrings.h"
 #include "com_stringtable.h"
+#include <database/database.h>
 #include <qcommon/common.h>
 #include <qcommon/com_gamemodes.h>
 #include <stdlib.h>
@@ -90,19 +91,12 @@ int __cdecl CCS_GetChecksum()
     return configStringTableChecksum;
 }
 
-char __cdecl CCS_ShouldLoadConstConfigStrings(int party)
-{
-    if ( Com_GameMode_IsOnlineGame() && party )
-        return 1;
-    else
-        return 1;
-}
-
 void __cdecl CCS_LoadConstantConfigStrings(const char *mapname, const char *gametype)
 {
     char filename[256]; // [esp+0h] [ebp-108h] BYREF
-    const char *dir; // [esp+104h] [ebp-4h]
 
+    // These levels exchange config strings directly through the game-state message.
+    // Both peers use the map name from that message to select the same table policy.
     if ( !mapname
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_constantconfigstrings.cpp",
@@ -122,6 +116,11 @@ void __cdecl CCS_LoadConstantConfigStrings(const char *mapname, const char *game
                     "gametype") )
     {
         __debugbreak();
+    }
+    if ( !mapname || !gametype || Com_IsZombieMap(mapname) || Com_IsSPFrontEndLevel(mapname) )
+    {
+        CCS_ClearConstantConfigStrings();
+        return;
     }
     if ( !*mapname
         && !Assert_MyHandler(
@@ -143,9 +142,20 @@ void __cdecl CCS_LoadConstantConfigStrings(const char *mapname, const char *game
     {
         __debugbreak();
     }
-    dir = "mp";
-    Com_sprintf(filename, 0x100u, "%s/configStrings/configStrings_pc_%s_%s.csv", "mp", mapname, gametype);
-    StringTable_GetAsset(filename, (XAssetHeader *)&configStringTable);
+    if (!*mapname || !*gametype)
+    {
+        CCS_ClearConstantConfigStrings();
+        return;
+    }
+    Com_sprintf(filename, sizeof(filename), "mp/configStrings/configStrings_pc_%s_%s.csv", mapname, gametype);
+    XAssetHeader asset{};
+    StringTable_GetAsset(filename, &asset);
+    configStringTable = asset.stringTable;
+    if (!configStringTable)
+    {
+        CCS_ClearConstantConfigStrings();
+        return;
+    }
     configStringTableChecksum = StringTable_Checksum(configStringTable, 0);
     Com_DPrintf(30, "CCS: CCS_LoadConstantConfigStrings %s: %d\n", filename, configStringTableChecksum);
 }

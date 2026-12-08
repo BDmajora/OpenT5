@@ -1,4 +1,5 @@
 #include "snd_stream.h"
+#include <database/db_layout_tables.h>
 #include <qcommon/threads.h>
 #include <universal/physicalmemory.h>
 #include <tl/tl_system.h>
@@ -6,6 +7,7 @@
 #include <Windows.h>
 #include <qcommon/common.h>
 #include <universal/com_files.h>
+#include <limits>
 
 char *g_snd_stream_buffer;
 snd_stream *g_snd_streams;
@@ -78,7 +80,7 @@ void __cdecl Snd_StreamInit()
             "C:\\projects_pc\\cod\\codsrc\\src\\sound\\snd_stream.cpp",
             247);
         g_snd_streams = (snd_stream *)_PMem_Alloc(
-            0xFA0u,
+            10 * sizeof(snd_stream),
             0x80u,
             4u,
             1u,
@@ -86,7 +88,7 @@ void __cdecl Snd_StreamInit()
             "C:\\projects_pc\\cod\\codsrc\\src\\sound\\snd_stream.cpp",
             254);
         g_snd_buffers = (snd_buffer *)_PMem_Alloc(
-            0x15E0u,
+            20 * sizeof(snd_buffer),
             0x80u,
             4u,
             1u,
@@ -290,7 +292,7 @@ void __cdecl Snd_StreamOpen(
         {
             __debugbreak();
         }
-        Snd_StreamLoadHeader(s, s->prime_data, filename, 0);
+        Snd_StreamLoadHeader(s, s->prime_data, filename, s->prime_size, 0);
         if ( s->error )
         {
             s->error = 0;
@@ -927,10 +929,10 @@ void __cdecl Snd_StreamReleaseWindow(unsigned int index, char *data)
     }
     for ( i = 0; i < 3; ++i )
     {
-        if ( !_InterlockedCompareExchange(
-                        (volatile unsigned __int32 *)&g_snd_streams[index].window_return[i],
-                        (signed __int32)data,
-                        0) )
+        if ( !InterlockedCompareExchangePointer(
+                        (char *volatile *)&g_snd_streams[index].window_return[i],
+                        (char *)data,
+                        (char *)0) )
         {
             Sys_WakeStream();
             return;
@@ -1084,38 +1086,38 @@ void __cdecl Snd_StreamReleaseProcess(unsigned int index)
     }
 }
 
-void __cdecl Snd_StreamLoadHeader(snd_stream *s, char *data, const char *filename, unsigned int file_size)
+void __cdecl Snd_StreamLoadHeader(snd_stream *s, char *data, const char *filename, unsigned int available, unsigned int file_size)
 {
-    unsigned int size; // [esp+8h] [ebp-4h]
-
     if ( s->have_header
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\sound\\snd_stream.cpp", 957, 0, "%s", "!s->have_header") )
     {
         __debugbreak();
     }
-    memcpy(&s->header, data, sizeof(s->header));
-    s->header.seek_table = (unsigned int *)(data + 56);
+    constexpr unsigned int streamHeaderSize = 2096;
+    constexpr unsigned int diskAssetSize = DbLayoutOf<snd_asset>::size32;
+    if ( available < streamHeaderSize )
+    {
+        Com_PrintError(9, "### Invalid file (short header) %s\n", filename);
+        s->error = 1;
+        return;
+    }
+    DB_ExpandRecords(DB_LayoutOf<snd_asset>(), reinterpret_cast<unsigned char *>(&s->header),
+                     reinterpret_cast<const unsigned char *>(data), 1);
+    s->header.seek_table = reinterpret_cast<unsigned int *>(data + diskAssetSize);
+    s->header.data = nullptr;
     s->have_header = 1;
     if ( s->looping == ((s->header.flags & 1) != 0) )
     {
-        if ( s->header.version == 1 )
+        if ( s->header.version == 1 && s->header.header_size == streamHeaderSize
+            && s->header.seek_table_count <= (streamHeaderSize - diskAssetSize) / sizeof(unsigned int) )
         {
-            if ( s->header.header_size != 2096
-                && !Assert_MyHandler(
-                            "C:\\projects_pc\\cod\\codsrc\\src\\sound\\snd_stream.cpp",
-                            977,
-                            0,
-                            "%s",
-                            "SND_STREAM_HEADER_SIZE == s->header.header_size") )
-            {
-                __debugbreak();
-            }
-            size = s->header.data_size + 2096;
+            const uint64_t streamLength = static_cast<uint64_t>(s->header.data_size) + streamHeaderSize;
+            uint64_t size = streamLength;
             if ( s->looping && s->header.data_size > 0x106000 )
                 size += (536576 - size % 0x83000) % 0x83000;
-            if ( !file_size || size == file_size || s->error )
+            if ( size <= UINT32_MAX && (!file_size || size == file_size || s->error) )
             {
-                s->stream_length = s->header.data_size + 2096;
+                s->stream_length = static_cast<unsigned int>(streamLength);
             }
             else
             {
@@ -1412,7 +1414,7 @@ bool __cdecl Snd_StreamSetRequest(snd_stream *s, snd_stream_request *r)
             s->buffers[0] = r->buffer;
         s->read = r->buffer->data_size + r->buffer->offset_in_file;
         if ( !s->have_header && !s->prime_size )
-            Snd_StreamLoadHeader(s, r->buffer->data, r->buffer->filename, r->buffer->file_size);
+            Snd_StreamLoadHeader(s, r->buffer->data, r->buffer->filename, r->buffer->data_size, r->buffer->file_size);
         //scoped_performance_error::test(&v6, "");
         v6.test("");
     }
@@ -1584,7 +1586,14 @@ char __cdecl Snd_FileOpen(const char *filename, snd_stream_file *file)
     FS_FOpenFileRead(filename, &file->handle);
     if ( !file->handle )
         return 0;
-    file->size = FS_filelength(file->handle);
+    const int length = FS_filelength(file->handle);
+    if ( length < 0 )
+    {
+        FS_FCloseFile(file->handle);
+        file->handle = 0;
+        return 0;
+    }
+    file->size = static_cast<unsigned int>(length);
     return 1;
 }
 
@@ -1592,7 +1601,13 @@ char __cdecl Snd_FileRead(snd_stream_file *file, unsigned int offset, unsigned i
 {
     DWORD LastError; // eax
 
-    FS_Seek(file->handle, offset + LODWORD(file->base_offset), 2);
+    constexpr auto maxOffset = static_cast<unsigned int>((std::numeric_limits<int>::max)());
+    if ( offset > maxOffset || file->base_offset > maxOffset - offset ||
+         FS_Seek(file->handle, static_cast<int>(file->base_offset + offset), 2) != 0 )
+    {
+        Com_PrintError(9, "### could not seek file %s to offset %u\n", file->filename, offset);
+        return 0;
+    }
     if (FS_Read(data, size, file->handle) == size)
         return 1;
     LastError = GetLastError();

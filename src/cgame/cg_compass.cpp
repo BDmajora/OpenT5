@@ -1855,7 +1855,7 @@ void __cdecl CG_UpdateEnemyScramblerAlpha(int localClientNum)
     enemyScramblerAlpha = 0.0f;
     enemy = 0;
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-    if ( cgameGlob->closestEnemyScrambler && ((*((unsigned int *)cgameGlob->closestEnemyScrambler + 201) >> 1) & 1) != 0 )
+    if ( cgameGlob->closestEnemyScrambler && ((cgameGlob->closestEnemyScrambler->flagBits >> 1) & 1) != 0 )
     {
         if ( (cgameGlob->closestEnemyScrambler->nextState.faction.iHeadIconTeam & 3) != cgameGlob->bgs.clientinfo[cgameGlob->clientNum].team
             || (cgameGlob->closestEnemyScrambler->nextState.faction.iHeadIconTeam & 3) == 0
@@ -2928,7 +2928,7 @@ void    CG_CompassDrawTickertape(
         tapeRotation = color[1];
         v47 = *((unsigned int *)color + 2);
         colorMod[0] = colorMod[1];
-        tapeLeft = compassPartialType->current.value;
+        tapeLeft = compassPartialType->current.value; // audit:dvar-ok bits, tested with LODWORD below
         if ( !LODWORD(tapeLeft) )
         {
             LODWORD(tapeRight) = COERCE_UNSIGNED_INT(*(float *)(LODWORD(colorMod[2]) + 373716) - *(float *)(LODWORD(colorMod[2]) + 388504)) ^ _mask__NegFloat_;
@@ -3095,7 +3095,7 @@ void CG_CompassDrawTickertape(
         fade
     };
 
-    if (compassPartialType->current.value != 0)
+    if (compassPartialType->current.integer != 0)
         return;
 
     /* yaw setup */

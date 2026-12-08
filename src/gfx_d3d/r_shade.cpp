@@ -1,12 +1,55 @@
 #include "r_shade.h"
 #include "r_state.h"
 #include "r_dvars.h"
+#include "r_scene.h"
 #include "rb_logfile.h"
 #include "rb_shade.h"
 #include "r_water.h"
+#include "r_draw_shadowablelight.h"
 #include <universal/profile.h>
+#include <algorithm>
 
 bool Use_R_SetVertexShaderConstantFromCode_New = true;
+
+static unsigned int R_CodeConstantVersionIndex(unsigned int index)
+{
+    if (index == CONST_SRC_CODE_T4_FOG_COLOR)
+        return CONST_SRC_CODE_FOG_COLOR;
+    if (index == CONST_SRC_CODE_T4_SKY_FOG)
+        return CONST_SRC_CODE_T4_FOG;
+    if (index == CONST_SRC_CODE_T4_LIGHT_SPOTFACTORS)
+        return CONST_SRC_CODE_LIGHT_POSITION; // R_SetLightProperties dirties it with every light
+    return index;
+}
+
+static const float *R_GetShaderCodeConstant(GfxCmdBufContext context, unsigned int index, float (&legacyValue)[4])
+{
+    if (index == CONST_SRC_CODE_T4_SKY_FOG)
+    {
+        const float *fogConsts = R_GetCodeConstant(context, CONST_SRC_CODE_T4_FOG);
+        const GfxFog &fog = context.source->input.data->fogSettings;
+        // The sky shader casts a long ray through its eye-centered dome. Use the fog's base density
+        // as the upper limit so ground-level height fog affects the scene without obscuring the dome.
+        const float skyDensity = std::min(fogConsts[2], fog.density);
+        legacyValue[0] = fogConsts[0];
+        legacyValue[1] = fogConsts[1];
+        legacyValue[2] = skyDensity;
+        legacyValue[3] = skyDensity * fog.fogStart;
+        return legacyValue;
+    }
+    if (index == CONST_SRC_CODE_T4_LIGHT_SPOTFACTORS)
+        return R_T4LightSpotFactors(context.source);
+    if (index != CONST_SRC_CODE_T4_FOG_COLOR)
+        return R_GetCodeConstant(context, index);
+
+    // The legacy shader reads RGB directly. The scene stores a normalized
+    // tint and a separate intensity, which the native shader combines itself.
+    const float *color = R_GetCodeConstant(context, CONST_SRC_CODE_FOG_COLOR);
+    for (int channel = 0; channel < 3; ++channel)
+        legacyValue[channel] = color[channel] * color[3];
+    legacyValue[3] = 1.0f;
+    return legacyValue;
+}
 
 
 void __cdecl R_SetupPassPerPrimArgs(GfxCmdBufContext context)
@@ -36,41 +79,25 @@ void __cdecl R_SetPassShaderPrimArguments(const GfxCmdBufContext context, unsign
 
 void __cdecl R_SetVertexShaderConstantFromCode_Old(GfxCmdBufContext context, const MaterialShaderArgument *routingData)
 {
-    const char *v2; // eax
     const char *v3; // eax
     unsigned int rowCount; // [esp+30h] [ebp-28h]
     const float *v5; // [esp+34h] [ebp-24h]
     unsigned int dest; // [esp+38h] [ebp-20h]
-    IDirect3DDevice9 *device; // [esp+3Ch] [ebp-1Ch]
-    int hr; // [esp+44h] [ebp-14h]
     GfxCmdBufContext source; // [esp+4Ch] [ebp-Ch] BYREF
     const float *data; // [esp+54h] [ebp-4h]
 
     if ( !R_IsVertexShaderConstantUpToDate(context, routingData) )
     {
         source = context;
-        if ( routingData->u.codeConst.index < 0xC5u )
-            data = (const float *)R_GetCodeConstant(source, routingData->u.codeConst.index);
+        float legacyColor[4];
+        if ( R_CodeConstantVersionIndex(routingData->u.codeConst.index) < CONST_SRC_FIRST_CODE_MATRIX )
+            data = R_GetShaderCodeConstant(source, routingData->u.codeConst.index, legacyColor);
         else
             data = (const float *)R_GetCodeMatrix(source.source, routingData->u.codeConst.index, routingData->u.codeConst.firstRow);
         rowCount = routingData->u.codeConst.rowCount;
         v5 = data;
         dest = routingData->dest;
-        device = context.state->prim.device;
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("device->SetVertexShaderConstantF( dest, data, rowCount )\n");
-        hr = device->SetVertexShaderConstantF(dest, v5, rowCount);
-        if ( hr < 0 )
-        {
-            ++g_disableRendering;
-            v2 = R_ErrorDescription(hr);
-            Com_Error(
-                ERR_FATAL,
-                "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetVertexShaderConstantF( dest, data, "
-                "rowCount ) failed: %s\n",
-                123,
-                v2);
-        }
+        Gfx_SetVertexConstants(dest, v5, rowCount);
         if ( r_logFile->current.integer )
         {
             while ( rowCount )
@@ -107,7 +134,7 @@ char __cdecl R_IsVertexShaderConstantUpToDate(GfxCmdBufContext context, const Ma
     {
         __debugbreak();
     }
-    if ( routingData->u.codeConst.index < 0xC5u )
+    if ( R_CodeConstantVersionIndex(routingData->u.codeConst.index) < CONST_SRC_FIRST_CODE_MATRIX )
         return R_IsShaderConstantUpToDate(
                          context.source,
                          (GfxShaderConstantState *)&context.state->vertexShaderConstState[routingData->dest],
@@ -157,7 +184,7 @@ bool __cdecl R_IsShaderConstantUpToDate(
     iassert(source);
 
     newState.fields.codeConst = routingData->u.codeConst;
-    newState.fields.version = source->constVersions[routingData->u.codeConst.index];
+    newState.fields.version = source->constVersions[R_CodeConstantVersionIndex(routingData->u.codeConst.index)];
 
     if (constant->packed == newState.packed)
         return true;
@@ -172,15 +199,8 @@ void __cdecl R_SetVertexShaderConstantFromCode_New(
     const GfxCmdBufContext context,
     const MaterialShaderArgument *routingData)
 {
-    const char *v2; // eax
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v5; // eax
     //$26AC422158757CD6FC73CEC8E4188A45 *CodeConstant; // [esp+40h] [ebp-6Ch]
     unsigned int dest; // [esp+44h] [ebp-68h]
-    IDirect3DDevice9 *device; // [esp+48h] [ebp-64h]
-    int v11; // [esp+50h] [ebp-5Ch]
-    int hr; // [esp+68h] [ebp-44h]
     unsigned int rowLoop; // [esp+70h] [ebp-3Ch]
     unsigned __int64 packed; // [esp+74h] [ebp-38h]
     unsigned __int64 *constant; // [esp+80h] [ebp-2Ch]
@@ -196,36 +216,24 @@ void __cdecl R_SetVertexShaderConstantFromCode_New(
     index = routingData->u.codeConst.index;
     codeConstBits = (unsigned __int64)routingData->u.codeSampler << 32;
     
-    if (index < CONST_SRC_FIRST_CODE_MATRIX)
+    const unsigned int versionIndex = R_CodeConstantVersionIndex(index);
+    if (versionIndex < CONST_SRC_FIRST_CODE_MATRIX)
     {
         iassert(routingData->u.codeConst.rowCount == 1);
 
         //packed = context.source->constVersions[index + 24] | codeConstBits;
-        packed = context.source->constVersions[index] | codeConstBits;
+        packed = context.source->constVersions[versionIndex] | codeConstBits;
         if (*constant != packed)
         {
             *constant = packed;
             rowCount = 1;
-            data = R_GetCodeConstant(context, index);
+            float legacyColor[4];
+            data = R_GetShaderCodeConstant(context, index, legacyColor);
             dest = routingData->dest;
-            device = context.state->prim.device;
 
 
-            if (r_logFile && r_logFile->current.integer)
-                RB_LogPrint("device->SetVertexShaderConstantF( dest, data, rowCount )\n");
 
-            v11 = device->SetVertexShaderConstantF(dest, data, rowCount);
-            if (v11 < 0)
-            {
-                ++g_disableRendering;
-                v4 = R_ErrorDescription(v11);
-                Com_Error(
-                    ERR_FATAL,
-                    "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetVertexShaderConstantF( dest, data"
-                    ", rowCount ) failed: %s\n",
-                    123,
-                    v4);
-            }
+            Gfx_SetVertexConstants(dest, data, rowCount);
 
             if (r_logFile->current.integer)
             {
@@ -264,20 +272,7 @@ void __cdecl R_SetVertexShaderConstantFromCode_New(
             data = R_GetCodeMatrix(context.source, index, routingData->u.codeConst.firstRow);
             dest = routingData->dest;
 
-            if (r_logFile && r_logFile->current.integer)
-                RB_LogPrint("device->SetVertexShaderConstantF( dest, data, rowCount )\n");
-            hr = context.state->prim.device->SetVertexShaderConstantF(dest, data, rowCount);
-            if (hr < 0)
-            {
-                ++g_disableRendering;
-                v2 = R_ErrorDescription(hr);
-                Com_Error(
-                    ERR_FATAL,
-                    "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetVertexShaderConstantF( dest, data"
-                    ", rowCount ) failed: %s\n",
-                    123,
-                    v2);
-            }
+            Gfx_SetVertexConstants(dest, data, rowCount);
 
             if (r_logFile->current.integer)
             {
@@ -416,39 +411,17 @@ void __cdecl R_SetPixelShaderConstantFromLiteral(GfxCmdBufState *state, unsigned
     }
     LODWORD(state->pixelShaderConstState[dest]) = -1;
     HIDWORD(state->pixelShaderConstState[dest]) = -1;
-    R_HW_SetPixelShaderConstant(state->prim.device, dest, literal, 1u);
+    R_HW_SetPixelShaderConstant(dest, literal, 1u);
 }
 
 void __cdecl R_HW_SetPixelShaderConstant(
-                IDirect3DDevice9 *device,
                 unsigned int dest,
                 const float *data,
                 unsigned int rowCount)
 {
-    const char *v4; // eax
-    int hr; // [esp+4h] [ebp-4h]
 
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetPixelShaderConstantF( dest, data, rowCount )\n");
 
-    hr = device->SetPixelShaderConstantF(dest, data, rowCount);
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, unsigned int, const float *, unsigned int))device->SetPixelShaderConstantF)(
-    //             device,
-    //             device,
-    //             dest,
-    //             data,
-    //             rowCount);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetPixelShaderConstantF( dest, data, row"
-            "Count ) failed: %s\n",
-            158,
-            v4);
-    }
+    Gfx_SetPixelConstants(dest, data, rowCount);
 }
 
 int __cdecl R_IsPixelShaderConstantUpToDate(const GfxCmdBufContext context, const MaterialShaderArgument *routingData)
@@ -459,7 +432,7 @@ int __cdecl R_IsPixelShaderConstantUpToDate(const GfxCmdBufContext context, cons
     iassert(context.source);
 
     newState.fields.codeConst = routingData->u.codeConst;
-    newState.fields.version = context.source->constVersions[routingData->u.codeConst.index];
+    newState.fields.version = context.source->constVersions[R_CodeConstantVersionIndex(routingData->u.codeConst.index)];
 
     iassert(newState.fields.version);
 
@@ -473,13 +446,13 @@ int __cdecl R_IsPixelShaderConstantUpToDate(const GfxCmdBufContext context, cons
 
 void __cdecl R_SetPixelShaderConstantFromCode(const GfxCmdBufContext context, const MaterialShaderArgument *routingData)
 {
-    iassert(context.source->constVersions[routingData->u.codeConst.index]);
-    //bcassert(routingData->u.codeConst.index, CONST_SRC_FIRST_CODE_MATRIX);
+    const unsigned int index = routingData->u.codeConst.index;
+    iassert(context.source->constVersions[R_CodeConstantVersionIndex(index)]);
+    float legacyColor[4];
 
     R_HW_SetPixelShaderConstant(
-        context.state->prim.device,
         routingData->dest,
-        R_GetCodeConstant(context, routingData->u.codeConst.index),
+        R_GetShaderCodeConstant(context, index, legacyColor),
         routingData->u.codeConst.rowCount);
 }
 
@@ -757,13 +730,10 @@ void __cdecl R_SetPassShaderStableArguments(
 
 void __cdecl R_SetVertexShaderConstantFromLiteral(GfxCmdBufState *state, unsigned int dest, const float *literal)
 {
-    const char *v3; // eax
     const char *v4; // eax
     int v5; // [esp+30h] [ebp-18h]
     const float *v6; // [esp+34h] [ebp-14h]
     unsigned int v7; // [esp+38h] [ebp-10h]
-    IDirect3DDevice9 *device; // [esp+3Ch] [ebp-Ch]
-    int hr; // [esp+44h] [ebp-4h]
 
     if ( dest >= 0x100
         && !Assert_MyHandler(
@@ -781,21 +751,7 @@ void __cdecl R_SetVertexShaderConstantFromLiteral(GfxCmdBufState *state, unsigne
     v5 = 1;
     v6 = literal;
     v7 = dest;
-    device = state->prim.device;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetVertexShaderConstantF( dest, data, rowCount )\n");
-    hr = device->SetVertexShaderConstantF(dest, literal, 1u);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetVertexShaderConstantF( dest, data, ro"
-            "wCount ) failed: %s\n",
-            123,
-            v3);
-    }
+    Gfx_SetVertexConstants(dest, literal, 1u);
     if ( r_logFile->current.integer )
     {
         while ( v5 )
@@ -843,7 +799,7 @@ int __cdecl R_SetIndexData(GfxCmdBufPrimState *state, unsigned __int8 *indices, 
     unsigned __int8 *v3; // eax
     int baseIndex; // [esp+0h] [ebp-18h]
     unsigned int indexDataSize; // [esp+4h] [ebp-14h]
-    IDirect3DIndexBuffer9 *ib; // [esp+10h] [ebp-8h]
+    GfxBufferObj *ib; // [esp+10h] [ebp-8h]
     unsigned __int16 *bufferData; // [esp+14h] [ebp-4h]
 
     baseIndex = R_ReserveIndexData(state, triCount);
@@ -852,9 +808,9 @@ int __cdecl R_SetIndexData(GfxCmdBufPrimState *state, unsigned __int8 *indices, 
     if ( !ib && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_shade.cpp", 981, 0, "%s", "ib") )
         __debugbreak();
     if ( gfxBuf.dynamicIndexBuffer->used )
-        v3 = (unsigned __int8 *)R_LockIndexBuffer(ib, 2 * gfxBuf.dynamicIndexBuffer->used, indexDataSize, 0x1000u);
+        v3 = (unsigned __int8 *)R_LockIndexBuffer(ib, 2 * gfxBuf.dynamicIndexBuffer->used, indexDataSize, GFX_LOCK_NOOVERWRITE);
     else
-        v3 = (unsigned __int8 *)R_LockIndexBuffer(ib, 2 * gfxBuf.dynamicIndexBuffer->used, indexDataSize, 0x2000u);
+        v3 = (unsigned __int8 *)R_LockIndexBuffer(ib, 2 * gfxBuf.dynamicIndexBuffer->used, indexDataSize, GFX_LOCK_DISCARD);
     bufferData = (unsigned __int16 *)v3;
     if ( v3 )
         memcpy(v3, indices, indexDataSize);
@@ -886,7 +842,7 @@ void __cdecl R_SetPixelShader(GfxCmdBufState *state, const MaterialPixelShader *
     }
     if ( state->pixelShader != pixelShader )
     {
-        R_HW_SetPixelShader(state->prim.device, pixelShader);
+        R_HW_SetPixelShader(pixelShader);
         state->pixelShader = pixelShader;
     }
 }
@@ -954,7 +910,7 @@ void __cdecl R_SetVertexShader(GfxCmdBufState *state, const MaterialVertexShader
         {
             __debugbreak();
         }
-        R_HW_SetVertexShader(state->prim.device, vertexShader);
+        R_HW_SetVertexShader(vertexShader);
         state->vertexShader = vertexShader;
     }
 }
@@ -1025,7 +981,7 @@ void __cdecl R_SetState(GfxCmdBufState *state, unsigned int *stateBits)
 
 int __cdecl R_SetVertexData(GfxCmdBufState *state, const void *data, int vertexCount, int stride)
 {
-    IDirect3DVertexBuffer9 *vb; // [esp+0h] [ebp-14h]
+    GfxBufferObj *vb; // [esp+0h] [ebp-14h]
     volatile int vertexOffset; // [esp+4h] [ebp-10h]
     void *bufferData; // [esp+Ch] [ebp-8h]
     int totalSize; // [esp+10h] [ebp-4h]
@@ -1044,7 +1000,7 @@ int __cdecl R_SetVertexData(GfxCmdBufState *state, const void *data, int vertexC
                                  vb,
                                  gfxBuf.dynamicVertexBuffer->used,
                                  totalSize,
-                                 gfxBuf.dynamicVertexBuffer->used != 0 ? 4096 : 0x2000);
+                                 gfxBuf.dynamicVertexBuffer->used != 0 ? GFX_LOCK_NOOVERWRITE : GFX_LOCK_DISCARD);
 
     iassert(bufferData);
     

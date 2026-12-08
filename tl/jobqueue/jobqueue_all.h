@@ -149,7 +149,7 @@ struct alignas(8) jqBatchGroup // sizeof=0x8
 
     jqBatchGroup();
 };
-static_assert(alignof(jqBatchGroup) == 8, "jqBatchGroup must be 8-byte aligned for atomic 64-bit reads");
+LAYOUT32_ASSERT(alignof(jqBatchGroup) == 8, "jqBatchGroup must be 8-byte aligned for atomic 64-bit reads");
 
 struct jqModule // sizeof=0x18
 {                                       // XREF: .data:jqModule bp_env_jq_module1Module/r
@@ -198,7 +198,7 @@ struct __declspec(align(4)) jqBatch // sizeof=0x7C
 
     jqBatch();
 };
-static_assert(sizeof(jqBatch) == 124);
+LAYOUT32_ASSERT(sizeof(jqBatch) == 124);
 
 template <typename T, int SIZE>
 struct __declspec(align(8)) jqAtomicQueue//<jqBatch,32> // sizeof=0x50
@@ -410,7 +410,7 @@ struct jqBatchPool // sizeof=0x180
 
     ~jqBatchPool();
 };
-static_assert(offsetof(jqBatchPool, group) % 8 == 0, "jqPool.group must be 8-byte aligned");
+LAYOUT32_ASSERT(offsetof(jqBatchPool, group) % 8 == 0, "jqPool.group must be 8-byte aligned");
 
 
 unsigned int __cdecl tlAtomicAdd(volatile unsigned __int32 *var, unsigned int value);

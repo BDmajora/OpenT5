@@ -367,5 +367,5 @@ struct __declspec(align(4)) entityState_s // sizeof=0xE0
         unsigned __int8 animtreeIndex;
         // padding byte
 };
-static_assert(sizeof(entityState_s) == 0xE0, "entityState_s size");
-static_assert(offsetof(entityState_s, animtreeIndex) == 0xDE, "animtreeIndex in the padding");
+LAYOUT32_ASSERT(sizeof(entityState_s) == 0xE0, "entityState_s size");
+LAYOUT32_ASSERT(offsetof(entityState_s, animtreeIndex) == 0xDE, "animtreeIndex in the padding");

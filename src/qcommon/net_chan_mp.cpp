@@ -1062,12 +1062,10 @@ void __cdecl Int64ToString(__int64 int64, char *str)
 
 __int64 __cdecl StringToInt64(const char *str)
 {
-    __int64 int64; // [esp+0h] [ebp-10h] BYREF
-    unsigned int *intptr; // [esp+Ch] [ebp-4h]
-
-    intptr = (unsigned int *)&int64;
-    sscanf(str, "%8x%8x", &int64, (char *)&int64 + 4);
-    return int64;
+    unsigned int low = 0;
+    unsigned int high = 0;
+    sscanf(str, "%8x%8x", &low, &high);
+    return static_cast<__int64>((static_cast<unsigned __int64>(high) << 32) | low);
 }
 
 void __cdecl XUIDToString(unsigned __int64 *xuid, char *str)

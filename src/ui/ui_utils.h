@@ -60,3 +60,9 @@ const char *__cdecl UI_GetBusyDotsIndicator();
 void __cdecl UI_ListMenus_f();
 void __cdecl CL_SelectStringTableEntryInDvar_f();
 bool __cdecl UI_VerifyString(const char *str);
+
+// portable build: UI_Alloc into an arena the caller owns (ui_utils.cpp)
+struct UiAllocArena;
+UiAllocArena *UI_AllocArena_Create();
+void UI_AllocArena_Free(UiAllocArena *arena);
+UiAllocArena *UI_AllocArena_Begin(UiAllocArena *arena); // returns the arena in use before (null: the hunk)

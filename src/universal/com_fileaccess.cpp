@@ -1,5 +1,7 @@
 #include "com_fileaccess.h"
+#include <platform/pcompat_paths.h>
 #include <qcommon/com_profilemapload.h>
+#include <climits>
 #include <string.h>
 #include "assertive.h"
 #include "q_shared.h"
@@ -9,14 +11,14 @@ unsigned int __cdecl FS_FileRead(void *ptr, unsigned int len, FILE *stream)
     unsigned int read_size; // [esp+0h] [ebp-4h]
 
     ProfLoad_BeginTrackedValue(MAP_PROFILE_FILE_READ);
-    read_size = fread(ptr, 1u, len, stream);
+    read_size = static_cast<unsigned int>(fread(ptr, 1u, len, stream));
     ProfLoad_EndTrackedValue(MAP_PROFILE_FILE_READ);
     return read_size;
 }
 
 unsigned int __cdecl FS_FileWrite(const void *ptr, unsigned int len, FILE *stream)
 {
-    return fwrite(ptr, 1u, len, stream);
+    return static_cast<unsigned int>(fwrite(ptr, 1u, len, stream));
 }
 
 FILE *__cdecl FileWrapper_Open(const char *ospath, const char *mode)
@@ -27,7 +29,7 @@ FILE *__cdecl FileWrapper_Open(const char *ospath, const char *mode)
     FILE *file; // [esp+0h] [ebp-4h]
 
     *_errno() = 0;
-    file = fopen(ospath, mode);
+    file = Sys_PlatFopen(ospath, mode);
     if ( file != (FILE *)-1 )
         return file;
     v3 = _errno();
@@ -137,13 +139,12 @@ int __cdecl FS_FileGetFileSize(FILE *file)
 
 int __cdecl FileWrapper_GetFileSize(FILE *h)
 {
-    int startPos; // [esp+0h] [ebp-8h]
-    int fileSize; // [esp+4h] [ebp-4h]
-
-    startPos = ftell(h);
-    fseek(h, 0, 2);
-    fileSize = ftell(h);
-    fseek(h, startPos, 0);
-    return fileSize;
+    fpos_t position;
+    if ( fgetpos(h, &position) != 0 || fseek(h, 0, SEEK_END) != 0 )
+        return -1;
+    const int64_t size = FileWrapper_Tell(h);
+    if ( fsetpos(h, &position) != 0 || size < 0 || size > INT_MAX )
+        return -1;
+    return static_cast<int>(size);
 }
 

@@ -33,7 +33,7 @@ char __fastcall Actor_CanSeeEntityEx(actor_s *self, const gentity_s *ent, float 
 char __fastcall Actor_CanSeeSentient(actor_s *self, sentient_s *sentient, int iMaxLatency);
 char __fastcall Actor_CanSeeEnemy(actor_s *self);
 void __fastcall Actor_UpdateSight(actor_s *self);
-int __cdecl compare_sentient_sort(unsigned int *pe1, unsigned int *pe2);
+int __cdecl compare_sentient_sort(const void *a, const void *b);
 void __fastcall Actor_UpdateLastKnownPos(actor_s *self, sentient_s *other);
 void __fastcall Actor_UpdateLastEnemySightPos(actor_s *self);
 void __fastcall Actor_GetEyePosition(actor_s *self, float *vEyePosOut);

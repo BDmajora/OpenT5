@@ -844,12 +844,12 @@ void __cdecl ConvertQuatToMat(const DObjAnimMat *mat, float (*axis)[3])
     (*axis)[0] = 1.0 - (float)(yy + zz);
     (*axis)[1] = xy + zw;
     (*axis)[2] = xz - yw;
-    (*axis)[3] = xy - zw;
-    (*axis)[4] = 1.0 - (float)(xx + zz);
-    (*axis)[5] = yz + xw;
-    (*axis)[6] = xz + yw;
-    (*axis)[7] = yz - xw;
-    (*axis)[8] = 1.0 - (float)(xx + yy);
+    axis[1][0] = xy - zw;
+    axis[1][1] = 1.0 - (float)(xx + zz);
+    axis[1][2] = yz + xw;
+    axis[2][0] = xz + yw;
+    axis[2][1] = yz - xw;
+    axis[2][2] = 1.0 - (float)(xx + yy);
 }
 
 void __cdecl CG_DebugLine(const float *start, const float *end, const float *color, int depthTest, int duration)

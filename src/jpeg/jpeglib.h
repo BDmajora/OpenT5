@@ -1118,8 +1118,7 @@ void __cdecl jpeg_set_jpeg_alloc(void *(__cdecl *malloc_fn_ptr)(unsigned int), v
 typedef struct {
     struct jpeg_destination_mgr pub; /* public fields */
 
-    FILE *outfile;		/* target stream */
-    //JOCTET *buffer;		/* start of buffer */
+    JOCTET *buffer;
     int size;
 } my_destination_mgr;
 

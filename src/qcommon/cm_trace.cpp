@@ -3561,7 +3561,7 @@ int __cdecl CM_SightTracePoint(int oldHitNum, const float *start, const float *e
             if ( (brushmask & *(unsigned int *)&prim->tree->materialIndex) != 0 )
             {
                 // mod: mapkit brushes live outside cm.brushes: number them past it (CM_Mapkit_SightTrace)
-                hitNum = CM_SightTraceThroughBrush(&tw, prim->brush, CM_Mapkit_IsBrush(prim->brush) ? cm.numBrushes : ((char *)prim->tree - (char *)cm.brushes) / 96, &trace);
+                hitNum = CM_SightTraceThroughBrush(&tw, prim->brush, CM_Mapkit_IsBrush(prim->brush) ? cm.numBrushes : ((char *)prim->tree - (char *)cm.brushes) / sizeof(cbrush_t), &trace);
                 if ( hitNum )
                     return hitNum;
             }
@@ -3870,12 +3870,12 @@ void __cdecl calc_closest(const float *v0, const float *v1, const float *v2, con
                         -((float)((float)(v10[0] * v21[0]) + (float)(v10[1] * v21[1])) + (float)(v10[2] * v21[2])),
                         v21,
                         v21perp);
-                    y21 = phys_dot((const phys_vec3 *)pv1, (const phys_vec3 *)v21perp);
+                    y21 = Vec3Dot(pv1, v21perp);
                     if ( y21 < 0.0 || x21 < 0.0 || d_sqr21 < x21 )
                     {
                         //Vec3ScaleMad(COERCE_FLOAT(LODWORD(d_sqr02) ^ _mask__NegFloat_), v10, v02v10, v02, v02perp);
                         Vec3ScaleMad(-d_sqr02, v10, v02v10, v02, v02perp);
-                        y02 = phys_dot((const phys_vec3 *)pv0, (const phys_vec3 *)v02perp);
+                        y02 = Vec3Dot(pv0, v02perp);
                         if ( y02 < 0.0 || x02 < 0.0 || d_sqr02 < x02 )
                             Vec3Copy(p, res);
                         else
@@ -4861,7 +4861,7 @@ void __cdecl trace_point_vs_env(
                 fraction = trace->fraction;
                 trace_point_through_brush(start, dir, &trace->fraction, v12, trace->normal.vec.v, &trace->sflags);
                 if ( fraction > trace->fraction && !CM_Mapkit_IsBrush(prim->brush) ) // mod: mapkit brushes have no index
-                    *index_hint = ((char *)prim->tree - (char *)pClipMap->brushes) / 96;
+                    *index_hint = ((char *)prim->tree - (char *)pClipMap->brushes) / sizeof(cbrush_t);
             }
         }
         else
@@ -5066,7 +5066,7 @@ void __cdecl trace_sphere_vs_env(
                 fraction = trace->fraction;
                 trace_sphere_through_brush(start, dir, &trace->fraction, radius, brush, trace->normal.vec.v, &trace->sflags, NULL);
                 if ( fraction > trace->fraction && !CM_Mapkit_IsBrush(prim->brush) ) // mod: mapkit brushes have no index
-                    *index_hint = ((char *)prim->tree - (char *)pClipMap->brushes) / 96;
+                    *index_hint = ((char *)prim->tree - (char *)pClipMap->brushes) / sizeof(cbrush_t);
             }
         }
         else

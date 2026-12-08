@@ -68,9 +68,7 @@ void __cdecl R_UpsamplePixelData(
                 unsigned __int8 *src,
                 unsigned __int8 *dst);
 char __cdecl R_GetFrontBufferData(int x, int y, int width, int height, int bytesPerPixel, unsigned __int8 *buffer);
-void __cdecl R_TakeScreenshotJpgCallback(char *param);
-char __cdecl R_TakeScreenshot(char *filename, int format);
-void __cdecl R_TakeScreenshotTgaCallback(char *param);
+char __cdecl R_TakeScreenshot(char *filename, GfxScreenshotType type);
 void __cdecl R_ScreenshotCommand(GfxScreenshotType type);
 void __cdecl R_ScreenshotFilename(unsigned int lastNumber, const char *extension, char *fileName);
 void R_LevelShot();

@@ -7,7 +7,7 @@
 enum Action_t : __int32 // not a real enum
 {
     ACTION_CREATE_TEXTURE = 1,
-    ACTION_RELEASE = 2,
+    ACTION_RELEASE_TEXTURE = 2,
     ACTION_LOADTEXTURE = 3,
     ACTION_RELOADTEXTURE = 4,
     ACTION_CALLBACK = 5,
@@ -17,6 +17,9 @@ enum Action_t : __int32 // not a real enum
     ACTION_CREATEPIXELSHADER = 9,
     ACTION_LOADVERTEXBUFFER = 10,
     ACTION_LOADINDEXBUFFER = 11,
+    ACTION_RELEASE_SURFACE = 12,
+    ACTION_RELEASE_SHADER = 13,
+    ACTION_RELEASE_VERTEXDECL = 14,
 };
 
 struct r_resource_action // sizeof=0x18
@@ -36,18 +39,23 @@ void __cdecl RB_Resource_CreateTexture(
                 void *imageBuffer,
                 int mipCount,
                 int flags,
-                _D3DFORMAT imageFormat);
+                GfxFormat imageFormat);
 r_resource_action *__cdecl RB_Resource_AllocEntry();
-void __cdecl RB_Resource_Release(IUnknown *resource);
+void __cdecl RB_Resource_Release(GfxTextureObj *texture);
+void __cdecl RB_Resource_Release(GfxSurfaceObj *surface);
+void __cdecl RB_Resource_Release(GfxShaderObj *shader);
+void __cdecl RB_Resource_Release(GfxVertexLayoutObj *layout);
 void __cdecl RB_Resource_ReloadTexture(GfxImage *image, void *data);
 void __cdecl RB_Resource_Callback(void (__cdecl *callback)());
 void __cdecl RB_Resource_CallbackParam(void (__cdecl *callback)(void *), void *data);
 void __cdecl RB_Resource_CreateVertexDeclaration(
-                _D3DVERTEXELEMENT9 *elements,
-                IDirect3DVertexDeclaration9 **declaration);
-void __cdecl RB_Resource_CreateVertexShader(unsigned int *function, IDirect3DVertexShader9 **shader);
-void __cdecl RB_Resource_CreatePixelShader(unsigned int *function, IDirect3DPixelShader9 **shader);
-void __cdecl RB_Resource_LoadVertexBuffer(IDirect3DVertexBuffer9 **vb, void *bufferData, int sizeInBytes);
+                const GfxVertexElement *elements,
+                unsigned int elementCount,
+                GfxVertexLayoutObj **declaration);
+bool R_CreateMaterialShader(rhi::ShaderStage stage, const DWORD *program, unsigned int tokenCount, GfxShaderObj **shader);
+void __cdecl RB_Resource_CreateVertexShader(DWORD *program, unsigned int tokenCount, GfxShaderObj **shader);
+void __cdecl RB_Resource_CreatePixelShader(DWORD *program, unsigned int tokenCount, GfxShaderObj **shader);
+void __cdecl RB_Resource_LoadVertexBuffer(GfxBufferObj **vb, void *bufferData, int sizeInBytes);
 void __cdecl RB_Resource_Update(int msec);
 void RB_Resource_Update_Internal();
 void __cdecl RB_Resource_Flush();

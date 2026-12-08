@@ -21,7 +21,7 @@ struct mem_track_t // sizeof=0x98
     const char *filename;               // XREF: .rdata:00DC1F9E/o
     int size[2];                        // XREF: G_GetPlayerViewOrigin_Internal(playerState_s const *,float * const,bool):off_600000/o
                                         // track_z_alloc(int,char const *,int,void *,int,int)+4B/r ...
-    int pos;                            // XREF: track_userhunk_freerange(void *,uint)+4B/r
+    intptr_t pos;                       // XREF: track_userhunk_freerange(void *,uint)+4B/r
                                         // track_userhunk_freerange(void *,uint)+65/r ...
     unsigned __int8 type;
     unsigned __int8 usageType;
@@ -88,7 +88,7 @@ void __cdecl track_temp_high_alloc(int size, int hunkSize, int permanent, const 
 void __cdecl track_temp_high_clear(int permanent);
 void __cdecl track_userhunk_freerange(void *low, unsigned int size);
 void __cdecl track_userhunk_free(void *ptr);
-void __cdecl track_userhunk_alloc(int size, int pos, const char *name, int type);
+void __cdecl track_userhunk_alloc(int size, const void *pos, const char *name, int type);
 void __cdecl track_hunk_alloc(int size, int pos, const char *name, int type);
 void __cdecl track_hunk_allocLow(int size, int pos, const char *name, int type);
 void __cdecl track_set_hunk_size(int size);

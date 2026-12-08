@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 
 #include <list>
 #include "glass_client.h"
@@ -32,6 +33,9 @@ struct SmallAllocatorTemplate//<GlassPhysics * *> // sizeof=0x4
         : alloc(other.alloc) {
     }
 
+    template <class U> bool operator==(const SmallAllocatorTemplate<U> &o) const noexcept { return alloc == o.alloc; }
+    template <class U> bool operator!=(const SmallAllocatorTemplate<U> &o) const noexcept { return alloc != o.alloc; }
+
     T *allocate(std::size_t n)
     {
         return reinterpret_cast<T *>(alloc->Allocate(sizeof(T) * n));
@@ -48,6 +52,10 @@ struct SmallAllocatorTemplate//<GlassPhysics * *> // sizeof=0x4
         using other = SmallAllocatorTemplate<U>;
     };
 };
+
+// The small allocator hands out the nodes of the glass std::list containers: two links and a pointer payload. The retail block was 16
+// bytes (3 x 4 would be 12; the exe's list nodes carried one more word), which is smaller than a node once the pointers are 8 bytes.
+inline constexpr unsigned GlassSmallBlockBytes = 3 * sizeof(void *);
 
 // aislop
 template <typename T>
@@ -124,6 +132,12 @@ struct Allocator // sizeof=0x14
         void __thiscall Init();
         char __thiscall MakeFree();
     };
+    // A used block gives its caller the bytes that start at Memory::prevFree (that slot is only meaningful
+    // while the block is free), so the per-block overhead is the offset of that member, not a literal 16.
+    static constexpr size_t kUserOffset = offsetof(Memory, prevFree);
+    // Smallest block that can hold a whole free-list header, rounded to the 16-byte block granularity.
+    static constexpr size_t kMinBlock = (sizeof(Memory) + 15) & ~(size_t)15;
+    static Memory *FromUserPtr(void *ptr) { return (Memory *)((char *)ptr - kUserOffset); }
     void *buffer;
     Allocator::Memory *head;
     Allocator::Memory *tail;

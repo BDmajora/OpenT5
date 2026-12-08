@@ -343,15 +343,15 @@ void __cdecl R_GenerateQuadStampCodeMeshVertsArray(
         v24.array[2] = (int)(float)((float)((-((*viewAxis)[2])) * 127.0) + 127.5);
         v24.array[3] = 63;
         prototypeVert.normal = v24;
-        v23.array[0] = (int)(float)((float)((-((*viewAxis)[3])) * 127.0) + 127.5);
-        v23.array[1] = (int)(float)((float)((-((*viewAxis)[4])) * 127.0) + 127.5);
-        v23.array[2] = (int)(float)((float)((-((*viewAxis)[5])) * 127.0) + 127.5);
+        v23.array[0] = (int)(float)((float)((-(viewAxis[1][0])) * 127.0) + 127.5);
+        v23.array[1] = (int)(float)((float)((-(viewAxis[1][1])) * 127.0) + 127.5);
+        v23.array[2] = (int)(float)((float)((-(viewAxis[1][2])) * 127.0) + 127.5);
         v23.array[3] = 63;
         prototypeVert.tangent = v23;
         *(_QWORD *)prototype.v = *(_QWORD *)&prototypeVert.color.packed;
         *(_QWORD *)&prototype.unitVec[2].packed = __PAIR64__(v23.packed, v24.packed);
         verts = R_GetCodeMeshVerts(baseVertex);
-        if ( ((unsigned __int8)verts & 0x1F) != 0
+        if ( ((unsigned __int8)(uintptr_t)verts & 0x1F) != 0
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_sprite.cpp",
                         364,
@@ -365,11 +365,11 @@ void __cdecl R_GenerateQuadStampCodeMeshVertsArray(
         dt = 1.0 / (float)material->info.textureAtlasRowCount;
         numFrames = (float)(material->info.textureAtlasRowCount * material->info.textureAtlasColumnCount);
         numFramesMax = numFrames - 1.0;
-        *(_QWORD *)viewLeft.v = *(_QWORD *)&(*viewAxis)[3];
-        viewLeft.u[2] = LODWORD((*viewAxis)[5]);
+        *(_QWORD *)viewLeft.v = *(_QWORD *)&viewAxis[1][0];
+        viewLeft.u[2] = LODWORD(viewAxis[1][2]);
         viewLeft.u[3] = 0;
-        *(_QWORD *)viewUp.v = *(_QWORD *)&(*viewAxis)[6];
-        viewUp.u[2] = LODWORD((*viewAxis)[8]);
+        *(_QWORD *)viewUp.v = *(_QWORD *)&viewAxis[2][0];
+        viewUp.u[2] = LODWORD(viewAxis[2][2]);
         viewUp.u[3] = 0;
         i = 0;
         while ( i < numQuads )

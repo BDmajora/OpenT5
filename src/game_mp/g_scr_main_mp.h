@@ -10,7 +10,7 @@
 struct gentity_s;
 struct scr_animscript_t;
 struct pathnode_t;
-enum objectiveState_t;
+enum objectiveState_t : __int32;
 struct objective_t;
 struct XAnimTree_s;
 struct scr_animtree_t;
@@ -482,6 +482,7 @@ void Scr_CreateStreamerHint();
 void Scr_PhysicsRadiusJolt();
 void Scr_PhysicsExplosionCylinder();
 void Scr_SetExponentialFog();
+float Scr_SplitLegacyFogColor(float &red, float &green, float &blue);
 void __cdecl Scr_SetFog(
                 const char *cmd,
                 float start,

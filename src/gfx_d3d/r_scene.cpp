@@ -1,6 +1,7 @@
 #include <qcommon/cm_mapkit.h>
 #include <cgame/cg_sp_client_ext.h>
 #include "r_scene.h"
+#include <qcommon/com_custommaps.h>
 
 #include <Windows.h>
 #include "r_dvars.h"
@@ -64,17 +65,17 @@ bool g_allowShadowMaps = true;
 
 void __cdecl lerp_0(float (*dest)[4], const float (*from)[4], const float (*to)[4], float t)
 {
-    (*dest)[0] = lerp((*from)[0], (*to)[0], t);
-    (*dest)[1] = lerp((*from)[1], (*to)[1], t);
-    (*dest)[2] = lerp((*from)[2], (*to)[2], t);
-    (*dest)[3] = lerp((*from)[3], (*to)[3], t);
+    (*dest)[0] = R_Lerp((*from)[0], (*to)[0], t);
+    (*dest)[1] = R_Lerp((*from)[1], (*to)[1], t);
+    (*dest)[2] = R_Lerp((*from)[2], (*to)[2], t);
+    (*dest)[3] = R_Lerp((*from)[3], (*to)[3], t);
 }
 
 void __cdecl lerp_1(float (*dest)[3], const float (*from)[3], const float (*to)[3], float t)
 {
-    (*dest)[0] = lerp((*from)[0], (*to)[0], t);
-    (*dest)[1] = lerp((*from)[1], (*to)[1], t);
-    (*dest)[2] = lerp((*from)[2], (*to)[2], t);
+    (*dest)[0] = R_Lerp((*from)[0], (*to)[0], t);
+    (*dest)[1] = R_Lerp((*from)[1], (*to)[1], t);
+    (*dest)[2] = R_Lerp((*from)[2], (*to)[2], t);
 }
 
 GfxScene *__cdecl R_GetScene()
@@ -456,7 +457,7 @@ void __cdecl R_AddDObjToScene(
                 sceneModel->entnum = entnum;
                 scene.dpvs.sceneXModelIndex[entnum] = sceneEntIndex;
                 //sceneModel->cachedLightingHandle = (unsigned __int16 *)Ragdoll_HandleBody((int)pose);
-                sceneModel->cachedLightingHandle = (unsigned __int16 *)((int)pose);
+                sceneModel->cachedLightingHandle = &const_cast<cpose_t *>(pose)->lightingHandle;
                 sceneModel->lightingOriginToleranceSq = lightingOriginToleranceSq;
                 radius = XModelGetRadius(model);
                 CG_GetPoseOrigin(pose, sceneModel->placement.base.origin);
@@ -714,19 +715,22 @@ void __cdecl R_AddOmniLightToScene(
         return;
     }
 
-    /* clamp radius based on fullscreen state */
+    /* clamp radius based on fullscreen state. The limits are float dvars: retail copied the dvar's float bits
+       (`integer = ->current.integer; radius = *(float *)&integer`); converting current.integer to float instead turned
+       the 200.0 limit into 1128792064.0 (0x43480000), so every FX light over 200 units got a radius of a billion,
+       outranked the other dynamic lights and lit everything on screen, blinking as its size crossed 200. */
     if (rg.isNotRenderingFullScreen)
     {
         clampedRadius =
             (radius > r_dlightMaxNonFullScreenRadius->current.value)
-            ? (float)r_dlightMaxNonFullScreenRadius->current.integer
+            ? r_dlightMaxNonFullScreenRadius->current.value
             : (float)radius;
     }
     else
     {
         clampedRadius =
             (radius > r_dlightMaxFullScreenRadius->current.value)
-            ? (float)r_dlightMaxFullScreenRadius->current.integer
+            ? r_dlightMaxFullScreenRadius->current.value
             : (float)radius;
     }
 
@@ -1208,7 +1212,7 @@ void __cdecl R_AddBModelSurfacesCamera(
         ++count;
         ++surfIndex;
         ++modelSurf;
-        surfId += 5;
+        surfId += sizeof(BModelSurface) / sizeof(uint32_t);
     }
 }
 
@@ -1271,7 +1275,7 @@ GfxDrawSurf *__cdecl R_AddBModelSurfaces(
         ++count;
         ++surfIndex;
         ++modelSurf;
-        surfId += 5;
+        surfId += sizeof(BModelSurface) / sizeof(uint32_t);
     }
     return drawSurf;
 }
@@ -1390,8 +1394,8 @@ void R_AddXModelSurfacesCamera(
         skinnedCachedOffset = modelSurf->surf.skinnedCachedOffset;
         if (skinnedCachedOffset == -3)
         {
-            ++surfId;
-            modelSurf = (GfxModelRigidSurface *)((char *)modelSurf + 4);
+            surfId += skippedModelSurfaceBytes / sizeof(uint32_t); // the skip is alignof(GfxModelSkinnedSurface) bytes, 4 in the 32-bit build; surfId counts dwords
+            modelSurf = (GfxModelRigidSurface *)((char *)modelSurf + skippedModelSurfaceBytes);
         }
         else
         {
@@ -1401,7 +1405,7 @@ void R_AddXModelSurfacesCamera(
             region = (*material)->cameraRegion;
             if (region == 3)
             {
-                surfId += 14;
+                surfId += sizeof(GfxModelRigidSurface) / sizeof(uint32_t);
                 ++modelSurf;
             }
             else
@@ -1478,16 +1482,16 @@ void R_AddXModelSurfacesCamera(
                 ++drawSurfs[region];
                 if (r_showTriCounts->current.enabled)
                 {
-                    surf = R_GetXSurface((unsigned int*)modelSurf, surfType);
+                    surf = R_GetXSurface(modelSurf, surfType);
                     NumTris = XSurfaceGetNumTris(surf);
                     totalTriCount += NumTris;
                 }
                 else if (r_showVertCounts->current.enabled)
                 {
-                    XSurface = R_GetXSurface((unsigned int *)modelSurf, surfType);
+                    XSurface = R_GetXSurface(modelSurf, surfType);
                     totalVertCount += XSurfaceGetNumVerts(XSurface);
                 }
-                surfId += 14;
+                surfId += sizeof(GfxModelRigidSurface) / sizeof(uint32_t);
                 ++modelSurf;
             }
         }
@@ -1508,7 +1512,7 @@ void R_AddXModelSurfacesCamera(
     }
 }
 
-const XSurface *__cdecl R_GetXSurface(unsigned int *modelSurf, surfaceType_t surfType)
+const XSurface *__cdecl R_GetXSurface(const void *modelSurf, surfaceType_t surfType)
 {
     bool v3; // [esp+0h] [ebp-4h]
 
@@ -1528,7 +1532,7 @@ const XSurface *__cdecl R_GetXSurface(unsigned int *modelSurf, surfaceType_t sur
     {
         __debugbreak();
     }
-    return (const XSurface *)modelSurf[1];
+    return static_cast<const GfxModelSkinnedSurface *>(modelSurf)->xsurf;
 }
 
 GfxDrawSurf *__cdecl R_AddXModelSurfaces(
@@ -1565,8 +1569,8 @@ GfxDrawSurf *__cdecl R_AddXModelSurfaces(
         skinnedCachedOffset = modelSurf->surf.skinnedCachedOffset;
         if ( modelSurf->surf.skinnedCachedOffset == -3 )
         {
-            ++surfId;
-            modelSurf = (GfxModelRigidSurface *)((char *)modelSurf + 4);
+            surfId += skippedModelSurfaceBytes / sizeof(uint32_t); // the skip is alignof(GfxModelSkinnedSurface) bytes, 4 in the 32-bit build; surfId counts dwords
+            modelSurf = (GfxModelRigidSurface *)((char *)modelSurf + skippedModelSurfaceBytes);
         }
         else
         {
@@ -1626,12 +1630,12 @@ GfxDrawSurf *__cdecl R_AddXModelSurfaces(
                 LODWORD(newDrawSurf) = (unsigned __int16)surfId | *(unsigned int *)&(*material)->info.drawSurf.fields & 0xFFFF0000;
                 drawSurf->packed = newDrawSurf;
                 ++drawSurf;
-                surfId += 14;
+                surfId += sizeof(GfxModelRigidSurface) / sizeof(uint32_t);
                 ++modelSurf;
             }
             else
             {
-                surfId += 14;
+                surfId += sizeof(GfxModelRigidSurface) / sizeof(uint32_t);
                 ++modelSurf;
             }
         }
@@ -1783,17 +1787,17 @@ void __cdecl R_AddDObjSurfacesCamera(
                     if ( skinnedCachedOffset == -2 )
                     {
                         surfType = SF_BEGIN_XMODEL;
-                        surfSize = 56;
+                        surfSize = sizeof(GfxModelRigidSurface);
                     }
                     else
                     {
                         if ( skinnedCachedOffset == -3 )
                         {
-                            surfSize = 4;
+                            surfSize = skippedModelSurfaceBytes;
                             goto LABEL_34;
                         }
                         surfType = SF_XMODEL_SKINNED;
-                        surfSize = 24;
+                        surfSize = sizeof(GfxModelSkinnedSurface);
                     }
                     if ( !*material
                         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_scene.cpp", 1547, 0, "%s", "*material") )
@@ -1822,7 +1826,7 @@ void __cdecl R_AddDObjSurfacesCamera(
                         skinnedSurf->info.lightingHandle = lightingHandle;
                         skinnedSurf->info.dobjModelIndex = modelIndex;
                         surfId = (_BYTE *)modelSurf - (_BYTE *)frontEndDataOut;
-                        if ( (((_BYTE)modelSurf - (_BYTE)frontEndDataOut) & 3) != 0
+                        if ( (((_BYTE)(uintptr_t)modelSurf - (_BYTE)(uintptr_t)frontEndDataOut) & 3) != 0
                             && !Assert_MyHandler(
                                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_scene.cpp",
                                         1588,
@@ -1880,13 +1884,13 @@ void __cdecl R_AddDObjSurfacesCamera(
                         ++drawSurfs[region];
                         if ( r_showTriCounts->current.enabled )
                         {
-                            surf = R_GetXSurface((unsigned int*)modelSurf, surfType);
+                            surf = R_GetXSurface(modelSurf, surfType);
                             NumTris = XSurfaceGetNumTris(surf);
                             totalTriCount += NumTris;
                         }
                         else if ( r_showVertCounts->current.enabled )
                         {
-                            v15 = R_GetXSurface((unsigned int*)modelSurf, surfType);
+                            v15 = R_GetXSurface(modelSurf, surfType);
                             totalVertCount += XSurfaceGetNumVerts(v15);
                         }
                     }
@@ -1986,13 +1990,13 @@ LABEL_25:
             if ( skinnedCachedOffset == -2 )
             {
                 surfType = SF_BEGIN_XMODEL;
-                surfSize = 56;
+                surfSize = sizeof(GfxModelRigidSurface);
             }
             else
             {
                 if ( skinnedCachedOffset == -3 )
                 {
-                    surfSize = 4;
+                    surfSize = skippedModelSurfaceBytes;
 LABEL_24:
                     ++subMatIndex;
                     ++material;
@@ -2000,7 +2004,7 @@ LABEL_24:
                     goto LABEL_25;
                 }
                 surfType = SF_XMODEL_SKINNED;
-                surfSize = 24;
+                surfSize = sizeof(GfxModelSkinnedSurface);
             }
             if ( !*material
                 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_scene.cpp", 1749, 0, "%s", "*material") )
@@ -2036,7 +2040,7 @@ LABEL_24:
                     HIDWORD(newDrawSurf.packed) = HIDWORD(newDrawSurf.packed) & 0xFE7FFFFF | 0x1000000;
                 }
                 surfId = (_BYTE *)modelSurf - (_BYTE *)frontEndDataOut;
-                if ( (((_BYTE)modelSurf - (_BYTE)frontEndDataOut) & 3) != 0
+                if ( (((_BYTE)(uintptr_t)modelSurf - (_BYTE)(uintptr_t)frontEndDataOut) & 3) != 0
                     && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_scene.cpp",
                                 1779,
@@ -2108,11 +2112,6 @@ void __cdecl R_SetCharacterPrimaryLightScaleInfo(GfxViewInfo *viewInfo, const Gf
         viewInfo->charPrimaryLightScale.diffuseScale = 1.0f;
         viewInfo->charPrimaryLightScale.specularScale = 1.0f;
     }
-}
-
-bool __cdecl R_EndFencePending()
-{
-    return R_HW_IsFencePending(&frontEndDataOut->endFence);
 }
 
 bool __cdecl R_DynamicFencePending()
@@ -2816,10 +2815,10 @@ void __cdecl R_ClearScene(int localClientNum)
         __debugbreak();
     }
     scene.dpvs.localClientNum = localClientNum;
-    Com_Memset((unsigned int *)scene.sceneDObj, 0, 132 * scene.sceneDObjCount);
-    Com_Memset((unsigned int *)&scene.sceneModel[0].info, 0, 76 * scene.sceneModelCount);
-    Com_Memset((unsigned int *)&scene.sceneBrush[0].info.surfId, 0, 44 * scene.sceneBrushCount);
-    Com_Memset((unsigned int *)scene.glassBrush, 0, 40 * scene.glassBrushCount);
+    Com_Memset((unsigned int *)scene.sceneDObj, 0, sizeof(scene.sceneDObj[0]) * scene.sceneDObjCount);
+    Com_Memset((unsigned int *)&scene.sceneModel[0], 0, sizeof(scene.sceneModel[0]) * scene.sceneModelCount);
+    Com_Memset((unsigned int *)&scene.sceneBrush[0], 0, sizeof(scene.sceneBrush[0]) * scene.sceneBrushCount);
+    Com_Memset((unsigned int *)scene.glassBrush, 0, sizeof(scene.glassBrush[0]) * scene.glassBrushCount);
     scene.addedLightCount = 0;
     memset((unsigned __int8 *)scene.drawSurfCount, 0, sizeof(scene.drawSurfCount));
     for ( viewIndex = 0; viewIndex < 7; ++viewIndex )
@@ -2964,8 +2963,8 @@ void __cdecl R_UpdateFrameFog(unsigned int localClientNum)
             (const float (*)[3])f->settings[4].sunFogDir,
             lerpPos);
         Vec3Normalize(f->settings[2].sunFogDir);
-        f->settings[2].sunFogStartAng = lerp(f->settings[3].sunFogStartAng, f->settings[4].sunFogStartAng, lerpPos);
-        f->settings[2].sunFogEndAng = lerp(f->settings[3].sunFogEndAng, f->settings[4].sunFogEndAng, lerpPos);
+        f->settings[2].sunFogStartAng = R_Lerp(f->settings[3].sunFogStartAng, f->settings[4].sunFogStartAng, lerpPos);
+        f->settings[2].sunFogEndAng = R_Lerp(f->settings[3].sunFogEndAng, f->settings[4].sunFogEndAng, lerpPos);
         f->settings[2].maxDensity = (float)((float)(f->settings[4].maxDensity - f->settings[3].maxDensity) * lerpPos)
                                                             + f->settings[3].maxDensity;
     }
@@ -2979,7 +2978,7 @@ void __cdecl R_UpdateFrameFog(unsigned int localClientNum)
         memset((unsigned __int8 *)&frontEndDataOut->fogSettings, 0, sizeof(frontEndDataOut->fogSettings));
 }
 
-double __cdecl lerp(float from, float to, float t)
+double __cdecl R_Lerp(float from, float to, float t)
 {
     return (to - from) * t + from;
 }
@@ -3658,7 +3657,7 @@ void __cdecl R_GenerateSortedDrawSurfs(
     memcpy(&viewInfo->input, &gfxCmdBufInput, sizeof(viewInfo->input));
     viewInfo->input.data = frontEndDataOut;
     viewInfo->sceneDef = scene.def;
-    memcpy(viewInfo, viewParmsDraw, 0x140u);
+    memcpy(&viewInfo->viewParms, viewParmsDraw, sizeof(viewInfo->viewParms));
     viewInfo->cullViewInfo.sceneViewport = sceneParms->sceneViewport;
     viewInfo->cullViewInfo.displayViewport = sceneParms->displayViewport;
     viewInfo->cullViewInfo.scissorViewport = sceneParms->scissorViewport;
@@ -4249,15 +4248,12 @@ void __cdecl R_SetDepthOfField(GfxViewInfo *viewInfo, const GfxSceneParms *scene
         {
             __debugbreak();
         }
-        if ( !dx.supportsIntZ )
-        {
-            if (!gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].surface.color)
-                Com_Error(
-                    ERR_FATAL,
-                    "Depth of field used (enabled via r_dof_enable or r_dof_tweak) with no float-z buffer (r_floatz wasn't enabled "
-                    "when the renderer was started.)\n");
-            viewInfo->needsFloatZ = 1;
-        }
+        if (!gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].surface.color)
+            Com_Error(
+                ERR_FATAL,
+                "Depth of field used (enabled via r_dof_enable or r_dof_tweak) with no float-z buffer (r_floatz wasn't enabled "
+                "when the renderer was started.)\n");
+        viewInfo->needsFloatZ = 1;
         if ( com_statmon->current.enabled )
         {
             v2 = R_RegisterFont("fonts/consoleFont", 1);
@@ -4509,6 +4505,19 @@ void __cdecl R_SetFilmInfo(GfxViewInfo *viewInfo, const GfxSceneParms *sceneParm
         viewInfo->film.sCurveToeStrength = r_sCurveToeStrength->current.value;
         viewInfo->film.sCurveToeNumerator = r_sCurveToeNumerator->current.value;
         viewInfo->film.sCurveToeDenominator = r_sCurveToeDenominator->current.value;
+        viewInfo->film.brightness = 0.0f;
+        viewInfo->film.invert = 0.0f;
+        if (const auto *map = Com_CustomMaps_Active(); map && map->zoneVersion == kWorldAtWarZoneVersion)
+        {
+            viewInfo->film.brightness = r_filmTweakBrightness->current.value;
+            viewInfo->film.invert = r_filmTweakInvert->current.enabled ? 1.0f : 0.0f;
+            for (unsigned int channel = 0; channel < 3; ++channel)
+                viewInfo->film.filmMidTint[channel] = (viewInfo->film.filmDarkTint[channel] + viewInfo->film.filmLightTint[channel]) * 0.5f;
+            viewInfo->film.filmMidStart = 0.5f;
+            viewInfo->film.filmMidEnd = 0.5f;
+            viewInfo->film.filmDarkFeather = 1.0f;
+            viewInfo->film.filmLightFeather = 1.0f;
+        }
     }
     else
     {
@@ -5362,7 +5371,7 @@ void R_DrawFogParams()
         _snprintf(text, 0x80u, "fog.baseHeight = %.4f", f->baseHeight);
         R_AddCmdDrawText(text, 128, font, 100.0, yd, 1.5, 2.0, 0.0, colorWhite, 0);
         ye = yd + 25.0;
-        _snprintf(text, 0x80u, "fog.colorScale = %.4", f->color[3]);
+        _snprintf(text, 0x80u, "fog.colorScale = %.4f", f->color[3]);
         R_AddCmdDrawText(text, 128, font, 100.0, ye, 1.5, 2.0, 0.0, colorWhite, 0);
         yf = ye + 25.0;
         _snprintf(text, 0x80u, "fog.color = %.2f, %.2f, %.2f", f->color[0], f->color[1], f->color[2]);
@@ -5549,8 +5558,6 @@ char __cdecl R_DoesDrawSurfListInfoNeedFloatz(GfxViewInfo *viewInfo, GfxDrawSurf
     const MaterialTechnique *technique; // [esp+8h] [ebp-Ch]
     unsigned int surfIndex; // [esp+Ch] [ebp-8h]
 
-    if ( dx.supportsIntZ && !viewInfo->isMissileCamera )
-        return 0;
     for ( surfIndex = 0; ; ++surfIndex )
     {
         if ( surfIndex == emissiveInfo->drawSurfCount )

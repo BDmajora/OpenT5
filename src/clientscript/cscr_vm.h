@@ -3,6 +3,8 @@
 #include <bgame/bg_local.h>
 #include <universal/dvar.h>
 
+void Scr_SetOptionalStub(scriptInstance_t inst, const char *codePos);
+
 enum $6D51E4D9581472729AE3FDE62615AD51 : __int32
 {
     OP_End                           = 0x0,
@@ -330,6 +332,13 @@ unsigned int __cdecl VM_Execute(scriptInstance_t inst, unsigned int localId, cha
 unsigned int __cdecl Scr_GetLocalVar(scriptInstance_t inst, const char *pos);
 unsigned __int16 __cdecl Scr_ReadUnsignedShort(const char **pos);
 const char *__cdecl Scr_ReadCodePos(scriptInstance_t inst, const char **pos);
+// Bytecode keeps the 32-bit build's 4-byte operand slots. A slot that holds a code position stores its offset from
+// gScrVarPub[inst].programBuffer (0 = none), so compiled scripts are the same size on every target. Other slot
+// values (parameter counts, case values, class and entity numbers, jump distances) are plain 32-bit integers.
+unsigned int __cdecl Scr_CodePosToSlot(scriptInstance_t inst, const char *pos);
+const char *__cdecl Scr_SlotToCodePos(scriptInstance_t inst, unsigned int slot);
+void __cdecl Scr_WriteCodePosSlot(scriptInstance_t inst, char *slot, const char *pos);
+unsigned int __cdecl Scr_ReadSlot(const char *slot);
 unsigned int __cdecl GetDummyObject(scriptInstance_t inst);
 int __cdecl GetDummyFieldValue(scriptInstance_t inst);
 void __cdecl VM_PrintJumpHistory(scriptInstance_t inst);
@@ -343,7 +352,7 @@ unsigned int __cdecl Scr_ExecEntThreadNum(
                 unsigned __int16 localClientNum);
 void __cdecl Scr_AddExecThread(scriptInstance_t inst, int handle, unsigned int paramcount);
 void __cdecl Scr_FreeThread(unsigned int handle, scriptInstance_t inst);
-void __cdecl Scr_ExecCode(scriptInstance_t inst, char *pos, unsigned int localId);
+void __cdecl Scr_ExecCode(scriptInstance_t inst, const char *pos, unsigned int localId);
 bool __cdecl Scr_IsSystemInitied(scriptInstance_t inst); // initied?
 void __cdecl Scr_InitSystem(scriptInstance_t inst, int sys);
 void __cdecl Scr_ShutdownSystem(scriptInstance_t inst, unsigned __int8 sys, int bComplete);

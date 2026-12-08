@@ -1,5 +1,6 @@
 #include <qcommon/cm_mapkit.h>
 #include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 #include "g_sp_levelstart.h"
 
 #include <cstring>
@@ -240,8 +241,11 @@ static void GScr_SP_LoadHumanAnimScripts(scriptInstance_t inst)
     GScr_SP_LoadSingleAnimScriptOptional(inst, &list->stop, "stop");
     GScr_SP_LoadSingleAnimScriptOptional(inst, &list->grenade_cower, "grenade_cower");
     GScr_SP_LoadSingleAnimScriptOptional(inst, &list->flashed, "flashed");
-    g_scr_data_sp.scriptedInit = GScr_LoadScriptAndLabel(inst, "animscripts/scripted", "init", 0);
-    g_scr_data_sp.initModeSp = GScr_LoadScriptAndLabel(inst, "animscripts/init_mode_sp", "init", 0);
+    if (!G_SP_IsZombieMode())
+    {
+        g_scr_data_sp.scriptedInit = GScr_LoadScriptAndLabel(inst, "animscripts/scripted", "init", 0);
+        g_scr_data_sp.initModeSp = GScr_LoadScriptAndLabel(inst, "animscripts/init_mode_sp", "init", 0);
+    }
 }
 
 // zombies: SP 0x007EE9E0 (load) / 0x007EF190 (set): the zombie dog species' animscripts.
@@ -281,6 +285,7 @@ static void GScr_SP_LoadEntityScripts(scriptInstance_t inst)
     char filename[64];
     AITypeScript *typeScript;
     int func;
+    bool loadedLegacyHumanAnims = false;
 
     while ( G_ParseSpawnVars(&spawnVar) )
     {
@@ -289,6 +294,12 @@ static void GScr_SP_LoadEntityScripts(scriptInstance_t inst)
         {
             const char *aitype = classname + 6;
 
+            if (!loadedLegacyHumanAnims && G_SP_IsZombieMode() && T4_ScriptCompatActive()
+                && !I_strnicmp(aitype, "ally_", 5))
+            {
+                GScr_SP_LoadHumanAnimScripts(inst);
+                loadedLegacyHumanAnims = true;
+            }
             if ( Hunk_FindDataForFile(0, aitype) )
                 continue;
             typeScript = (AITypeScript *)Hunk_AllocLow(sizeof(AITypeScript), "GScr_SP_LoadEntityScripts", 5);
@@ -305,7 +316,7 @@ static void GScr_SP_LoadEntityScripts(scriptInstance_t inst)
                 continue;
             Com_sprintf(filename, sizeof(filename), "animscripts/traverse/%s", animscript);
             func = GScr_LoadScriptAndLabel(inst, filename, "main", 1);
-            Hunk_SetDataForFile(1, animscript, (void *)func, GScr_SP_HunkNameAlloc);
+            Hunk_SetDataForFile(1, animscript, (void *)(intptr_t)func, GScr_SP_HunkNameAlloc);
         }
         else if ( !I_stricmp(classname, "misc_mg42") || !I_stricmp(classname, "misc_turret") )
         {

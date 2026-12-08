@@ -54,6 +54,6 @@ enum GfxWarningType : __int32
     R_WARN_COUNT                     = 0x31,
 };
 
-void R_WarnOncePerFrame(GfxWarningType warnType, ...);
+void R_WarnOncePerFrame(int warnType, ...);
 double __cdecl R_UpdateFrameRate();
 void __cdecl R_WarnInitDvars();

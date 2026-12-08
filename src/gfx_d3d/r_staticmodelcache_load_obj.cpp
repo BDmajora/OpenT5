@@ -96,7 +96,7 @@ unsigned int __cdecl R_OptimalSModelResourceStats(GfxWorld *world, GfxSModelSurf
     }
     if ( !world->dpvs.smodelCount )
         return 0;
-    drawInstArray = (const GfxStaticModelDrawInst **)Hunk_AllocateTempMemory(4 * world->dpvs.smodelCount, "R_AssignSModelCacheResources");
+    drawInstArray = (const GfxStaticModelDrawInst **)Hunk_AllocateTempMemory(sizeof(drawInstArray[0]) * world->dpvs.smodelCount, "R_AssignSModelCacheResources");
     for ( smodelIter = 0; smodelIter != world->dpvs.smodelCount; ++smodelIter )
         drawInstArray[smodelIter] = &world->dpvs.smodelDrawInsts[smodelIter];
     //std::_Sort<Material * *,int,bool (__cdecl *)(Material const *,Material const *)>(
@@ -246,8 +246,8 @@ unsigned int __cdecl R_MaxModelsInDistRange(
         v9 = 100;
     for ( dartIndex = 0; dartIndex < v9; ++dartIndex )
     {
-        yawDeviate = random();
-        radiusDeviate = random();
+        yawDeviate = Com_Random01();
+        radiusDeviate = Com_Random01();
         PointInCircleFromUniformDeviates(radiusDeviate, yawDeviate, testPos);
         testPos[0] = (float)(testPos[0] * size) + mid;
         testPos[1] = (float)(testPos[1] * size_4) + mid_4;

@@ -145,7 +145,7 @@ unsigned int    R_SkinSceneDObjModels(
     unsigned int boneIndex; // [esp-1C14h] [ebp-1C20h]
     unsigned int numSkinnedVerts; // [esp-1C10h] [ebp-1C1Ch] BYREF
     GfxModelSkinnedSurface *surfPos; // [esp-1C0Ch] [ebp-1C18h]
-    unsigned __int8 surfsBuffer[7488]; // [esp-1C08h] [ebp-1C14h] BYREF
+    alignas(GfxModelRigidSurface) unsigned char surfsBuffer[312 * sizeof(GfxModelSkinnedSurface) + sizeof(GfxModelRigidSurface)];
     //int v51; // [esp+8h] [ebp-4h]
     //int retaddr; // [esp+Ch] [ebp+0h]
 
@@ -231,10 +231,15 @@ unsigned int    R_SkinSceneDObjModels(
                 partsBitsVisCheck = 0;
                 for (n = 0; n < 5; ++n)
                     partsBitsVisCheck |= partsBitCheck[n] & v40[n];
+                if (reinterpret_cast<unsigned char *>(surfPos) > surfsBuffer + sizeof(surfsBuffer) - sizeof(GfxModelRigidSurface))
+                {
+                    R_WarnOncePerFrame(R_WARN_MAX_SCENE_SURFS_SIZE);
+                    return 0;
+                }
                 if (partsBitsVisCheck)
                 {
                     surfPos->skinnedCachedOffset = -3;
-                    surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + 4);
+                    surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + skippedModelSurfaceBytes);
                 }
                 else
                 {
@@ -322,11 +327,11 @@ unsigned int    R_SkinSceneDObjModels(
                 skinnedSurf = surfPos2_;
                 if (surfPos2_->skinnedCachedOffset == -2)
                 {
-                    surfPos2_ = (GfxModelSkinnedSurface *)((char *)surfPos2_ + 56);
+                    surfPos2_ = (GfxModelSkinnedSurface *)((char *)surfPos2_ + sizeof(GfxModelRigidSurface));
                 }
                 else if (surfPos2_->skinnedCachedOffset == -3)
                 {
-                    surfPos2_ = (GfxModelSkinnedSurface *)((char *)surfPos2_ + 4);
+                    surfPos2_ = (GfxModelSkinnedSurface *)((char *)surfPos2_ + skippedModelSurfaceBytes);
                 }
                 else
                 {
@@ -373,17 +378,17 @@ unsigned int    R_SkinSceneDObjModels(
                 surfPos2__ = surfPos2;
                 if (surfPos2->skinnedCachedOffset == -2)
                 {
-                    surfPos2 = (GfxModelSkinnedSurface *)((char *)surfPos2 + 56);
+                    surfPos2 = (GfxModelSkinnedSurface *)((char *)surfPos2 + sizeof(GfxModelRigidSurface));
                 }
                 else if (surfPos2->skinnedCachedOffset == -3)
                 {
-                    surfPos2 = (GfxModelSkinnedSurface *)((char *)surfPos2 + 4);
+                    surfPos2 = (GfxModelSkinnedSurface *)((char *)surfPos2 + skippedModelSurfaceBytes);
                 }
                 else
                 {
                     ++surfPos2;
-                    surfPos2__->oldSkinnedCachedOffset = (int)&frontEndDataOut->tempSkinBuf[32 * surfPos2__->skinnedCachedOffset
-                        + firstSurf];
+                    surfPos2__->skinnedVert = reinterpret_cast<GfxPackedVertex *>(
+                        &frontEndDataOut->tempSkinBuf[sizeof(GfxPackedVertex) * surfPos2__->skinnedCachedOffset + firstSurf]);
                     surfPos2__->skinnedCachedOffset = -1;
                 }
             }

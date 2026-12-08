@@ -13,9 +13,9 @@ struct GfxDrawPrimArgs // sizeof=0xC
 
 struct GfxModelWaterSurface // sizeof=0x2C
 {
-    IDirect3DIndexBuffer9 *ib;
-    IDirect3DVertexBuffer9 *vb0;
-    IDirect3DVertexBuffer9 *vb1;
+    GfxBufferObj *ib;
+    GfxBufferObj *vb0;
+    GfxBufferObj *vb1;
     unsigned int baseVertex0;
     unsigned int baseVertex1;
     float interpolate;
@@ -55,10 +55,10 @@ unsigned int __cdecl R_TessXModelRigidDrawSurfList(
 unsigned int __cdecl R_TessXModelWaterList(const GfxDrawSurfListArgs *listArgs, GfxCmdBufContext prepassContext);
 void __cdecl R_SetDoubleStreamSource(
                 GfxCmdBufPrimState *primState,
-                IDirect3DVertexBuffer9 *vb0,
+                GfxBufferObj *vb0,
                 unsigned int vertexOffset0,
                 unsigned int vertexStride0,
-                IDirect3DVertexBuffer9 *vb1,
+                GfxBufferObj *vb1,
                 unsigned int vertexOffset1,
                 unsigned int vertexStride1);
 unsigned int __cdecl R_TessXModelRigidSkinnedDrawSurfList(

@@ -17,8 +17,8 @@ struct Corona // sizeof=0x48
     bool queryIssued[5];
     // padding byte
     // padding byte
-    IDirect3DQuery9 *query[5];
-    IDirect3DQuery9 *queryMax[5];
+    GfxQueryObj *query[5];
+    GfxQueryObj *queryMax[5];
 };
 
 struct CoronaState // sizeof=0x908
@@ -42,8 +42,8 @@ void __cdecl RB_TessCoronaBillboard(Corona *corona, GfxColor color, float radius
 void __cdecl Vec4DivideByW(const float *in, float *out);
 GfxVertex *__cdecl RB_SetTessQuad(GfxColor color);
 void __cdecl RB_DrawCoronaQuerySprite(Corona *corona);
-void __cdecl RB_HW_BeginOcclusionQuery(IDirect3DQuery9 *query);
-unsigned int __cdecl RB_HW_ReadOcclusionQuery(IDirect3DQuery9 *query);
+void __cdecl RB_HW_BeginOcclusionQuery(GfxQueryObj *query);
+unsigned int __cdecl RB_HW_ReadOcclusionQuery(GfxQueryObj *query);
 void __cdecl RB_ResetCoronas();
 void __cdecl RB_AllocCoronaSpriteQueries();
 void __cdecl RB_AllocCoronaSpriteQuery(Corona *corona);

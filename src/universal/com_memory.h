@@ -13,12 +13,11 @@ struct __declspec(align(4)) fileData_s // sizeof=0xC
     // padding byte
 };
 
-struct hunkHeader_t // sizeof=0x10
+struct hunkHeader_t
 {
     unsigned int magic;
     int size;
     const char *name;
-    int dummy;
 };
 
 struct hunkUsed_t // sizeof=0x8
@@ -49,7 +48,7 @@ void __cdecl Hunk_AddData(int type, void *data, void *(__cdecl *alloc)(int));
 void __cdecl Hunk_OverrideDataForFile(int type, const char *name, void *data);
 int __cdecl DB_GetAllXAssetOfType(XAssetType type, XAssetHeader *assets, int maxCount);
 int __cdecl DB_GetAllXAssetOfType_LoadObj(XAssetType type, XAssetHeader *assets, int maxCount);
-void __cdecl Hunk_AddAsset(XAssetHeader header, unsigned int *data);
+void __cdecl Hunk_AddAsset(XAssetHeader header, void *data);
 void __cdecl DB_EnumXAssets(
                 XAssetType type,
                 void (__cdecl *func)(XAssetHeader, void *),
@@ -70,7 +69,7 @@ void Hunk_Clear();
 int __cdecl Hunk_Used();
 unsigned __int8 *__cdecl Hunk_Alloc(unsigned int size, const char *name, int type);
 unsigned __int8 *__cdecl Hunk_AllocAlign(unsigned int size, int alignment, const char *name, int type);
-unsigned int __cdecl Hunk_AllocateTempMemoryHigh(int size, const char *name);
+void *__cdecl Hunk_AllocateTempMemoryHigh(int size, const char *name);
 void Hunk_ClearTempMemoryHigh();
 unsigned __int8 *__cdecl Hunk_AllocLow(unsigned int size, const char *name, int type);
 unsigned __int8 *__cdecl Hunk_AllocLowAlign(unsigned int size, int alignment, const char *name, int type);

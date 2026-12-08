@@ -6,7 +6,7 @@ void __cdecl R_SetStreamsForXModelSurface(
                 GfxCmdBufPrimState *primState,
                 GfxCmdBufPrimState *prepassPrimState)
 {
-    IDirect3DVertexBuffer9 *vb0; // [esp+0h] [ebp-4h]
+    GfxBufferObj *vb0; // [esp+0h] [ebp-4h]
 
     vb0 = localSurf->vb0;
     if ( prepassPrimState )

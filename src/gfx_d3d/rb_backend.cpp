@@ -1,4 +1,8 @@
+#include <setjmp.h>
 #include "rb_backend.h"
+#if defined(BO1_POSIX_SDL)
+#include <platform/sys_render_window.h>
+#endif
 #include "rb_stats.h"
 #include "r_image.h"
 #include "rb_shade.h"
@@ -30,10 +34,8 @@
 #include <win32/win_net.h>
 #include <win32/win_common.h>
 #include <win32/win_main.h>
-#include <win32/win_wndproc.h> // borderless: g_wv for bo1_testfocusloss
 #include <client/cl_compositing.h>
 #include "r_pixelcost_load_obj.h"
-#include "r_setstate_d3d.h"
 #include <intrin.h>
 #include "r_streamalloc.h"
 #include "r_stream.h"
@@ -43,7 +45,6 @@
 #include <ui/ui_main_pc.h>
 
 int g_msgTime;
-bool assets_released;
 bool g_showCursor;
 const float MY_OFFSETS[4][2] = { { -1.0, -1.0 }, { -1.0, 1.0 }, { 1.0, -1.0 }, { 1.0, 1.0 } };
 
@@ -694,224 +695,22 @@ void __cdecl RB_SplitScreenTexCoords(float x, float y, float w, float h, float *
     *t1 = ya + ha;
 }
 
-static void R_GetIntZHandles()
-{
-#ifdef BO1_NVAPI_INTZ
-    NVDX_ObjectHandle__ *h; // [esp+0h] [ebp-4h] BYREF
-
-    if (!NvAPI_D3D9_GetCurrentZBufferHandle(dx.device, &h))
-    {
-        dx.nvDepthBufferHandle = h;
-
-        if (!NvAPI_D3D9_GetTextureHandle(gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].image->texture.map, &h))
-        {
-            dx.nvFloatZBufferHandle = h;
-        }
-    }
-#endif
-}
-
-void R_ResolveIntZ_PC()
-{
-    NVDX_ObjectHandle__ *v2; // ecx
-    float dummy[3]; // [esp+4h] [ebp-10h] BYREF
-    NvAPI_Status status; // [esp+10h] [ebp-4h]
-
-    iassert(dx.supportsIntZ);
-
-#ifdef BO1_NVAPI_INTZ
-    if (dx.nvInitialized)
-    {
-        if (!dx.nvDepthBufferHandle || !dx.nvFloatZBufferHandle)
-            R_GetIntZHandles();
-    
-        if (NvAPI_D3D9_StretchRect(dx.device, (NVDX_ObjectHandle)dx.nvDepthBufferHandle, 0, (NVDX_ObjectHandle)dx.nvFloatZBufferHandle, 0, D3DTEXF_POINT))
-        {
-            R_GetIntZHandles();
-            status = NvAPI_D3D9_StretchRect(
-                dx.device,
-                (NVDX_ObjectHandle)dx.nvDepthBufferHandle,
-                0,
-                (NVDX_ObjectHandle)dx.nvFloatZBufferHandle,
-                0,
-                D3DTEXF_POINT);
-        }
-    }
-    else
-#endif
-    {
-        memset(dummy, 0, sizeof(dummy));
-        dx.device->SetTexture(0, gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].image->texture.basemap);
-        dx.device->SetRenderState(D3DRS_POINTSIZE, 0);
-        dx.device->DrawPrimitiveUP(D3DPT_POINTLIST, 1u, dummy, 12u);
-        dx.device->SetRenderState(D3DRS_POINTSIZE, 2141212672u);
-        dx.device->DrawPrimitiveUP(D3DPT_POINTLIST, 1u, dummy, 12u);
-        gfxCmdBufContext.state->samplerTexture[0] = 0;
-        R_ClearAllStreamSources(&gfxCmdBufContext.state->prim);
-        if (gfxCmdBufContext.state->prim.indexBuffer)
-            R_ChangeIndices(&gfxCmdBufContext.state->prim, 0);
-    }
-}
-
 void __cdecl R_Resolve(GfxCmdBufContext context, GfxImage *image)
 {
-    const char *v2; // eax
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v6; // eax
-    int v8; // [esp+4h] [ebp-7Ch]
-    int v10; // [esp+Ch] [ebp-74h]
-    int semaphore; // [esp+10h] [ebp-70h]
-    int hr; // [esp+14h] [ebp-6Ch]
-    float gf; // [esp+18h] [ebp-68h]
-    unsigned __int16 r; // [esp+1Ch] [ebp-64h]
-    unsigned __int16 g; // [esp+28h] [ebp-58h]
-    unsigned __int16 b; // [esp+2Ch] [ebp-54h]
-    float rf; // [esp+34h] [ebp-4Ch]
-    unsigned __int16 v18; // [esp+38h] [ebp-48h]
-    float bf; // [esp+3Ch] [ebp-44h]
-    int x; // [esp+40h] [ebp-40h]
-    int y; // [esp+44h] [ebp-3Ch]
-    IDirect3DSurface9 *surfx; // [esp+48h] [ebp-38h]
-    unsigned __int8 *bitsd; // [esp+4Ch] [ebp-34h]
-    _D3DLOCKED_RECT rd; // [esp+50h] [ebp-30h] BYREF
-    IDirect3DSurface9 *surfxd; // [esp+58h] [ebp-28h]
-    _D3DLOCKED_RECT rs; // [esp+5Ch] [ebp-24h] BYREF
-    IDirect3DSurface9 *surf; // [esp+64h] [ebp-1Ch]
-    IDirect3DSurface9 *surfd; // [esp+68h] [ebp-18h]
-    unsigned __int16 *bitss; // [esp+6Ch] [ebp-14h]
-    int h; // [esp+70h] [ebp-10h]
-    int w; // [esp+74h] [ebp-Ch]
-    IDirect3DSurface9 *imageSurface; // [esp+78h] [ebp-8h]
-
     iassert(image);
     iassert(image->width == gfxRenderTargets[context.state->renderTargetId].width);
     iassert(image->height == gfxRenderTargets[context.state->renderTargetId].height);
     iassert(image != gfxRenderTargets[context.state->renderTargetId].image);
 
-    imageSurface = Image_GetSurface(image);
+    GfxSurfaceObj *imageSurface = Image_GetSurface(image);
     iassert(imageSurface);
 
-    if (context.state->renderTargetId == 3 && r_reflectionProbeGenerate->current.enabled)
-    {
-        w = gfxRenderTargets[R_RENDERTARGET_SCENE].width;
-        h = gfxRenderTargets[R_RENDERTARGET_SCENE].height;
-        surf = gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color;
-        surfd = gfxRenderTargets[R_RENDERTARGET_16BIT_SYSTEM].surface.color;
-        surfx = gfxRenderTargets[17].surface.color;
-        surfxd = gfxRenderTargets[R_RENDERTARGET_8BIT_SWAPCHAIN_BACKBUFFER].surface.color;
-        context.state->prim.device->GetRenderTargetData(
-            gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color,
-            gfxRenderTargets[R_RENDERTARGET_16BIT_SYSTEM].surface.color);
-        Sleep(100);
-        surfd->LockRect(&rs, 0, 0);
-        //((void(__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *, _D3DLOCKED_RECT *, _DWORD, _DWORD))surfd->LockRect)(
-        //    surfd,
-        //    surfd,
-        //    &rs,
-        //    0,
-        //    0);
-        bitss = (unsigned __int16 *)rs.pBits;
-        //((void(__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *, _D3DLOCKED_RECT *, _DWORD, _DWORD))surfx->LockRect)(
-        //    surfx,
-        //    surfx,
-        //    &rd,
-        //    0,
-        //    0);
-        surfx->LockRect(&rd, 0, 0);
-
-        bitsd = (unsigned __int8 *)rd.pBits;
-        if (!bitss || !rd.pBits)
-        {
-            surfx->UnlockRect();
-            //((void(__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))surfd->UnlockRect)(surfd, surfd);
-            surfd->UnlockRect();
-            return;
-        }
-        for (y = 0; y < h; ++y)
-        {
-            for (x = 0; x < w; ++x)
-            {
-                r = bitss[2];
-                g = bitss[1];
-                b = *bitss;
-                v18 = bitss[3];
-                bitss += 4;
-                LODWORD(rf) = ((r & 0x3FF) << 13) | (((r & 0x7C00) + 114688) << 13) | ((r & 0x8000) << 16);
-                LODWORD(gf) = ((g & 0x3FF) << 13) | (((g & 0x7C00) + 114688) << 13) | ((g & 0x8000) << 16);
-                LODWORD(bf) = ((b & 0x3FF) << 13) | (((b & 0x7C00) + 114688) << 13) | ((b & 0x8000) << 16);
-                if (rf > 1.0)
-                    rf = 1.0f;
-                if (gf > 1.0)
-                    gf = 1.0f;
-                if (bf > 1.0)
-                    bf = 1.0f;
-                *bitsd = (int)(float)(rf * 255.0);
-                bitsd[1] = (int)(float)(gf * 255.0);
-                bitsd[2] = (int)(float)(bf * 255.0);
-                bitsd[3] = v18;
-                bitsd += 4;
-            }
-            bitss -= 4 * w;
-            bitss += rs.Pitch / 2;
-            bitsd = &bitsd[rd.Pitch + -4 * w];
-        }
-        //((void(__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))surfx->UnlockRect)(surfx, surfx);
-        surfx->UnlockRect();
-        surfd->UnlockRect();
-        context.state->prim.device->UpdateSurface(surfx, 0, surfxd, 0);
-        if (r_logFile && r_logFile->current.integer)
-            RB_LogPrint(
-                "context.state->prim.device->StretchRect( gfxRenderTargets[R_RENDERTARGET_SCENE].surface.color, 0, imageSurface, "
-                "0, D3DTEXF_LINEAR)\n");
-        hr = context.state->prim.device->StretchRect(
-            gfxRenderTargets[R_RENDERTARGET_SCENE].surface.color,
-            0,
-            imageSurface,
-            0,
-            D3DTEXF_LINEAR);
-        if (hr < 0)
-        {
-            ++g_disableRendering;
-            v4 = R_ErrorDescription(hr);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) context.state->prim.device->StretchRect( gfxRend"
-                "erTargets[R_RENDERTARGET_SCENE].surface.color, 0, imageSurface, 0, D3DTEXF_LINEAR) failed: %s\n",
-                1348,
-                v4);
-        }
-    }
+    // reflection probe generation resolves the 16 bit scene, filtering it
+    if ( context.state->renderTargetId == 3 && r_reflectionProbeGenerate->current.enabled )
+        Gfx_CopySurface(gfxRenderTargets[R_RENDERTARGET_SCENE].surface.color, nullptr, imageSurface, nullptr, true);
     else
-    {
-        if (r_logFile && r_logFile->current.integer)
-            RB_LogPrint(
-                "context.state->prim.device->StretchRect( gfxRenderTargets[context.state->renderTargetId].surface.color, 0, imageSurface, 0, D3DTEXF_NONE)\n");
-        v10 = context.state->prim.device->StretchRect(gfxRenderTargets[context.state->renderTargetId].surface.color, 0, imageSurface, 0, D3DTEXF_NONE);
-        if (v10 < 0)
-        {
-            ++g_disableRendering;
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) context.state->prim.device->StretchRect( gfxRend"
-                "erTargets[context.state->renderTargetId].surface.color, 0, imageSurface, 0, D3DTEXF_NONE) failed: %s\n",
-                1352,
-                R_ErrorDescription(v10));
-        }
-    }
-    if (r_logFile && r_logFile->current.integer)
-        RB_LogPrint("imageSurface->Release()\n");
-    v8 = imageSurface->Release();
-    if (v8 < 0)
-    {
-        ++g_disableRendering;
-        v6 = R_ErrorDescription(v8);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) imageSurface->Release() failed: %s\n",
-            1357,
-            v6);
-    }
+        Gfx_CopySurface(gfxRenderTargets[context.state->renderTargetId].surface.color, nullptr, imageSurface, nullptr, false);
+    Gfx_Release(imageSurface);
 }
 
 void __cdecl RB_StretchCompositeCmd(GfxRenderCommandExecState *execState)
@@ -1354,97 +1153,30 @@ void __cdecl RB_StretchRawCmd(GfxRenderCommandExecState *execState)
 
 void __cdecl RB_StretchRaw(int x, int y, int w, int h, int cols, int rows, const unsigned __int8 *data)
 {
-    const char *v7; // eax
-    const char *v8; // eax
-    const char *v9; // eax
-    int v11; // [esp+Ch] [ebp-40h]
-    int v13; // [esp+14h] [ebp-38h]
-    int semaphore; // [esp+18h] [ebp-34h]
-    int hr; // [esp+1Ch] [ebp-30h]
-    _D3DLOCKED_RECT lockedRect; // [esp+20h] [ebp-2Ch] BYREF
-    IDirect3DSurface9 *rawSurf; // [esp+28h] [ebp-24h] BYREF
-    unsigned __int8 *dest; // [esp+2Ch] [ebp-20h]
-    tagRECT dstRect; // [esp+30h] [ebp-1Ch] BYREF
-    int colIndex; // [esp+40h] [ebp-Ch]
-    int newline; // [esp+44h] [ebp-8h]
-    int rowIndex; // [esp+48h] [ebp-4h]
-
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateOffscreenPlainSurface( cols, rows, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &rawSurf, 0 )\n");
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, int, int, unsigned int, IDirect3DSurface9 **, unsigned int))dx.device->CreateOffscreenPlainSurface)(
-    //             dx.device,
-    //             dx.device,
-    //             cols,
-    //             rows,
-    //             22,
-    //             0,
-    //             &rawSurf,
-    //             0);
-    hr = dx.device->CreateOffscreenPlainSurface(cols, rows, (D3DFORMAT)22, (D3DPOOL)0, &rawSurf, 0);
-    if ( hr < 0 )
+    GfxTextureObj *raw = Gfx_CreateTexture(rhi::TextureType::Tex2D, cols, rows, 1, 1, GFX_FORMAT_X8R8G8B8,
+                                           GFX_USAGE_RENDERTARGET, "stretch raw");
+    uint32_t pitch;
+    unsigned __int8 *bits = (unsigned __int8 *)Gfx_LockTexture(raw, 0, 0, &pitch);
+    if ( !bits )
     {
-        ++g_disableRendering;
-        v7 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->CreateOffscreenPlainSurface( cols, rows"
-            ", D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &rawSurf, 0 ) failed: %s\n",
-            1787,
-            v7);
+        Gfx_Release(raw);
+        return;
     }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("rawSurf->LockRect( &lockedRect, 0, 0x00002000L )\n");
-    //v13 = ((int (__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *, _D3DLOCKED_RECT *, unsigned int, int))rawSurf->LockRect)(
-    //                rawSurf,
-    //                rawSurf,
-    //                &lockedRect,
-    //                0,
-    //                0x2000);
-    v13 = rawSurf->LockRect(&lockedRect, 0, 0x2000);
-    if ( v13 < 0 )
+    for ( int rowIndex = 0; rowIndex < rows; ++rowIndex )
     {
-        ++g_disableRendering;
-        v8 = R_ErrorDescription(v13);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) rawSurf->LockRect( &lockedRect, 0, 0x00002000L ) failed: %s\n",
-            1789,
-            v8);
-    }
-    dest = (unsigned __int8 *)lockedRect.pBits;
-    newline = lockedRect.Pitch - 4 * cols;
-    for ( rowIndex = 0; rowIndex < rows; ++rowIndex )
-    {
-        for ( colIndex = 0; colIndex < cols; ++colIndex )
+        unsigned __int8 *dest = bits + (size_t)pitch * rowIndex;
+        for ( int colIndex = 0; colIndex < cols; ++colIndex )
         {
             Byte4CopyRgbaToVertexColor(data, dest);
             data += 4;
             dest += 4;
         }
-        dest += newline;
     }
-    //((void (__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))rawSurf->UnlockRect)(rawSurf, rawSurf);
-    rawSurf->UnlockRect();
-    dstRect.left = x;
-    dstRect.top = y;
-    dstRect.right = w + x;
-    dstRect.bottom = h + y;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint(
-            "dx.device->StretchRect( rawSurf, 0, gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color, &dstRect, D3DTEXF_LINEAR )\n");
-    v11 = dx.device->StretchRect(rawSurf, 0, gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color, &dstRect, D3DTEXF_LINEAR);
-    if ( v11 < 0 )
-    {
-        ++g_disableRendering;
-        v9 = R_ErrorDescription(v11);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->StretchRect( rawSurf, 0, gfxRenderTarge"
-            "ts[R_RENDERTARGET_FRAME_BUFFER].surface.color, &dstRect, D3DTEXF_LINEAR ) failed: %s\n",
-            1808,
-            v9);
-    }
-    rawSurf->Release();
+    Gfx_UnlockTexture(raw, 0, 0);
+    const rhi::Rect dstRect{ x, y, w, h };
+    Gfx_CopySurface(Gfx_TextureSurface(raw, 0, 0), nullptr, gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color,
+                    &dstRect, true);
+    Gfx_Release(raw);
 }
 
 void __cdecl RB_DrawFramedCmd(GfxRenderCommandExecState *execState)
@@ -1594,7 +1326,7 @@ void __cdecl R_DrawSurfs(GfxCmdBufContext context, GfxCmdBufState *prepassState,
         R_UpdateViewport(context.source, &viewport);
     }
 
-    iassert(dx.d3d9 && dx.device);
+    iassert(Gfx_HasDevice());
 
     //if (context.state->prim.device != dx.device)
     //    PIXBeginNamedEvent(-1, "draw surf");
@@ -1775,7 +1507,6 @@ void __cdecl RB_ClearScreenCmd(GfxRenderCommandExecState *execState)
     if ( tess.indexCount )
         RB_EndTessSurface();
     R_ClearScreen(
-        gfxCmdBufState.prim.device,
         *((_BYTE *)execState->cmd + 4),
         (const float *)execState->cmd + 3,
         *((float *)execState->cmd + 2),
@@ -1786,46 +1517,10 @@ void __cdecl RB_ClearScreenCmd(GfxRenderCommandExecState *execState)
 
 void __cdecl RB_SetGammaRamp(const GfxGammaRamp *gammaTable)
 {
-    int colorIndex; // [esp+0h] [ebp-60Ch]
-    _D3DGAMMARAMP d3dGammaRamp; // [esp+4h] [ebp-608h] BYREF
-
-    if ( !gammaTable
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp",
-                    2436,
-                    0,
-                    "%s",
-                    "gammaTable != NULL") )
-    {
-        __debugbreak();
-    }
-    if ( !vidConfig.deviceSupportsGamma
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp",
-                    2437,
-                    0,
-                    "%s",
-                    "vidConfig.deviceSupportsGamma == true") )
-    {
-        __debugbreak();
-    }
-    if ( !dx.device
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp",
-                    2438,
-                    0,
-                    "%s",
-                    "dx.device != NULL") )
-    {
-        __debugbreak();
-    }
-    for ( colorIndex = 0; colorIndex < 256; ++colorIndex )
-    {
-        d3dGammaRamp.red[colorIndex] = gammaTable->entries[colorIndex];
-        d3dGammaRamp.green[colorIndex] = gammaTable->entries[colorIndex];
-        d3dGammaRamp.blue[colorIndex] = gammaTable->entries[colorIndex];
-    }
-    dx.device->SetGammaRamp(dx.windowCount, 0, &d3dGammaRamp);
+    iassert(gammaTable);
+    iassert(vidConfig.deviceSupportsGamma);
+    iassert(Gfx_HasDevice());
+    Gfx_SetGammaRamp(gammaTable->entries, gammaTable->entries, gammaTable->entries);
 }
 
 void __cdecl RB_BlendSavedScreenFlashedCmd(GfxRenderCommandExecState *execState)
@@ -2385,251 +2080,51 @@ void __cdecl RB_ResolveCompositeCmd(GfxRenderCommandExecState *execState)
 
 void __cdecl RB_PCCopyImageGenMIPCmd(GfxRenderCommandExecState *execState)
 {
-    const char *v1; // eax
-    const char *v2; // eax
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v5; // eax
-    const char *v6; // eax
-    const char *v7; // eax
-    const char *v8; // eax
-    const char *v9; // eax
-    const char *v10; // eax
-    const char *v11; // eax
-    int v13; // [esp+8h] [ebp-E0h]
-    int v15; // [esp+10h] [ebp-D8h]
-    int v17; // [esp+18h] [ebp-D0h]
-    int v19; // [esp+20h] [ebp-C8h]
-    int xx; // [esp+24h] [ebp-C4h]
-    int yy; // [esp+28h] [ebp-C0h]
-    int r; // [esp+2Ch] [ebp-BCh]
-    int g; // [esp+30h] [ebp-B8h]
-    int b; // [esp+34h] [ebp-B4h]
-    int a; // [esp+38h] [ebp-B0h]
-    int x; // [esp+3Ch] [ebp-ACh]
-    unsigned __int8 *in; // [esp+40h] [ebp-A8h]
-    int y; // [esp+44h] [ebp-A4h]
-    int v30; // [esp+4Ch] [ebp-9Ch]
-    int v32; // [esp+54h] [ebp-94h]
-    unsigned __int8 *out; // [esp+58h] [ebp-90h]
-    unsigned __int8 *outa; // [esp+58h] [ebp-90h]
-    unsigned __int8 *linear; // [esp+5Ch] [ebp-8Ch]
-    int step; // [esp+60h] [ebp-88h]
-    unsigned int destMipLevel; // [esp+64h] [ebp-84h]
-    signed int v39; // [esp+6Ch] [ebp-7Ch]
-    int v41; // [esp+74h] [ebp-74h]
-    int v43; // [esp+7Ch] [ebp-6Ch]
-    int v45; // [esp+84h] [ebp-64h]
-    int semaphore; // [esp+88h] [ebp-60h]
-    int hr; // [esp+8Ch] [ebp-5Ch]
-    signed int outHeight; // [esp+94h] [ebp-54h]
-    IDirect3DTexture9 *resolveTexture; // [esp+98h] [ebp-50h] BYREF
-    IDirect3DSurface9 *resolveSurface; // [esp+9Ch] [ebp-4Ch] BYREF
-    IDirect3DSurface9 *renderSurface; // [esp+A0h] [ebp-48h]
-    _D3DLOCKED_RECT srcRect; // [esp+A4h] [ebp-44h] BYREF
-    _D3DLOCKED_RECT mipRect; // [esp+ACh] [ebp-3Ch] BYREF
-    int inHeight; // [esp+B4h] [ebp-34h]
-    IDirect3DTexture9 *destTexture; // [esp+B8h] [ebp-30h]
-    int outWidth; // [esp+BCh] [ebp-2Ch]
-    const GfxCmdPCCopyImageGenMIP *cmd; // [esp+C0h] [ebp-28h]
-    unsigned int numMipLevels; // [esp+C4h] [ebp-24h]
-    _D3DSURFACE_DESC mipDesc; // [esp+C8h] [ebp-20h] BYREF
+    const GfxCmdPCCopyImageGenMIP *cmd = (const GfxCmdPCCopyImageGenMIP *)execState->cmd;
+    GfxSurfaceObj *renderSurface = gfxRenderTargets[R_RENDERTARGET_COMPOSITE].surface.color;
 
-    cmd = (const GfxCmdPCCopyImageGenMIP *)execState->cmd;
-    renderSurface = gfxRenderTargets[R_RENDERTARGET_COMPOSITE].surface.color;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateTexture(256, 256, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &resolveTexture, 0)\n");
-    hr = dx.device->CreateTexture(256u, 256u, 1u, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &resolveTexture, 0);
-    if ( hr < 0 )
+    // the 256 x 256 composite is read back and box filtered into each level of the result image
+    GfxSurfaceObj *readback = Gfx_CreateReadbackSurface(256, 256, GFX_FORMAT_A8R8G8B8);
+    uint32_t sourcePitch = 0;
+    const unsigned __int8 *linear = nullptr;
+    if ( readback && Gfx_ReadSurface(renderSurface, readback) )
+        linear = (const unsigned __int8 *)Gfx_LockSurface(readback, &sourcePitch);
+    if ( linear )
     {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->CreateTexture(256, 256, 1, 0, D3DFMT_A8"
-            "R8G8B8, D3DPOOL_SYSTEMMEM, &resolveTexture, 0) failed: %s\n",
-            3127,
-            v1);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("resolveTexture->GetSurfaceLevel(0, &resolveSurface)\n");
-    v45 = resolveTexture->GetSurfaceLevel(0, &resolveSurface);
-    if ( v45 < 0 )
-    {
-        ++g_disableRendering;
-        v2 = R_ErrorDescription(v45);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) resolveTexture->GetSurfaceLevel(0, &resolveSurface) failed: %s\n",
-            3128,
-            v2);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->GetRenderTargetData(renderSurface, resolveSurface)\n");
-    v43 = dx.device->GetRenderTargetData(renderSurface, resolveSurface);
-    if ( v43 < 0 )
-    {
-        ++g_disableRendering;
-        v3 = R_ErrorDescription(v43);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->GetRenderTargetData(renderSurface, reso"
-            "lveSurface) failed: %s\n",
-            3129,
-            v3);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("resolveSurface->LockRect(&srcRect, 0, 0x00000010L)\n");
-    v41 = resolveSurface->LockRect(&srcRect, 0, 16u);
-    if ( v41 < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(v41);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) resolveSurface->LockRect(&srcRect, 0, 0x00000010L) failed: %s\n",
-            3131,
-            v4);
-    }
-    destTexture = cmd->image->texture.map;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("numMipLevels = destTexture->GetLevelCount()\n");
-    numMipLevels = destTexture->GetLevelCount();
-    v39 = numMipLevels;
-    if ( v39 < 0 )
-    {
-        ++g_disableRendering;
-        v5 = R_ErrorDescription(v39);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) numMipLevels = destTexture->GetLevelCount() failed: %s\n",
-            3134,
-            v5);
-    }
-    inHeight = 256;
-    for ( destMipLevel = 0; destMipLevel < numMipLevels; ++destMipLevel )
-    {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("destTexture->LockRect(destMipLevel, &mipRect, 0, 0x00002000L)\n");
-        v32 = destTexture->LockRect(destMipLevel, &mipRect, 0, 0x2000u);
-        if ( v32 < 0 )
+        GfxTextureObj *destTexture = cmd->image->texture.map;
+        for ( unsigned int level = 0; level < destTexture->levels; ++level )
         {
-            ++g_disableRendering;
-            v6 = R_ErrorDescription(v32);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) destTexture->LockRect(destMipLevel, &mipRect, 0,"
-                " 0x00002000L) failed: %s\n",
-                3141,
-                v6);
-        }
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("destTexture->GetLevelDesc(destMipLevel, &mipDesc)\n");
-        //v30 = ((int (__thiscall *)(IDirect3DTexture9 *, IDirect3DTexture9 *, unsigned int, _D3DSURFACE_DESC *))destTexture->GetLevelDesc)(
-        //                destTexture,
-        //                destTexture,
-        //                destMipLevel,
-        //                &mipDesc);
-        v30 = destTexture->GetLevelDesc(destMipLevel, &mipDesc);
-        if ( v30 < 0 )
-        {
-            ++g_disableRendering;
-            v7 = R_ErrorDescription(v30);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) destTexture->GetLevelDesc(destMipLevel, &mipDesc) failed: %s\n",
-                3142,
-                v7);
-        }
-        outWidth = mipDesc.Width;
-        outHeight = mipDesc.Height;
-        step = 256 / (signed int)mipDesc.Width;
-        out = (unsigned __int8 *)mipRect.pBits;
-        linear = (unsigned __int8 *)srcRect.pBits;
-        for ( y = 0; y < outHeight; ++y )
-        {
-            in = &linear[step * (y << 10)];
-            for ( x = 0; x < outWidth; ++x )
+            uint32_t pitch;
+            unsigned __int8 *bits = (unsigned __int8 *)Gfx_LockTexture(destTexture, 0, level, &pitch);
+            if ( !bits )
+                continue;
+            const int outWidth = Gfx_LevelWidth(destTexture, level);
+            const int outHeight = Gfx_LevelHeight(destTexture, level);
+            const int step = 256 / outWidth;
+            for ( int y = 0; y < outHeight; ++y )
             {
-                r = 0;
-                g = 0;
-                b = 0;
-                a = 0;
-                for ( yy = 0; yy < step; ++yy )
+                const unsigned __int8 *in = &linear[(size_t)step * y * sourcePitch];
+                unsigned __int8 *out = &bits[(size_t)pitch * y];
+                for ( int x = 0; x < outWidth; ++x )
                 {
-                    for ( xx = 0; xx < 4 * step; xx += 4 )
+                    int sum[4] = {};
+                    for ( int yy = 0; yy < step; ++yy )
                     {
-                        a += in[1024 * yy + xx];
-                        r += in[1024 * yy + 1 + xx];
-                        g += in[1024 * yy + 2 + xx];
-                        b += in[1024 * yy + 3 + xx];
+                        for ( int xx = 0; xx < 4 * step; xx += 4 )
+                        {
+                            for ( int channel = 0; channel < 4; ++channel )
+                                sum[channel] += in[(size_t)sourcePitch * yy + xx + channel];
+                        }
                     }
+                    in += 4 * step;
+                    for ( int channel = 0; channel < 4; ++channel )
+                        *out++ = sum[channel] / (step * step);
                 }
-                in += 4 * step;
-                *out = a / (step * step);
-                outa = out + 1;
-                *outa++ = r / (step * step);
-                *outa++ = g / (step * step);
-                *outa = b / (step * step);
-                out = outa + 1;
             }
-        }
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("destTexture->UnlockRect(destMipLevel)\n");
-        v19 = destTexture->UnlockRect(destMipLevel);
-        if ( v19 < 0 )
-        {
-            ++g_disableRendering;
-            v8 = R_ErrorDescription(v19);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) destTexture->UnlockRect(destMipLevel) failed: %s\n",
-                3177,
-                v8);
+            Gfx_UnlockTexture(destTexture, 0, level);
         }
     }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("resolveSurface->UnlockRect()\n");
-    v17 = resolveSurface->UnlockRect();
-    if ( v17 < 0 )
-    {
-        ++g_disableRendering;
-        v9 = R_ErrorDescription(v17);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) resolveSurface->UnlockRect() failed: %s\n",
-            3180,
-            v9);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("resolveSurface->Release()\n");
-    //v15 = ((int (__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *))resolveSurface->Release)(
-    //                resolveSurface,
-    //                resolveSurface);
-    v15 = resolveSurface->Release();
-    if ( v15 < 0 )
-    {
-        ++g_disableRendering;
-        v10 = R_ErrorDescription(v15);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) resolveSurface->Release() failed: %s\n",
-            3181,
-            v10);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("resolveTexture->Release()\n");
-    v13 = resolveTexture->Release();
-    if ( v13 < 0 )
-    {
-        ++g_disableRendering;
-        v11 = R_ErrorDescription(v13);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) resolveTexture->Release() failed: %s\n",
-            3182,
-            v11);
-    }
+    Gfx_Release(readback);
     cmd->callback(cmd->job);
     execState->cmd = (char *)execState->cmd + *(unsigned __int16 *)execState->cmd;
 }
@@ -3682,9 +3177,10 @@ double __cdecl RB_DrawHudIcon(
     {
         __debugbreak();
     }
-    if ( !IsValidMaterialHandle(*(Material *const *)(text + 3)) )
+    Material *iconMaterial = Material_FromTextIcon(text + 3);
+    if ( !IsValidMaterialHandle(iconMaterial) )
         return 0.0;
-    material = Material_FromHandle(*(Material **)(text + 3));
+    material = iconMaterial;
     RB_DrawStretchPicRotate(material, x, ya, 1.0, w, h, s0, 0.0, s1, 1.0, sinAngle, cosAngle, color, GFX_PRIM_STATS_HUD);
     return w;
 }
@@ -4586,40 +4082,23 @@ void __cdecl RB_ResetStatTracking(int viewIndex)
 
 void __cdecl RB_BeginFrame(GfxBackEndData *data)
 {
-    const char *v1; // eax
     int semaphore; // [esp+0h] [ebp-Ch]
-    int hr; // [esp+4h] [ebp-8h]
-    int rt; // [esp+8h] [ebp-4h]
 
     backEndData = data;
     if ((data->drawType & 1) != 0)
     {
         if (!rg.renderHiResShot)
             ++r_glob.backEndFrameCount;
-        for (rt = 0; rt < 44; ++rt)
-            gfxRenderTargets[rt].cleared = 0;
         R_Cinematic_UpdateFrame(0);
         RB_UpdateBackEndDvarOptions();
         RB_PatchStaticModelCache();
         RB_PatchModelLighting(backEndData->modelLightingPatchList, backEndData->modelLightingPatchCount);
         
-        iassert(dx.device);
+        iassert(Gfx_HasDevice());
         iassert(!dx.inScene);
 
         dx.inScene = 1;
-        if (r_logFile && r_logFile->current.integer)
-            RB_LogPrint("dx.device->BeginScene()\n");
-        hr = dx.device->BeginScene();
-        if (hr < 0)
-        {
-            ++g_disableRendering;
-            v1 = R_ErrorDescription(hr);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->BeginScene() failed: %s\n",
-                5068,
-                v1);
-        }
+        Gfx_BeginScene();
         R_InitCmdBufSamplerState(&gfxCmdBufState);
         R_Cinematic_UpdateFrame(0);
         tess.indexCount = 0;
@@ -4630,7 +4109,7 @@ void __cdecl RB_BeginFrame(GfxBackEndData *data)
 const GfxBackEndData *RB_PatchStaticModelCache()
 {
     const GfxBackEndData *result; // eax
-    IDirect3DVertexBuffer9 *handle; // [esp+0h] [ebp-24h]
+    GfxBufferObj *handle; // [esp+0h] [ebp-24h]
     static_model_leaf_t *cachedSurf; // [esp+8h] [ebp-1Ch]
     unsigned int firstPatchVert; // [esp+14h] [ebp-10h]
     unsigned int patchIter; // [esp+18h] [ebp-Ch]
@@ -4649,7 +4128,7 @@ const GfxBackEndData *RB_PatchStaticModelCache()
                 break;
             cachedSurf = R_GetCachedSModelSurf(backEndData->smcPatchList[patchIter]);
             vertCount = XModelGetStaticModelCacheVertCount(rgp.world->dpvs.smodelDrawInsts[cachedSurf->cachedSurf.smodelIndex].model, cachedSurf->cachedSurf.lodIndex);
-            bufferData = R_LockVertexBuffer(handle, 32 * cachedSurf->cachedSurf.baseVertIndex, 32 * vertCount, 0x1000u);
+            bufferData = R_LockVertexBuffer(handle, 32 * cachedSurf->cachedSurf.baseVertIndex, 32 * vertCount, GFX_LOCK_NOOVERWRITE);
             Com_Memcpy(bufferData, &backEndData->smcPatchVerts[firstPatchVert], 32 * vertCount);
             R_UnlockVertexBuffer(handle);
             firstPatchVert += vertCount;
@@ -4695,53 +4174,47 @@ void __cdecl RB_EndFrame(char drawType)
 
 // zombies (p1 chunk 25): per render frame GPU / Present timing and resource counts for bo1_frameperf (measurement
 // only; nothing runs unless g_bo1ProfOn). One ring entry per Present (universal/profile.h g_bo1RenderRing); the GPU
-// time of a frame comes from D3D9 timestamp queries a few frames later.
+// time of a frame comes from timestamp queries a few frames later.
 namespace
 {
 struct BO1GpuQuerySet
 {
-    IDirect3DQuery9 *disjoint;
-    IDirect3DQuery9 *freq;
-    IDirect3DQuery9 *begin;
-    IDirect3DQuery9 *end;
-    IDirect3DQuery9 *mark[BO1_GPU_SEGS - 1];
+    GfxQueryObj *disjoint;
+    GfxQueryObj *freq;
+    GfxQueryObj *begin;
+    GfxQueryObj *end;
+    GfxQueryObj *mark[BO1_GPU_SEGS - 1];
     unsigned int markMask; // marks issued this frame
-    long frame; // frame the set measures, 0 = free
+    LONG frame; // frame the set measures, 0 = free
 };
 const int BO1_GPU_SETS = 8;
 BO1GpuQuerySet s_kgq[BO1_GPU_SETS];
 bool s_kgqInit, s_kgqFailed;
 int s_kgqOpen = -1;
-long s_kgFrame, s_kgResolveNext = 1;
+LONG s_kgFrame, s_kgResolveNext = 1;
 long long s_kgLastSwapEnd;
 unsigned long long s_kgLastEndTs;
-long s_kgLastEndFrame;
+LONG s_kgLastEndFrame;
 
 void RB_BO1GpuInit()
 {
     s_kgqInit = true;
     for (BO1GpuQuerySet &q : s_kgq)
     {
-        if (dx.device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &q.disjoint) < 0
-            || dx.device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &q.freq) < 0
-            || dx.device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &q.begin) < 0
-            || dx.device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &q.end) < 0)
+        q.begin = Gfx_CreateQuery(GFX_QUERY_TIMESTAMP);
+        q.end = Gfx_CreateQuery(GFX_QUERY_TIMESTAMP);
+        s_kgqFailed = !q.begin || !q.end;
+        for (GfxQueryObj *&m : q.mark)
         {
-            s_kgqFailed = true;
+            m = Gfx_CreateQuery(GFX_QUERY_TIMESTAMP);
+            s_kgqFailed = s_kgqFailed || !m;
+        }
+        if (s_kgqFailed)
             return;
-        }
-        for (IDirect3DQuery9 *&m : q.mark)
-        {
-            if (dx.device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &m) < 0)
-            {
-                s_kgqFailed = true;
-                return;
-            }
-        }
     }
 }
 
-BO1RenderFrame *RB_BO1RingEntry(long frame)
+BO1RenderFrame *RB_BO1RingEntry(LONG frame)
 {
     BO1RenderFrame *e = &g_bo1RenderRing[frame % BO1_RENDER_RING];
     return e->frame == frame ? e : 0;
@@ -4752,7 +4225,7 @@ void RB_BO1GpuPoll()
 {
     while (s_kgResolveNext <= s_kgFrame)
     {
-        const long f = s_kgResolveNext;
+        const LONG f = s_kgResolveNext;
         BO1GpuQuerySet *q = 0;
         for (BO1GpuQuerySet &s : s_kgq)
         {
@@ -4767,31 +4240,22 @@ void RB_BO1GpuPoll()
             ++s_kgResolveNext;
             continue;
         }
-        BOOL disjoint = TRUE;
-        UINT64 freq = 0, t0 = 0, t1 = 0;
-        if (q->disjoint->GetData(&disjoint, sizeof(disjoint), 0) != S_OK || q->freq->GetData(&freq, sizeof(freq), 0) != S_OK
-            || q->begin->GetData(&t0, sizeof(t0), 0) != S_OK || q->end->GetData(&t1, sizeof(t1), 0) != S_OK)
-        {
+        // timestamps are in nanoseconds
+        uint64_t t0 = 0, t1 = 0;
+        if (!Gfx_GetQueryResult(q->begin, &t0, false) || !Gfx_GetQueryResult(q->end, &t1, false))
             return;
-        }
-        UINT64 marks[BO1_GPU_SEGS - 1];
+        uint64_t marks[BO1_GPU_SEGS - 1];
         for (int m = 0; m < BO1_GPU_SEGS - 1; ++m)
         {
-            if ((q->markMask & (1u << m)) && q->mark[m]->GetData(&marks[m], sizeof(marks[m]), 0) != S_OK)
+            if ((q->markMask & (1u << m)) && !Gfx_GetQueryResult(q->mark[m], &marks[m], false))
                 return;
         }
         q->frame = 0;
         ++s_kgResolveNext;
         if (!e)
             continue;
-        if (disjoint || !freq)
-        {
-            s_kgLastEndFrame = 0;
-            _InterlockedExchange(&e->state, 2);
-            continue;
-        }
-        e->gpuMs = (float)((double)(t1 - t0) * 1000.0 / (double)freq);
-        UINT64 segStart = t0;
+        e->gpuMs = (float)((double)(t1 - t0) * 1e-6);
+        uint64_t segStart = t0;
         for (int m = 0; m < BO1_GPU_SEGS; ++m)
         {
             const bool last = m == BO1_GPU_SEGS - 1;
@@ -4800,11 +4264,11 @@ void RB_BO1GpuPoll()
                 e->gpuSeg[m] = -1.0f;
                 continue;
             }
-            const UINT64 t = last ? t1 : marks[m];
-            e->gpuSeg[m] = t >= segStart ? (float)((double)(t - segStart) * 1000.0 / (double)freq) : -1.0f;
+            const uint64_t t = last ? t1 : marks[m];
+            e->gpuSeg[m] = t >= segStart ? (float)((double)(t - segStart) * 1e-6) : -1.0f;
             segStart = t;
         }
-        e->gpuEndDeltaMs = s_kgLastEndFrame == f - 1 ? (float)((double)(t1 - s_kgLastEndTs) * 1000.0 / (double)freq) : -1.0f;
+        e->gpuEndDeltaMs = s_kgLastEndFrame == f - 1 ? (float)((double)(t1 - s_kgLastEndTs) * 1e-6) : -1.0f;
         s_kgLastEndTs = t1;
         s_kgLastEndFrame = f;
         _InterlockedExchange(&e->state, 1);
@@ -4816,24 +4280,21 @@ void RB_BO1GpuFrameBegin()
 {
     if (s_kgqFailed)
         return;
-    const long next = s_kgFrame + 1;
+    const LONG next = s_kgFrame + 1;
     BO1GpuQuerySet &q = s_kgq[next % BO1_GPU_SETS];
     if (q.frame)
         q.frame = 0; // still pending after 8 frames: that frame gets no GPU time (state 2 in RB_BO1GpuPoll)
-    q.disjoint->Issue(D3DISSUE_BEGIN);
-    q.begin->Issue(D3DISSUE_END);
+    Gfx_EndQuery(q.begin);
     q.markMask = 0;
     s_kgqOpen = next % BO1_GPU_SETS;
 }
 
-void RB_BO1GpuFrameEnd(long frame)
+void RB_BO1GpuFrameEnd(LONG frame)
 {
     if (s_kgqOpen < 0)
         return;
     BO1GpuQuerySet &q = s_kgq[s_kgqOpen];
-    q.end->Issue(D3DISSUE_END);
-    q.freq->Issue(D3DISSUE_END);
-    q.disjoint->Issue(D3DISSUE_END);
+    Gfx_EndQuery(q.end);
     q.frame = frame;
     s_kgqOpen = -1;
 }
@@ -5037,7 +4498,7 @@ void RB_BO1PresentEnd(long long presentStart)
     {
         s_kgCyclesPerMs = (double)(__rdtsc() - s_kgCalTsc) / ((double)(now - s_kgCalQpc) * toMs);
     }
-    const long f = ++s_kgFrame;
+    const LONG f = ++s_kgFrame;
     BO1RenderFrame *e = &g_bo1RenderRing[f % BO1_RENDER_RING];
     _InterlockedExchange(&e->frame, 0);
     e->state = s_kgqFailed ? 2 : 0;
@@ -5045,7 +4506,7 @@ void RB_BO1PresentEnd(long long presentStart)
     e->swapMs = s_kgLastSwapEnd ? (float)((double)(now - s_kgLastSwapEnd) * toMs) : -1.0f;
     e->gpuMs = -1.0f;
     e->gpuEndDeltaMs = -1.0f;
-    e->availMB = dx.device->GetAvailableTextureMem() >> 20;
+    e->availMB = (int)(Gfx_AvailableTextureMemory() >> 20);
     e->presentCpuMs = s_kgCyclesPerMs ? (float)((double)(threadCycles - s_kgThreadCycles) / s_kgCyclesPerMs) : -1.0f;
     e->presentProcMs = s_kgCyclesPerMs ? (float)((double)(procCycles - s_kgProcCycles) / s_kgCyclesPerMs) : -1.0f;
     e->presentMainMs = s_kgCyclesPerMs && s_kgMainCycles ? (float)((double)(mainCycles - s_kgMainCycles) / s_kgCyclesPerMs) : -1.0f;
@@ -5075,162 +4536,53 @@ void RB_BO1GpuMark(int idx)
     BO1GpuQuerySet &q = s_kgq[s_kgqOpen];
     if (q.markMask & (1u << idx))
         return;
-    q.mark[idx]->Issue(D3DISSUE_END);
+    Gfx_EndQuery(q.mark[idx]);
     q.markMask |= 1u << idx;
 }
 
-// zombies L5: '+set bo1_testlostdevice <ms>' (a change to a nonzero value) makes the next Present report
-// D3DERR_DEVICELOST and TestCooperativeLevel report it until <ms> have passed, then D3DERR_DEVICENOTRESET once, so the
-// real release / Reset / recover path below runs, as when a full-screen exclusive D3D9 window loses focus (Alt+Tab,
-// a click on another monitor) and is later restored. '+set bo1_testlostdevice_close <ms>' also posts WM_CLOSE to the
-// game window that far into the loss (a close from the taskbar / Task Manager while the window is minimized), from
-// this thread, so it arrives even while the main thread waits. Test evidence only; off (0) by default.
-static int s_bo1TestLostSeen;
-static int s_bo1TestLostUntil;
-static int s_bo1TestLostCloseAt;
-static bool s_bo1TestLostActive;
-
-static bool RB_BO1TestLostDeviceBegin()
+// vid_restart: the back buffer and everything sized for it are rebuilt for the new window settings. The main thread
+// waits (R_CheckResizeWindow) and a zombies game pauses meanwhile (SP 0x006EB267..0x006EB4E8 around a lost device:
+// cl_paused + 1, the first one also R_Cinematic_Pause_SP; the MP exe has neither).
+static void RB_ResizeDisplay()
 {
-    const int value = bo1_testlostdevice ? bo1_testlostdevice->current.integer : 0;
-    if ( value == s_bo1TestLostSeen || s_bo1TestLostActive )
-        return false;
-    s_bo1TestLostSeen = value;
-    if ( value <= 0 )
-        return false;
-    s_bo1TestLostActive = true;
-    s_bo1TestLostUntil = Sys_Milliseconds() + value;
-    s_bo1TestLostCloseAt = bo1_testlostdevice_close && bo1_testlostdevice_close->current.integer > 0
-        ? (int)Sys_Milliseconds() + bo1_testlostdevice_close->current.integer : 0;
-    Com_Printf(8, "BO1_LOSTDEVICE: simulating a lost device for %d ms\n", value);
-    return true;
-}
-
-static HRESULT RB_BO1TestLostDeviceFilter(HRESULT hr)
-{
-    if ( !s_bo1TestLostActive || hr < 0 )
-        return hr;
-    if ( s_bo1TestLostCloseAt && (int)(Sys_Milliseconds() - (unsigned int)s_bo1TestLostCloseAt) >= 0 )
+    Sys_ClearD3DDeviceOKEvent();
+    const bool pauses = bo1_zombies && bo1_zombies->current.enabled && cl_paused;
+    if ( pauses )
     {
-        s_bo1TestLostCloseAt = 0;
-        Com_Printf(8, "BO1_LOSTDEVICE: posting WM_CLOSE to the game window\n");
-        PostMessageA(dx.windows[0].hwnd, WM_CLOSE, 0, 0);
+        const int paused = cl_paused->current.integer + 1;
+        Dvar_SetInt((dvar_s *)cl_paused, paused);
+        if ( paused == 1 )
+        {
+            Dvar_SetInt((dvar_s *)cl_paused, 1);
+            R_Cinematic_Pause_SP(false);
+        }
     }
-    if ( (int)(Sys_Milliseconds() - (unsigned int)s_bo1TestLostUntil) < 0 )
-        return D3DERR_DEVICELOST;
-    s_bo1TestLostActive = false;
-    Com_Printf(8, "BO1_LOSTDEVICE: simulated loss over, device not reset\n");
-    return D3DERR_DEVICENOTRESET;
-}
-
-// borderless: '+set bo1_testfocusloss <ms>' (a change to a nonzero value) posts the game window the messages Windows
-// sends on a focus loss (Alt+Tab, a click on another monitor): WM_ACTIVATEAPP 0, WM_ACTIVATE WA_INACTIVE, WM_KILLFOCUS;
-// <ms> later those of the return. Meanwhile every frame checks Present, TestCooperativeLevel and the window, and
-// BO1_FOCUSLOSS lines log whether the device was lost, the window minimized or moved, or the display mode changed.
-// A headless client's window sits on a private desktop that never has the real focus, and its device is 9Ex; the real
-// non-Ex focus change is the user's to check. Test evidence only; off (0) by default.
-extern int in_appactive; // win_input.cpp
-static int s_bo1FocusSeen;
-static int s_bo1FocusPhase; // 0 idle, 1 focus lost, 2 returned (logged on the next frame)
-static int s_bo1FocusUntil;
-static int s_bo1FocusFrames;
-static int s_bo1FocusPresentFails;
-static int s_bo1FocusTclFails;
-static int s_bo1FocusIconic;
-static int s_bo1FocusActiveApp;
-static int s_bo1FocusInAppActive;
-static RECT s_bo1FocusRect;
-static DEVMODEA s_bo1FocusMode;
-
-static void RB_BO1FocusDisplayMode(HWND hwnd, DEVMODEA *mode)
-{
-    MONITORINFOEXA mi;
-
-    memset(mode, 0, sizeof(*mode));
-    mode->dmSize = sizeof(*mode);
-    mi.cbSize = sizeof(mi);
-    if ( GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi) )
-        EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, mode);
-}
-
-static void RB_BO1FocusLossFrame(HRESULT presentHr)
-{
-    const int value = bo1_testfocusloss ? bo1_testfocusloss->current.integer : 0;
-    const HWND hwnd = dx.windows[0].hwnd;
-    RECT rect;
-    DEVMODEA mode;
-
-    if ( s_bo1FocusPhase == 0 )
+    R_ResizeWindow();
+    if ( !r_glob.isRenderingRemoteUpdate )
     {
-        if ( value == s_bo1FocusSeen )
-            return;
-        s_bo1FocusSeen = value;
-        if ( value <= 0 || !hwnd )
-            return;
-        s_bo1FocusPhase = 1;
-        s_bo1FocusUntil = Sys_Milliseconds() + value;
-        s_bo1FocusFrames = 0;
-        s_bo1FocusPresentFails = 0;
-        s_bo1FocusTclFails = 0;
-        s_bo1FocusIconic = 0;
-        s_bo1FocusActiveApp = 0;
-        s_bo1FocusInAppActive = 0;
-        GetWindowRect(hwnd, &s_bo1FocusRect);
-        RB_BO1FocusDisplayMode(hwnd, &s_bo1FocusMode);
-        Com_Printf(8, "BO1_FOCUSLOSS: simulating a focus loss for %d ms (borderless %d, fullscreen %d)\n", value,
-            R_IsBorderlessWindow() ? 1 : 0, vidConfig.isFullscreen ? 1 : 0);
-        R_BorderlessLogWindow("focus loss start");
-        PostMessageA(hwnd, WM_ACTIVATEAPP, FALSE, 0);
-        PostMessageA(hwnd, WM_ACTIVATE, WA_INACTIVE, 0);
-        PostMessageA(hwnd, WM_KILLFOCUS, 0, 0);
-        return;
+        PROF_SCOPED("Sys_QueryRenderEvent() Loop"); // ADD
+        while ( Sys_QueryRenderEvent() )
+            NET_Sleep(1u);
     }
-    if ( s_bo1FocusPhase == 2 )
+    dx.resizeWindow = 0;
+    R_ReleaseLostDeviceAssets2();
+    R_ReleaseForShutdownOrReset();
+    R_RecoverLostDevice();
+    if ( pauses )
     {
-        s_bo1FocusPhase = 0;
-        Com_Printf(8, "BO1_FOCUSLOSS: after the return: activeApp %d in_appactive %d minimized %d\n", g_wv.activeApp,
-            in_appactive, g_wv.isMinimized);
-        R_BorderlessLogWindow("focus loss end");
-        return;
+        const int paused = cl_paused->current.integer - 1;
+        if ( !paused )
+        {
+            Dvar_SetInt((dvar_s *)cl_paused, 0);
+            R_Cinematic_Unpause_SP(false);
+        }
+        Dvar_SetInt((dvar_s *)cl_paused, paused);
     }
-    ++s_bo1FocusFrames;
-    if ( presentHr != D3D_OK )
-        ++s_bo1FocusPresentFails;
-    if ( dx.device->TestCooperativeLevel() != D3D_OK )
-        ++s_bo1FocusTclFails;
-    if ( IsIconic(hwnd) )
-        ++s_bo1FocusIconic;
-    if ( g_wv.activeApp )
-        ++s_bo1FocusActiveApp;
-    if ( in_appactive )
-        ++s_bo1FocusInAppActive;
-    if ( (int)(Sys_Milliseconds() - (unsigned int)s_bo1FocusUntil) < 0 )
-        return;
-    GetWindowRect(hwnd, &rect);
-    RB_BO1FocusDisplayMode(hwnd, &mode);
-    Com_Printf(8,
-        "BO1_FOCUSLOSS: over: frames %d, Present failed %d, TestCooperativeLevel not OK %d, minimized %d, activeApp 1 in %d, "
-        "in_appactive 1 in %d; window rect same %d; display mode %ux%u@%u -> %ux%u@%u\n",
-        s_bo1FocusFrames, s_bo1FocusPresentFails, s_bo1FocusTclFails, s_bo1FocusIconic, s_bo1FocusActiveApp,
-        s_bo1FocusInAppActive, EqualRect(&rect, &s_bo1FocusRect) ? 1 : 0,
-        (unsigned int)s_bo1FocusMode.dmPelsWidth, (unsigned int)s_bo1FocusMode.dmPelsHeight,
-        (unsigned int)s_bo1FocusMode.dmDisplayFrequency, (unsigned int)mode.dmPelsWidth,
-        (unsigned int)mode.dmPelsHeight, (unsigned int)mode.dmDisplayFrequency);
-    PostMessageA(hwnd, WM_SETFOCUS, 0, 0);
-    PostMessageA(hwnd, WM_ACTIVATEAPP, TRUE, 0);
-    PostMessageA(hwnd, WM_ACTIVATE, WA_ACTIVE, 0);
-    s_bo1FocusPhase = 2;
+    Sys_SetD3DDeviceOKEvent();
 }
 
 void RB_SwapBuffers()
 {
-    unsigned __int8 stereoActivated; // [esp+2Fh] [ebp-2Dh] BYREF
-    int semaphore; // [esp+30h] [ebp-2Ch]
-    int actualShow; // [esp+34h] [ebp-28h]
-    HRESULT hr; // [esp+38h] [ebp-24h]
-    tagMSG msg; // [esp+3Ch] [ebp-20h] BYREF
-    int desiredShow; // [esp+58h] [ebp-4h]
-
     PROF_SCOPED("RB_SwapBuffers"); // ADD
 
     iassert(dx.targetWindowIndex >= 0 && dx.targetWindowIndex < dx.windowCount);
@@ -5240,20 +4592,10 @@ void RB_SwapBuffers()
 
         const bool bo1Perf = g_bo1ProfOn; // p1: bo1_frameperf GPU / Present timing (measurement only)
         const long long bo1PresentStart = bo1Perf ? RB_BO1PresentBegin() : 0;
-        if (rg.renderHiResShot || dx.resizeWindow)
-            hr = 0;
-        else
-            hr = dx.windows[dx.targetWindowIndex].swapChain->Present(0, 0, 0, 0, 0);
+        if ( !rg.renderHiResShot && !dx.resizeWindow )
+            Gfx_Present();
         if ( bo1Perf )
             RB_BO1PresentEnd(bo1PresentStart);
-        // zombies: a headless client's 9Ex swap chain (r_init.cpp) sits on a desktop that is never shown, so every
-        // Present reports S_PRESENT_OCCLUDED - a success code; the frame is rendered and the back buffer kept
-        if ( hr == S_PRESENT_OCCLUDED && Sys_IsHeadlessClient() )
-            hr = 0;
-        if ( !hr && RB_BO1TestLostDeviceBegin() )
-            hr = D3DERR_DEVICELOST;
-        if ( !rg.renderHiResShot && !dx.resizeWindow )
-            RB_BO1FocusLossFrame(hr); // borderless: test switch bo1_testfocusloss (off by default)
     }
 
     FrameMark; // backend thread Frame marker
@@ -5261,174 +4603,23 @@ void RB_SwapBuffers()
     mjpeg_draw();
 
     if ( dx.resizeWindow )
-    {
-        R_ResizeWindow();
-        hr = -2005530520;
-    }
+        RB_ResizeDisplay();
 
-    if ( hr == -2005530520 )
-    {
-        Sys_ClearD3DDeviceOKEvent();
-        // zombies L5: SP 0x006EB267..0x006EB285 - the client pauses while the device is lost: cl_paused + 1, and the
-        // first loss also calls SP 0x0062C2A0(1) (cl_paused 1 + R_Cinematic_Pause_SP(false)); undone on recovery below.
-        // The MP exe has neither.
-        if ( bo1_zombies && bo1_zombies->current.enabled && cl_paused )
-        {
-            const int paused = cl_paused->current.integer + 1;
-            Dvar_SetInt((dvar_s *)cl_paused, paused);
-            if ( paused == 1 )
-            {
-                Dvar_SetInt((dvar_s *)cl_paused, 1);
-                R_Cinematic_Pause_SP(false);
-            }
-        }
-        if ( !r_glob.isRenderingRemoteUpdate )
-        {
-            PROF_SCOPED("Sys_QueryRenderEvent() Loop"); // ADD
-            while ( Sys_QueryRenderEvent() )
-            {
-                NET_Sleep(1u);
-            }
-        }
-    }
-
-    {
-        PROF_SCOPED("Win32 Msg Pump"); // ADD
-
-        desiredShow = g_showCursor - 1;
-        for (actualShow = ShowCursor(g_showCursor); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow))
-            ;
-        while (PeekMessageA(&msg, 0, 0, 0, 0))
-        {
-            if (!GetMessageA(&msg, 0, 0, 0))
-                Sys_SetWin32QuitEvent();
-            g_msgTime = msg.time;
-            TranslateMessage(&msg);
-            DispatchMessageA(&msg);
-        }
-    }
-
-    dx.nvStereoActivated = 0;
-    if ( dx.nvStereoHandle )
-    {
-        stereoActivated = 0;
-        if ( !NvAPI_Stereo_IsActivated(dx.nvStereoHandle, &stereoActivated) )
-            dx.nvStereoActivated = stereoActivated != 0;
-    }
-
-    if (dx.nvStereoActivated && !r_use_driver_convergence->current.enabled)
-    {
-        //((void(__cdecl *)(unsigned int, unsigned int))NvAPI_Stereo_SetConvergence)(dx.nvStereoHandle, r_convergence->current.value);
-        NvAPI_Stereo_SetConvergence(dx.nvStereoHandle, r_convergence->current.value);
-    }
-
-    if ( hr == -2005530520 )
-    {
-        const int lostSinceMs = Sys_Milliseconds();
-        int quitSeenMs = 0;
-        while ( hr )
-        {
-            hr = RB_BO1TestLostDeviceFilter(dx.device->TestCooperativeLevel());
-            if ( dx.resizeWindow )
-            {
-                hr = -2005530519;
-                dx.resizeWindow = 0;
-            }
-            if ( hr == -2005530520 )
-            {
-                if ( !assets_released )
-                {
-                    R_ReleaseLostDeviceAssets2();
-                    R_ReleaseForShutdownOrReset();
-                    assets_released = 1;
-                }
-                NET_Sleep(5u);
-            }
-            else if ( hr == -2005530519 )
-            {
-                if ( !assets_released )
-                {
-                    R_ReleaseLostDeviceAssets2();
-                    R_ReleaseForShutdownOrReset();
-                    assets_released = 1;
-                }
-                if ( R_RecoverLostDevice() )
-                    assets_released = 0;
-            }
-            else if ( hr )
-            {
-                Com_Error(ERR_FATAL, "Direct3DDevice9::Present failed: %s (%d)\n", R_ErrorDescription(hr), hr);
-            }
-
-            PROF_SCOPED("(#2) Win32 Msg Pump"); // ADD
-
-            while ( PeekMessageA(&msg, 0, 0, 0, 0) )
-            {
-                if ( !GetMessageA(&msg, 0, 0, 0) )
-                    Sys_SetWin32QuitEvent();
-                g_msgTime = msg.time;
-                TranslateMessage(&msg);
-                DispatchMessageA(&msg);
-            }
-
-            // zombies L5 (BO1Zombies's own; SP 0x006EB3A8 waits here forever too): a quit or window close while the
-            // device stays lost cannot finish - every quit path waits for this thread, and a full-screen exclusive
-            // device only comes back once the window is active again. Give a quit the main thread runs itself
-            // (Com_Quit_f saves the profile before its first renderer wait) a moment, then end the process here.
-            if ( hr == D3DERR_DEVICELOST && Sys_IsQuitRequested() )
-            {
-                const int now = Sys_Milliseconds();
-                if ( !quitSeenMs )
-                    quitSeenMs = now ? now : 1;
-                else if ( now - quitSeenMs >= 2000 )
-                    Sys_QuitWithLostDevice(now - lostSinceMs);
-            }
-        }
-        // zombies L5: SP 0x006EB4C2..0x006EB4E8 - recovered: cl_paused - 1; back at 0, SP 0x0062C2A0(0) (cl_paused 0 +
-        // R_Cinematic_Unpause_SP(false)); then the stored value
-        if ( bo1_zombies && bo1_zombies->current.enabled && cl_paused )
-        {
-            const int paused = cl_paused->current.integer - 1;
-            if ( !paused )
-            {
-                Dvar_SetInt((dvar_s *)cl_paused, 0);
-                R_Cinematic_Unpause_SP(false);
-            }
-            Dvar_SetInt((dvar_s *)cl_paused, paused);
-        }
-        Sys_SetD3DDeviceOKEvent();
-    }
-    else if ( hr )
-    {
-        if ( r_glob.isRenderingRemoteUpdate )
-            Sys_LeaveCriticalSection(CRITSECT_DBHASH);
-        Com_Error(ERR_FATAL, "Direct3DDevice9::Present failed: %s (%d)\n", R_ErrorDescription(hr), hr);
-    }
-
-    R_HW_InsertFence(&dx.swapFence[r_glob.backEndFrameCount % dx.gpuCount]);
     gfxBuf.dynamicIndexBuffer->used = 0;
 }
 
 void RB_UpdateBackEndDvarOptions()
 {
-    if ( !dx.device->TestCooperativeLevel() )
+    if ( R_CheckDvarModified(r_texFilterAnisoMax)
+        || R_CheckDvarModified(r_texFilterDisable)
+        || R_CheckDvarModified(r_texFilterAnisoMin)
+        || R_CheckDvarModified(r_texFilterMipMode)
+        || R_CheckDvarModified(r_texFilterMipBias) )
     {
-        if ( R_CheckDvarModified(r_texFilterAnisoMax)
-            || R_CheckDvarModified(r_texFilterDisable)
-            || R_CheckDvarModified(r_texFilterAnisoMin)
-            || R_CheckDvarModified(r_texFilterMipMode)
-            || R_CheckDvarModified(r_texFilterMipBias) )
-        {
-            R_SetTexFilter();
-        }
-        if ( R_CheckDvarModified(r_showPixelCost) && !r_showPixelCost->current.integer )
-            R_PixelCost_PrintColorCodeKey();
-        if ( R_CheckDvarModified(r_aaAlpha) )
-        {
-            if ( gfxMetrics.hasTransparencyMsaa )
-                R_SetAlphaAntiAliasingState(gfxCmdBufState.prim.device, gfxCmdBufState.activeStateBits[0]);
-        }
+        R_SetTexFilter();
     }
+    if ( R_CheckDvarModified(r_showPixelCost) && !r_showPixelCost->current.integer )
+        R_PixelCost_PrintColorCodeKey();
 }
 
 void __cdecl RB_ExecuteRenderCommandsLoop(const void *cmds, int *ui3dTextureWindow)
@@ -5469,7 +4660,7 @@ void __cdecl RB_ExecuteRenderCommandsLoop(const void *cmds, int *ui3dTextureWind
         v3 = -1;
     while (1)
     {
-        if (((int)execState.cmd & 3) != 0
+        if (((intptr_t)execState.cmd & 3) != 0
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp",
                 5999,
@@ -5611,9 +4802,7 @@ void __cdecl RB_Draw3D()
 
 void __cdecl RB_CallExecuteRenderCommands()
 {
-  const char *v0; // eax
   int semaphore; // [esp+18h] [ebp-Ch]
-  int hr; // [esp+1Ch] [ebp-8h]
 
   PROF_SCOPED("RB_CallExecuteRenderCommands");
 
@@ -5694,34 +4883,10 @@ void __cdecl RB_CallExecuteRenderCommands()
     {
       __debugbreak();
     }
-    if ( !dx.device
-      && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp", 6334, 0, "%s", "dx.device") )
-    {
-      __debugbreak();
-    }
+    iassert(Gfx_HasDevice());
     iassert(dx.inScene);
 
-    if ( r_logFile && r_logFile->current.integer )
-      RB_LogPrint("dx.device->EndScene()\n");
-    hr = dx.device->EndScene();
-    if ( hr < 0 )
-    {
-      ++g_disableRendering;
-      v0 = R_ErrorDescription(hr);
-      Com_Error(
-        ERR_FATAL,
-        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp (%i) dx.device->EndScene() failed: %s\n",
-        6336,
-        v0);
-    }
-    dx.inScene = 0;
-    if ( !r_glob.isRenderingRemoteUpdate )
-    {
-      if ( dx.gpuSync )
-        R_FinishGpuFence();
-      else
-        dx.gpuSyncDelay = 0;
-    }
+    dx.inScene = 0; // the present ends the frame
   }
   backEndData = 0;
 }
@@ -5743,7 +4908,7 @@ void __cdecl RB_UpdateDynamicBuffers(GfxBackEndData *backendData)
                                                                 backendData->skinnedCacheVb->buffer,
                                                                 0,
                                                                 backendData->skinnedCacheVb->used,
-                                                                0x2000u);
+                                                                GFX_LOCK_DISCARD);
     memcpy(buffer, backendData->skinnedCacheVb->verts, backendData->skinnedCacheVb->used);
     R_UnlockVertexBuffer(backendData->skinnedCacheVb->buffer);
     if ( backendData->markMesh.vb.buffer && backendData->markMesh.vb.used )
@@ -5752,7 +4917,7 @@ void __cdecl RB_UpdateDynamicBuffers(GfxBackEndData *backendData)
             total = backendData->markMesh.vb.total;
         else
             total = backendData->markMesh.vb.used;
-        v1 = (unsigned __int8 *)R_LockVertexBuffer(backendData->markMesh.vb.buffer, 0, total, 0x2000u);
+        v1 = (unsigned __int8 *)R_LockVertexBuffer(backendData->markMesh.vb.buffer, 0, total, GFX_LOCK_DISCARD);
         memcpy(v1, backendData->markMesh.vb.verts, total);
         R_UnlockVertexBuffer(backendData->markMesh.vb.buffer);
     }
@@ -5762,7 +4927,7 @@ void __cdecl RB_UpdateDynamicBuffers(GfxBackEndData *backendData)
             used = backendData->codeMeshPtr->vb.total;
         else
             used = backendData->codeMeshPtr->vb.used;
-        buffera = (unsigned __int8 *)R_LockVertexBuffer(backendData->codeMeshPtr->vb.buffer, 0, used, 0x2000u);
+        buffera = (unsigned __int8 *)R_LockVertexBuffer(backendData->codeMeshPtr->vb.buffer, 0, used, GFX_LOCK_DISCARD);
         memcpy(buffera, backendData->codeMeshPtr->vb.verts, used);
         R_UnlockVertexBuffer(backendData->codeMeshPtr->vb.buffer);
     }
@@ -5772,7 +4937,7 @@ void __cdecl RB_UpdateDynamicBuffers(GfxBackEndData *backendData)
             v3 = backendData->glassMesh.vb.total;
         else
             v3 = backendData->glassMesh.vb.used;
-        bufferb = (unsigned __int8 *)R_LockVertexBuffer(backendData->glassMesh.vb.buffer, 0, v3, 0x2000u);
+        bufferb = (unsigned __int8 *)R_LockVertexBuffer(backendData->glassMesh.vb.buffer, 0, v3, GFX_LOCK_DISCARD);
         memcpy(bufferb, backendData->glassMesh.vb.verts, v3);
         R_UnlockVertexBuffer(backendData->glassMesh.vb.buffer);
     }
@@ -5782,20 +4947,17 @@ void __cdecl RB_UpdateDynamicBuffers(GfxBackEndData *backendData)
             v2 = 2 * backendData->preTessIb->total;
         else
             v2 = 2 * backendData->preTessIb->used;
-        bufferc = (unsigned __int8 *)R_LockIndexBuffer(backendData->preTessIb->buffer, 0, v2, 0x2000u);
+        bufferc = (unsigned __int8 *)R_LockIndexBuffer(backendData->preTessIb->buffer, 0, v2, GFX_LOCK_DISCARD);
         memcpy(bufferc, (unsigned __int8 *)backendData->preTessIb->indices, v2);
         R_UnlockIndexBuffer(backendData->preTessIb->buffer);
     }
     *backendData->dynamicBufferCurrentFrame = 0;
 }
 
-const void *data;
+static const void *data; // file-local: r_water_sim.cpp also has a global named `data`
 void     RB_RenderThread(unsigned int threadContext)
 {
     void *Value; // eax
-    int v3; // [esp+0h] [ebp-10h]
-    int v4; // [esp+4h] [ebp-Ch]
-    int v5; // [esp+8h] [ebp-8h]
     int semaphore; // [esp+Ch] [ebp-4h]
 
     iassert(threadContext == THREAD_CONTEXT_BACKEND);
@@ -5804,7 +4966,7 @@ void     RB_RenderThread(unsigned int threadContext)
     {
         Value = Sys_GetValue(2);
         //if ( !_setjmp3(Value, 0) )
-        if ( !_setjmp(*(jmp_buf*)Value) )
+        if ( !setjmp(*(jmp_buf*)Value) )
             break;
         if ( r_glob.isRenderingRemoteUpdate )
         {
@@ -5829,6 +4991,9 @@ void     RB_RenderThread(unsigned int threadContext)
     }
     while ( 1 )
     {
+#if defined(BO1_POSIX_SDL)
+        Sys_PumpRenderWindow();
+#endif
         {
             PROF_SCOPED("R_StreamUpdate_ProcessFileCallbacks"); // ADD
             R_StreamAlloc_Lock();

@@ -110,10 +110,10 @@ token_s *__cdecl PC_CopyToken(token_s *token)
 {
     unsigned int *t; // [esp+8h] [ebp-4h]
 
-    t = GetMemory(0x430u);
+    t = GetMemory(sizeof(token_s));
     if ( t )
     {
-        memcpy(t, token, 0x430u);
+        memcpy(t, token, sizeof(token_s));
         t[266] = 0;
         ++numtokens;
         return (token_s *)t;
@@ -852,7 +852,7 @@ int __cdecl PC_Directive_define(source_s *source)
             return 0;
         PC_FindHashedDefine(source->definehash, token.string);
     }
-    definea = (define_s *)GetMemory(&token.string[strlen(token.string) + 1] - &token.string[1] + 33);
+    definea = (define_s *)GetMemory(sizeof(define_s) + strlen(token.string) + 1); // 32 + len + 1 in the 32-bit build
     definea->name = 0;
     definea->flags = 0;
     definea->builtin = 0;
@@ -963,7 +963,7 @@ define_s *__cdecl PC_DefineFromString(char *string)
     memset((unsigned __int8 *)&src, 0, sizeof(src));
     strncpy((char *)&src, "*extern", 0x40u);
     src.scriptstack = script;
-    src.definehash = (define_s **)GetClearedMemory(0x1000u);
+    src.definehash = (define_s **)GetClearedMemory(1024 * sizeof(define_s *));
     res = PC_Directive_define(&src);
     for ( t = src.tokens; t; t = src.tokens )
     {
@@ -1004,7 +1004,6 @@ define_s *__cdecl PC_CopyDefine(source_s *source, define_s *define)
     char v2; // dl
     _BYTE *v4; // [esp+8h] [ebp-28h]
     char *name; // [esp+Ch] [ebp-24h]
-    unsigned int *newdefine; // [esp+20h] [ebp-10h]
     token_s *newtoken; // [esp+24h] [ebp-Ch]
     token_s *newtokena; // [esp+24h] [ebp-Ch]
     token_s *token; // [esp+28h] [ebp-8h]
@@ -1012,22 +1011,16 @@ define_s *__cdecl PC_CopyDefine(source_s *source, define_s *define)
     token_s *lasttoken; // [esp+2Ch] [ebp-4h]
     token_s *lasttokena; // [esp+2Ch] [ebp-4h]
 
-    newdefine = GetMemory(strlen(define->name) + 33);
-    *newdefine = (unsigned int)(newdefine + 8);
-    name = define->name;
-    v4 = (_BYTE *)*newdefine;
-    do
-    {
-        v2 = *name;
-        *v4++ = *name++;
-    }
-    while ( v2 );
-    newdefine[1] = define->flags;
-    newdefine[2] = define->builtin;
-    newdefine[3] = define->numparms;
-    newdefine[6] = 0;
-    newdefine[7] = 0;
-    newdefine[5] = 0;
+    // the define and its name in one block (32 + len + 1 bytes in the 32-bit build)
+    define_s *copy = (define_s *)GetMemory(sizeof(define_s) + strlen(define->name) + 1);
+    copy->name = (char *)(copy + 1);
+    strcpy(copy->name, define->name);
+    copy->flags = define->flags;
+    copy->builtin = define->builtin;
+    copy->numparms = define->numparms;
+    copy->next = 0;
+    copy->hashnext = 0;
+    copy->tokens = 0;
     lasttoken = 0;
     for ( token = define->tokens; token; token = token->next )
     {
@@ -1036,10 +1029,10 @@ define_s *__cdecl PC_CopyDefine(source_s *source, define_s *define)
         if ( lasttoken )
             lasttoken->next = newtoken;
         else
-            newdefine[5] = (unsigned int)newtoken;
+            copy->tokens = newtoken;
         lasttoken = newtoken;
     }
-    newdefine[4] = 0;
+    copy->parms = 0;
     lasttokena = 0;
     for ( tokena = define->parms; tokena; tokena = tokena->next )
     {
@@ -1048,10 +1041,10 @@ define_s *__cdecl PC_CopyDefine(source_s *source, define_s *define)
         if ( lasttokena )
             lasttokena->next = newtokena;
         else
-            newdefine[4] = (unsigned int)newtokena;
+            copy->parms = newtokena;
         lasttokena = newtokena;
     }
-    return (define_s *)newdefine;
+    return copy;
 }
 
 define_s *globaldefines;
@@ -1098,7 +1091,7 @@ void __cdecl PC_PushIndent(source_s *source, int type, parseSkip_t skip)
 {
     indent_s *indent; // [esp+0h] [ebp-4h]
 
-    indent = (indent_s *)GetMemory(0x10u);
+    indent = (indent_s *)GetMemory(sizeof(indent_s));
     indent->type = type;
     indent->script = source->scriptstack;
     indent->skip = skip;
@@ -1234,7 +1227,7 @@ int __cdecl PC_OperatorPriority(int op)
     return result;
 }
 
-int __cdecl PC_EvaluateTokens(source_s *source, token_s *tokens, int *intvalue, long double *floatvalue, int integer)
+int __cdecl PC_EvaluateTokens(source_s *source, token_s *tokens, int *intvalue, double *floatvalue, int integer)
 {
     bool v6; // [esp+18h] [ebp-DC0h]
     bool v7; // [esp+1Ch] [ebp-DBCh]
@@ -1713,7 +1706,7 @@ LABEL_113:
     return 0;
 }
 
-int __cdecl PC_DollarEvaluate(source_s *source, int *intvalue, long double *floatvalue, int integer)
+int __cdecl PC_DollarEvaluate(source_s *source, int *intvalue, double *floatvalue, int integer)
 {
     token_s *t; // [esp+14h] [ebp-454h]
     token_s *ta; // [esp+14h] [ebp-454h]
@@ -1848,7 +1841,7 @@ int __cdecl PC_Directive_elif(source_s *source)
     }
 }
 
-int __cdecl PC_Evaluate(source_s *source, int *intvalue, long double *floatvalue, int integer)
+int __cdecl PC_Evaluate(source_s *source, int *intvalue, double *floatvalue, int integer)
 {
     token_s *t; // [esp+14h] [ebp-450h]
     token_s *ta; // [esp+14h] [ebp-450h]
@@ -2022,7 +2015,7 @@ int __cdecl PC_Directive_evalfloat(source_s *source)
 {
     float v2; // xmm0_4
     token_s token; // [esp+Ch] [ebp-440h] BYREF
-    long double value; // [esp+444h] [ebp-8h] BYREF
+    double value; // [esp+444h] [ebp-8h] BYREF
 
     if ( !PC_Evaluate(source, 0, &value, 0) )
         return 0;
@@ -2100,7 +2093,7 @@ int __cdecl PC_DollarDirective_evalfloat(source_s *source)
 {
     float v2; // xmm0_4
     token_s token; // [esp+1Ch] [ebp-440h] BYREF
-    long double value; // [esp+454h] [ebp-8h] BYREF
+    double value; // [esp+454h] [ebp-8h] BYREF
 
     if ( !PC_DollarEvaluate(source, 0, &value, 0) )
         return 0;
@@ -2245,7 +2238,7 @@ source_s *__cdecl LoadSourceFile(char *filename)
     if ( !script )
         return 0;
     script->next = 0;
-    source = (source_s *)GetMemory(0x4D0u);
+    source = (source_s *)GetMemory(sizeof(source_s));
     memset(source, 0, sizeof(source_s));
     strncpy((char*)source, filename, 0x40u);
     source->scriptstack = script;
@@ -2253,7 +2246,7 @@ source_s *__cdecl LoadSourceFile(char *filename)
     source->defines = 0;
     source->indentstack = 0;
     source->skip = 0;
-    source->definehash = (define_s **)GetClearedMemory(0x1000u);
+    source->definehash = (define_s **)GetClearedMemory(1024 * sizeof(define_s *));
     PC_AddGlobalDefinesToSource(source);
     return source;
 }

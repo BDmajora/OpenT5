@@ -377,15 +377,15 @@ void __cdecl phys_sys::destroy(rigid_body *const rb)
     if (rb)
     {
         using TI = phys_free_list<rigid_body>::T_internal;
-        static_assert(sizeof(TI) == 0x180);
+        LAYOUT32_ASSERT(sizeof(TI) == 0x180);
         TI *ti = (TI *)((char *)rb - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
 
         g_physics_system->m_list_rigid_body.remove(ti);
     }
 }
-static_assert(offsetof(phys_free_list<rigid_body>::T_internal, m_data) == 0x10, "offset mismatch");
-static_assert(sizeof(phys_free_list<rigid_body>::T_internal) == 0x180, "size mismatch");
+LAYOUT32_ASSERT(offsetof(phys_free_list<rigid_body>::T_internal, m_data) == 0x10, "offset mismatch");
+LAYOUT32_ASSERT(sizeof(phys_free_list<rigid_body>::T_internal) == 0x180, "size mismatch");
 
 void __cdecl phys_sys::destroy(user_rigid_body *const rb)
 {
@@ -394,25 +394,25 @@ void __cdecl phys_sys::destroy(user_rigid_body *const rb)
     if (rb)
     {
         using TI = phys_free_list<user_rigid_body>::T_internal;
-        static_assert(sizeof(TI) == 0x1D0);
+        LAYOUT32_ASSERT(sizeof(TI) == 0x1D0);
         TI *ti = (TI *)((char *)rb - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
 
         g_physics_system->m_list_user_rigid_body.remove(ti);
     }
 }
-static_assert(offsetof(phys_free_list<user_rigid_body>::T_internal, m_data) == 0x10, "offset mismatch");
-static_assert(sizeof(phys_free_list<user_rigid_body>::T_internal) == 0x1D0, "size mismatch");
+LAYOUT32_ASSERT(offsetof(phys_free_list<user_rigid_body>::T_internal, m_data) == 0x10, "offset mismatch");
+LAYOUT32_ASSERT(sizeof(phys_free_list<user_rigid_body>::T_internal) == 0x1D0, "size mismatch");
 
 void __cdecl phys_sys::destroy(rigid_body_constraint_contact *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_contact>::T_internal;
-    static_assert(sizeof(TI) == 0x38);
+    LAYOUT32_ASSERT(sizeof(TI) == 0x38);
 
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 4u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_contact.remove(ti);
     }
 }
@@ -420,11 +420,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_contact *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_point *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_point>::T_internal;
-    static_assert(sizeof(TI) == 0x70);
+    LAYOUT32_ASSERT(sizeof(TI) == 0x70);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_point.remove(ti);
     }
 }
@@ -432,11 +432,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_point *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_hinge *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_hinge>::T_internal;
-    static_assert(sizeof(TI) == 0xF0);
+    LAYOUT32_ASSERT(sizeof(TI) == 0xF0);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_hinge.remove(ti);
     }
 }
@@ -444,11 +444,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_hinge *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_distance *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_distance>::T_internal;
-    static_assert(sizeof(TI) == 0x80);
+    LAYOUT32_ASSERT(sizeof(TI) == 0x80);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_dist.remove(ti);
     }
 }
@@ -456,11 +456,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_distance *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_ragdoll *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_ragdoll>::T_internal;
-    static_assert(sizeof(TI) == 0x140);
+    LAYOUT32_ASSERT(sizeof(TI) == 0x140);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_ragdoll.remove(ti);
     }
 }
@@ -468,11 +468,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_ragdoll *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_wheel *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_wheel>::T_internal;
-    static_assert(sizeof(TI) == 0xF0);
+    LAYOUT32_ASSERT(sizeof(TI) == 0xF0);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_wheel.remove(ti);
     }
 }
@@ -480,11 +480,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_wheel *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_angular_actuator *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_angular_actuator>::T_internal;
-    static_assert(sizeof(TI) == 0xE0);
+    LAYOUT32_ASSERT(sizeof(TI) == 0xE0);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_angular_actuator.remove(ti);
     }
 }
@@ -492,11 +492,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_angular_actuator *const rbc
 void __cdecl phys_sys::destroy(rigid_body_constraint_upright *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_upright>::T_internal;
-    static_assert(sizeof(TI) == 0xD0);
+    LAYOUT32_ASSERT(sizeof(TI) == 0xD0);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_upright.remove(ti);
     }
 }
@@ -504,11 +504,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_upright *const rbc)
 void __cdecl phys_sys::destroy(rigid_body_constraint_custom_orientation *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_custom_orientation>::T_internal;
-    static_assert(sizeof(TI) == 0x3C);
+    LAYOUT32_ASSERT(sizeof(TI) == 0x3C);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 4u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_custom_orientation.remove(ti);
     }
 }
@@ -516,11 +516,11 @@ void __cdecl phys_sys::destroy(rigid_body_constraint_custom_orientation *const r
 void __cdecl phys_sys::destroy(rigid_body_constraint_custom_path *const rbc)
 {
     using TI = phys_free_list<rigid_body_constraint_custom_path>::T_internal;
-    static_assert(sizeof(TI) == 0xA0);
+    LAYOUT32_ASSERT(sizeof(TI) == 0xA0);
     if (rbc)
     {
         TI *ti = (TI *)((char *)rbc - offsetof(TI, m_data));
-        PMM_VALIDATE((char *)ti, sizeof(TI), 0x10u);
+        PMM_VALIDATE((char *)ti, sizeof(TI), phys_pool_alignment(sizeof(TI)));
         g_physics_system->m_list_rbc_custom_path.remove(ti);
     }
 }
@@ -828,15 +828,15 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
     {
         do
         {
-            m_prev_T_internal = m_next_T_internal[2].m_prev_T_internal;
-            if ( m_prev_T_internal && ((int)m_prev_T_internal[31].m_next_T_internal & 0x20) != 0
-                || (v4 = m_next_T_internal[2].m_next_T_internal) != 0 && ((int)v4[31].m_next_T_internal & 0x20) != 0 )
+            m_prev_T_internal = phys_node_ptr(m_next_T_internal, 0);
+            if ( m_prev_T_internal && ((int)((const rigid_body *)m_prev_T_internal)->m_flags & 0x20) != 0
+                || (v4 = phys_node_ptr(m_next_T_internal, 1)) != 0 && ((int)((const rigid_body *)v4)->m_flags & 0x20) != 0 )
             {
                 v5 = m_next_T_internal->m_next_T_internal;
                 if ( m_next_T_internal != (phys_free_list<rigid_body_constraint_point>::T_internal_base *)-16 )
                 {
                     v6 = (phys_free_list<rigid_body_constraint_point>::T_internal *)m_next_T_internal;
-                    PMM_VALIDATE((char *)m_next_T_internal, 0x70u, 0x10u);
+                    PMM_VALIDATE((char *)m_next_T_internal, sizeof(phys_free_list<rigid_body_constraint_point>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_point>::T_internal)));
                     if ( !v6
                         && _tlAssert(
                                  "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -853,7 +853,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                     v8 = v6->m_prev_T_internal;
                     v8->m_next_T_internal = v7;
                     v7->m_prev_T_internal = v8;
-                    PMM_FREE((unsigned __int8 *)v6, 0x70u, 0x10u);
+                    PMM_FREE((unsigned __int8 *)v6, sizeof(phys_free_list<rigid_body_constraint_point>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_point>::T_internal)));
                     v0 = g_physics_system;
                 }
                 m_next_T_internal = v5;
@@ -878,7 +878,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v9 != (phys_free_list<rigid_body_constraint_wheel>::T_internal *)-16 )
             {
                 v14 = v9;
-                PMM_VALIDATE((char *)v9, 0xF0u, 0x10u);
+                PMM_VALIDATE((char *)v9, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 if ( !v14
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -891,7 +891,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v16 = v14->m_prev_T_internal;
                 v16->m_next_T_internal = v15;
                 v15->m_prev_T_internal = v16;
-                PMM_FREE((unsigned __int8 *)v14, 0xF0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v14, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 v0 = g_physics_system;
             }
             v9 = v13;
@@ -906,15 +906,15 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 &v0->m_list_rbc_dist != (phys_free_list<rigid_body_constraint_distance> *)v17;
                 j = (phys_free_list<broad_phase_group> *)&v0->m_list_rbc_dist )
     {
-        v19 = v17[2].m_prev_T_internal;
-        if ( v19 && ((int)v19[31].m_next_T_internal & 0x20) != 0
-            || (v20 = v17[2].m_next_T_internal) != 0 && ((int)v20[31].m_next_T_internal & 0x20) != 0 )
+        v19 = phys_node_ptr(v17, 0);
+        if ( v19 && ((int)((const rigid_body *)v19)->m_flags & 0x20) != 0
+            || (v20 = phys_node_ptr(v17, 1)) != 0 && ((int)((const rigid_body *)v20)->m_flags & 0x20) != 0 )
         {
             v21 = v17->m_next_T_internal;
             if ( v17 != (phys_free_list<rigid_body_constraint_distance>::T_internal_base *)-16 )
             {
                 v22 = (phys_free_list<broad_phase_group>::T_internal *)v17;
-                PMM_VALIDATE((char *)v17, 0x80u, 0x10u);
+                PMM_VALIDATE((char *)v17, sizeof(phys_free_list<rigid_body_constraint_distance>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_distance>::T_internal)));
                 if ( !v22
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -927,7 +927,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v24 = v22->m_prev_T_internal;
                 v24->m_next_T_internal = v23;
                 v23->m_prev_T_internal = v24;
-                PMM_FREE((unsigned __int8 *)v22, 0x80u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v22, sizeof(phys_free_list<broad_phase_group>::T_internal), phys_pool_alignment(sizeof(phys_free_list<broad_phase_group>::T_internal)));
                 v0 = g_physics_system;
             }
             v17 = v21;
@@ -949,7 +949,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v25 != (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)-16 )
             {
                 v30 = v25;
-                PMM_VALIDATE((char *)v25, 0x140u, 0x10u);
+                PMM_VALIDATE((char *)v25, sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal)));
                 if ( !v30
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -962,7 +962,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v32 = v30->m_prev_T_internal;
                 v32->m_next_T_internal = v31;
                 v31->m_prev_T_internal = v32;
-                PMM_FREE((unsigned __int8 *)v30, 0x140u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v30, sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal)));
                 v0 = g_physics_system;
             }
             v25 = v29;
@@ -984,7 +984,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v33 != (phys_free_list<rigid_body_constraint_wheel>::T_internal *)-16 )
             {
                 v38 = v33;
-                PMM_VALIDATE((char *)v33, 0xF0u, 0x10u);
+                PMM_VALIDATE((char *)v33, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 if ( !v38
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -997,7 +997,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v40 = v38->m_prev_T_internal;
                 v40->m_next_T_internal = v39;
                 v39->m_prev_T_internal = v40;
-                PMM_FREE((unsigned __int8 *)v38, 0xF0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v38, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 v0 = g_physics_system;
             }
             v33 = v37;
@@ -1019,7 +1019,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v41 != (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)-16 )
             {
                 v46 = v41;
-                PMM_VALIDATE((char *)v41, 0xE0u, 0x10u);
+                PMM_VALIDATE((char *)v41, sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal)));
                 if ( !v46
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -1032,7 +1032,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v48 = v46->m_prev_T_internal;
                 v48->m_next_T_internal = v47;
                 v47->m_prev_T_internal = v48;
-                PMM_FREE((unsigned __int8 *)v46, 0xE0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v46, sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal)));
                 v0 = g_physics_system;
             }
             v41 = v45;
@@ -1054,7 +1054,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v49 != (phys_free_list<rigid_body_constraint_upright>::T_internal *)-16 )
             {
                 v54 = v49;
-                PMM_VALIDATE((char *)v49, 0xD0u, 0x10u);
+                PMM_VALIDATE((char *)v49, sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal)));
                 if ( !v54
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -1067,7 +1067,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v56 = v54->m_prev_T_internal;
                 v56->m_next_T_internal = v55;
                 v55->m_prev_T_internal = v56;
-                PMM_FREE((unsigned __int8 *)v54, 0xD0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v54, sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal)));
                 v0 = g_physics_system;
             }
             v49 = v53;
@@ -1089,7 +1089,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v57 != (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)-8 )
             {
                 v62 = v57;
-                PMM_VALIDATE((char *)v57, 0x3Cu, 4u);
+                PMM_VALIDATE((char *)v57, sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal)));
                 if ( !v62
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -1102,7 +1102,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v64 = v62->m_prev_T_internal;
                 v64->m_next_T_internal = v63;
                 v63->m_prev_T_internal = v64;
-                PMM_FREE((unsigned __int8 *)v62, 0x3Cu, 4u);
+                PMM_FREE((unsigned __int8 *)v62, sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal)));
                 v0 = g_physics_system;
             }
             v57 = v61;
@@ -1124,7 +1124,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v65 != (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)-16 )
             {
                 v70 = v65;
-                PMM_VALIDATE((char *)v65, 0xA0u, 0x10u);
+                PMM_VALIDATE((char *)v65, sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal)));
                 if ( !v70
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -1137,7 +1137,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v72 = v70->m_prev_T_internal;
                 v72->m_next_T_internal = v71;
                 v71->m_prev_T_internal = v72;
-                PMM_FREE((unsigned __int8 *)v70, 0xA0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v70, sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal)));
                 v0 = g_physics_system;
             }
             v65 = v69;
@@ -1159,7 +1159,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
             if ( v73 != (phys_free_list<rigid_body_constraint_contact>::T_internal *)-8 )
             {
                 v78 = v73;
-                PMM_VALIDATE((char *)v73, 0x38u, 4u);
+                PMM_VALIDATE((char *)v73, sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal)));
                 if ( !v78
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
                 {
@@ -1174,7 +1174,7 @@ void __cdecl phys_sys::destroy_all_user_rigid_body()
                 v80->m_prev_T_internal = v79;
                 //rigid_body_constraint_contact::~rigid_body_constraint_contact(&v78->m_data);
                 v78->m_data.~rigid_body_constraint_contact();
-                PMM_FREE((unsigned __int8 *)v78, 0x38u, 4u);
+                PMM_FREE((unsigned __int8 *)v78, sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal)));
                 v0 = g_physics_system;
             }
             v73 = v77;
@@ -1196,495 +1196,22 @@ void __cdecl phys_sys::destroy_all_rbc_contact()
 
 void __cdecl phys_sys::destroy_all_constraint(rigid_body *const rb)
 {
-    rigid_body *v1; // esi
-    physics_system *v2; // ebx
-    phys_free_list<rigid_body_constraint_point>::T_internal_base *m_next_T_internal; // eax
-    phys_free_list<rigid_body_constraint_point> *p_m_list_rbc_point; // edi
-    rigid_body *m_prev_T_internal; // edx
-    rigid_body *v6; // edx
-    phys_free_list<rigid_body_constraint_point>::T_internal_base *v7; // ebx
-    phys_free_list<rigid_body_constraint_point>::T_internal *v8; // esi
-    phys_free_list<rigid_body_constraint_point>::T_internal_base *v9; // eax
-    phys_free_list<rigid_body_constraint_point>::T_internal_base *v10; // ecx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v11; // ecx
-    phys_free_list<rigid_body_constraint_wheel> *p_m_list_rbc_hinge; // edi
-    rigid_body *b1; // edx
-    rigid_body *b2; // edx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v15; // ebx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v16; // esi
-    phys_free_list<rigid_body_constraint_wheel>::T_internal_base *v17; // eax
-    phys_free_list<rigid_body_constraint_wheel>::T_internal_base *v18; // ecx
-    phys_free_list<rigid_body_constraint_distance>::T_internal_base *v19; // ecx
-    phys_free_list<broad_phase_group> *i; // edi
-    rigid_body *v21; // edx
-    rigid_body *v22; // edx
-    phys_free_list<rigid_body_constraint_distance>::T_internal_base *v23; // ebx
-    phys_free_list<broad_phase_group>::T_internal *v24; // esi
-    phys_free_list<broad_phase_group>::T_internal_base *v25; // eax
-    phys_free_list<broad_phase_group>::T_internal_base *v26; // ecx
-    phys_free_list<rigid_body_constraint_ragdoll>::T_internal *v27; // ecx
-    phys_free_list<rigid_body_constraint_ragdoll> *p_m_list_rbc_ragdoll; // edi
-    rigid_body *v29; // edx
-    rigid_body *v30; // edx
-    phys_free_list<rigid_body_constraint_ragdoll>::T_internal *v31; // ebx
-    phys_free_list<rigid_body_constraint_ragdoll>::T_internal *v32; // esi
-    phys_free_list<rigid_body_constraint_ragdoll>::T_internal_base *v33; // eax
-    phys_free_list<rigid_body_constraint_ragdoll>::T_internal_base *v34; // ecx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v35; // ecx
-    phys_free_list<rigid_body_constraint_wheel> *j; // edi
-    rigid_body *v37; // edx
-    rigid_body *v38; // edx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v39; // ebx
-    phys_free_list<rigid_body_constraint_wheel>::T_internal *v40; // esi
-    phys_free_list<rigid_body_constraint_wheel>::T_internal_base *v41; // eax
-    phys_free_list<rigid_body_constraint_wheel>::T_internal_base *v42; // ecx
-    phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *v43; // ecx
-    phys_free_list<rigid_body_constraint_angular_actuator> *p_m_list_rbc_angular_actuator; // edi
-    rigid_body *v45; // edx
-    rigid_body *v46; // edx
-    phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *v47; // ebx
-    phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *v48; // esi
-    phys_free_list<rigid_body_constraint_angular_actuator>::T_internal_base *v49; // eax
-    phys_free_list<rigid_body_constraint_angular_actuator>::T_internal_base *v50; // ecx
-    phys_free_list<rigid_body_constraint_upright>::T_internal *v51; // ecx
-    phys_free_list<rigid_body_constraint_upright> *k; // edi
-    rigid_body *v53; // edx
-    rigid_body *v54; // edx
-    phys_free_list<rigid_body_constraint_upright>::T_internal *v55; // ebx
-    phys_free_list<rigid_body_constraint_upright>::T_internal *v56; // esi
-    phys_free_list<rigid_body_constraint_upright>::T_internal_base *v57; // eax
-    phys_free_list<rigid_body_constraint_upright>::T_internal_base *v58; // ecx
-    phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *v59; // ecx
-    phys_free_list<rigid_body_constraint_custom_orientation> *p_m_list_rbc_custom_orientation; // edi
-    rigid_body *v61; // edx
-    rigid_body *v62; // edx
-    phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *v63; // ebx
-    phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *v64; // esi
-    phys_free_list<rigid_body_constraint_custom_orientation>::T_internal_base *v65; // eax
-    phys_free_list<rigid_body_constraint_custom_orientation>::T_internal_base *v66; // ecx
-    phys_free_list<rigid_body_constraint_custom_path>::T_internal *v67; // ecx
-    phys_free_list<rigid_body_constraint_custom_path> *m; // edi
-    rigid_body *v69; // edx
-    rigid_body *v70; // edx
-    phys_free_list<rigid_body_constraint_custom_path>::T_internal *v71; // ebx
-    phys_free_list<rigid_body_constraint_custom_path>::T_internal *v72; // esi
-    phys_free_list<rigid_body_constraint_custom_path>::T_internal_base *v73; // eax
-    phys_free_list<rigid_body_constraint_custom_path>::T_internal_base *v74; // ecx
-    phys_free_list<rigid_body_constraint_contact>::T_internal *v75; // ecx
-    phys_free_list<rigid_body_constraint_contact> *p_m_list_rbc_contact; // edi
-    rigid_body *v77; // edx
-    rigid_body *v78; // edx
-    phys_free_list<rigid_body_constraint_contact>::T_internal *v79; // ebx
-    phys_free_list<rigid_body_constraint_contact>::T_internal *v80; // esi
-    phys_free_list<rigid_body_constraint_contact>::T_internal_base *v81; // ecx
-    phys_free_list<rigid_body_constraint_contact>::T_internal_base *v82; // eax
-
-    v1 = rb;
     phys_sys::fixup_wheel_constraints(rb);
-    v2 = g_physics_system;
-    m_next_T_internal = g_physics_system->m_list_rbc_point.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_point = &g_physics_system->m_list_rbc_point;
-    if ( &g_physics_system->m_list_rbc_point != (phys_free_list<rigid_body_constraint_point> *)m_next_T_internal )
-    {
-        do
-        {
-            m_prev_T_internal = (rigid_body *)m_next_T_internal[2].m_prev_T_internal;
-            if ( m_prev_T_internal && m_prev_T_internal == v1
-                || (v6 = (rigid_body *)m_next_T_internal[2].m_next_T_internal) != 0 && v6 == v1 )
-            {
-                v7 = m_next_T_internal->m_next_T_internal;
-                if ( m_next_T_internal != (phys_free_list<rigid_body_constraint_point>::T_internal_base *)-16 )
-                {
-                    v8 = (phys_free_list<rigid_body_constraint_point>::T_internal *)m_next_T_internal;
-                    PMM_VALIDATE((char *)m_next_T_internal, 0x70u, 0x10u);
-                    if ( !v8
-                        && _tlAssert(
-                                 "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                 477,
-                                 "data",
-                                 "") )
-                    {
-                        __debugbreak();
-                    }
-                    --p_m_list_rbc_point->m_list_count;
-                    //phys_free_list<rigid_body_constraint_point>::debug_remove(p_m_list_rbc_point, v8);
-                    p_m_list_rbc_point->debug_remove(v8);
-                    v9 = v8->m_next_T_internal;
-                    v10 = v8->m_prev_T_internal;
-                    v10->m_next_T_internal = v9;
-                    v9->m_prev_T_internal = v10;
-                    PMM_FREE((unsigned __int8 *)v8, 0x70u, 0x10u);
-                    v1 = rb;
-                }
-                m_next_T_internal = v7;
-                v2 = g_physics_system;
-            }
-            else
-            {
-                m_next_T_internal = m_next_T_internal->m_next_T_internal;
-            }
-            p_m_list_rbc_point = &v2->m_list_rbc_point;
-        }
-        while ( &v2->m_list_rbc_point != (phys_free_list<rigid_body_constraint_point> *)m_next_T_internal );
-    }
-    v11 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v2->m_list_rbc_hinge.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_hinge = (phys_free_list<rigid_body_constraint_wheel> *)&v2->m_list_rbc_hinge;
-    if ( &v2->m_list_rbc_hinge != (phys_free_list<rigid_body_constraint_hinge> *)v11 )
-    {
-        do
-        {
-            b1 = v11->m_data.b1;
-            if ( b1 && b1 == rb || (b2 = v11->m_data.b2) != 0 && b2 == rb )
-            {
-                v15 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v11->m_next_T_internal;
-                if ( v11 != (phys_free_list<rigid_body_constraint_wheel>::T_internal *)-16 )
-                {
-                    v16 = v11;
-                    PMM_VALIDATE((char *)v11, 0xF0u, 0x10u);
-                    if ( !v16
-                        && _tlAssert(
-                                 "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                 477,
-                                 "data",
-                                 "") )
-                    {
-                        __debugbreak();
-                    }
-                    --p_m_list_rbc_hinge->m_list_count;
-                    //phys_free_list<rigid_body_constraint_wheel>::debug_remove(p_m_list_rbc_hinge, v16);
-                    p_m_list_rbc_hinge->debug_remove(v16);
-                    v17 = v16->m_next_T_internal;
-                    v18 = v16->m_prev_T_internal;
-                    v18->m_next_T_internal = v17;
-                    v17->m_prev_T_internal = v18;
-                    PMM_FREE((unsigned __int8 *)v16, 0xF0u, 0x10u);
-                }
-                v11 = v15;
-            }
-            else
-            {
-                v11 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v11->m_next_T_internal;
-            }
-            p_m_list_rbc_hinge = (phys_free_list<rigid_body_constraint_wheel> *)&g_physics_system->m_list_rbc_hinge;
-        }
-        while ( &g_physics_system->m_list_rbc_hinge != (phys_free_list<rigid_body_constraint_hinge> *)v11 );
-        v2 = g_physics_system;
-    }
-    v19 = v2->m_list_rbc_dist.m_dummy_head.m_next_T_internal;
-    for ( i = (phys_free_list<broad_phase_group> *)&v2->m_list_rbc_dist;
-                &v2->m_list_rbc_dist != (phys_free_list<rigid_body_constraint_distance> *)v19;
-                i = (phys_free_list<broad_phase_group> *)&v2->m_list_rbc_dist )
-    {
-        v21 = (rigid_body *)v19[2].m_prev_T_internal;
-        if ( v21 && v21 == rb || (v22 = (rigid_body *)v19[2].m_next_T_internal) != 0 && v22 == rb )
-        {
-            v23 = v19->m_next_T_internal;
-            if ( v19 != (phys_free_list<rigid_body_constraint_distance>::T_internal_base *)-16 )
-            {
-                v24 = (phys_free_list<broad_phase_group>::T_internal *)v19;
-                PMM_VALIDATE((char *)v19, 0x80u, 0x10u);
-                if ( !v24
-                    && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
-                {
-                    __debugbreak();
-                }
-                --i->m_list_count;
-                //phys_free_list<broad_phase_group>::debug_remove(i, v24);
-                i->debug_remove(v24);
-                v25 = v24->m_next_T_internal;
-                v26 = v24->m_prev_T_internal;
-                v26->m_next_T_internal = v25;
-                v25->m_prev_T_internal = v26;
-                PMM_FREE((unsigned __int8 *)v24, 0x80u, 0x10u);
-            }
-            v19 = v23;
-            v2 = g_physics_system;
-        }
-        else
-        {
-            v19 = v19->m_next_T_internal;
-        }
-    }
-    v27 = (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)v2->m_list_rbc_ragdoll.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_ragdoll = &v2->m_list_rbc_ragdoll;
-    if ( &v2->m_list_rbc_ragdoll != (phys_free_list<rigid_body_constraint_ragdoll> *)v27 )
-    {
-        do
-        {
-            v29 = v27->m_data.b1;
-            if ( v29 && v29 == rb || (v30 = v27->m_data.b2) != 0 && v30 == rb )
-            {
-                v31 = (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)v27->m_next_T_internal;
-                if ( v27 != (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)-16 )
-                {
-                    v32 = v27;
-                    PMM_VALIDATE((char *)v27, 0x140u, 0x10u);
-                    if ( !v32
-                        && _tlAssert(
-                                 "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                 477,
-                                 "data",
-                                 "") )
-                    {
-                        __debugbreak();
-                    }
-                    --p_m_list_rbc_ragdoll->m_list_count;
-                    //phys_free_list<rigid_body_constraint_ragdoll>::debug_remove(p_m_list_rbc_ragdoll, v32);
-                    p_m_list_rbc_ragdoll->debug_remove(v32);
-                    v33 = v32->m_next_T_internal;
-                    v34 = v32->m_prev_T_internal;
-                    v34->m_next_T_internal = v33;
-                    v33->m_prev_T_internal = v34;
-                    PMM_FREE((unsigned __int8 *)v32, 0x140u, 0x10u);
-                }
-                v27 = v31;
-            }
-            else
-            {
-                v27 = (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)v27->m_next_T_internal;
-            }
-            p_m_list_rbc_ragdoll = &g_physics_system->m_list_rbc_ragdoll;
-        }
-        while ( &g_physics_system->m_list_rbc_ragdoll != (phys_free_list<rigid_body_constraint_ragdoll> *)v27 );
-        v2 = g_physics_system;
-    }
-    v35 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v2->m_list_rbc_wheel.m_dummy_head.m_next_T_internal;
-    for ( j = &v2->m_list_rbc_wheel;
-                &v2->m_list_rbc_wheel != (phys_free_list<rigid_body_constraint_wheel> *)v35;
-                j = &v2->m_list_rbc_wheel )
-    {
-        v37 = v35->m_data.b1;
-        if ( v37 && v37 == rb || (v38 = v35->m_data.b2) != 0 && v38 == rb )
-        {
-            v39 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v35->m_next_T_internal;
-            if ( v35 != (phys_free_list<rigid_body_constraint_wheel>::T_internal *)-16 )
-            {
-                v40 = v35;
-                PMM_VALIDATE((char *)v35, 0xF0u, 0x10u);
-                if ( !v40
-                    && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
-                {
-                    __debugbreak();
-                }
-                --j->m_list_count;
-                //phys_free_list<rigid_body_constraint_wheel>::debug_remove(j, v40);
-                j->debug_remove(v40);
-                v41 = v40->m_next_T_internal;
-                v42 = v40->m_prev_T_internal;
-                v42->m_next_T_internal = v41;
-                v41->m_prev_T_internal = v42;
-                PMM_FREE((unsigned __int8 *)v40, 0xF0u, 0x10u);
-            }
-            v35 = v39;
-            v2 = g_physics_system;
-        }
-        else
-        {
-            v35 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v35->m_next_T_internal;
-        }
-    }
-    v43 = (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)v2->m_list_rbc_angular_actuator.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_angular_actuator = &v2->m_list_rbc_angular_actuator;
-    if ( &v2->m_list_rbc_angular_actuator != (phys_free_list<rigid_body_constraint_angular_actuator> *)v43 )
-    {
-        do
-        {
-            v45 = v43->m_data.b1;
-            if ( v45 && v45 == rb || (v46 = v43->m_data.b2) != 0 && v46 == rb )
-            {
-                v47 = (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)v43->m_next_T_internal;
-                if ( v43 != (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)-16 )
-                {
-                    v48 = v43;
-                    PMM_VALIDATE((char *)v43, 0xE0u, 0x10u);
-                    if ( !v48
-                        && _tlAssert(
-                                 "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                 477,
-                                 "data",
-                                 "") )
-                    {
-                        __debugbreak();
-                    }
-                    --p_m_list_rbc_angular_actuator->m_list_count;
-                    //phys_free_list<rigid_body_constraint_angular_actuator>::debug_remove(p_m_list_rbc_angular_actuator, v48);
-                    p_m_list_rbc_angular_actuator->debug_remove(v48);
-                    v49 = v48->m_next_T_internal;
-                    v50 = v48->m_prev_T_internal;
-                    v50->m_next_T_internal = v49;
-                    v49->m_prev_T_internal = v50;
-                    PMM_FREE((unsigned __int8 *)v48, 0xE0u, 0x10u);
-                }
-                v43 = v47;
-            }
-            else
-            {
-                v43 = (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)v43->m_next_T_internal;
-            }
-            p_m_list_rbc_angular_actuator = &g_physics_system->m_list_rbc_angular_actuator;
-        }
-        while ( &g_physics_system->m_list_rbc_angular_actuator != (phys_free_list<rigid_body_constraint_angular_actuator> *)v43 );
-        v2 = g_physics_system;
-    }
-    v51 = (phys_free_list<rigid_body_constraint_upright>::T_internal *)v2->m_list_rbc_upright.m_dummy_head.m_next_T_internal;
-    for ( k = &v2->m_list_rbc_upright;
-                &v2->m_list_rbc_upright != (phys_free_list<rigid_body_constraint_upright> *)v51;
-                k = &v2->m_list_rbc_upright )
-    {
-        v53 = v51->m_data.b1;
-        if ( v53 && v53 == rb || (v54 = v51->m_data.b2) != 0 && v54 == rb )
-        {
-            v55 = (phys_free_list<rigid_body_constraint_upright>::T_internal *)v51->m_next_T_internal;
-            if ( v51 != (phys_free_list<rigid_body_constraint_upright>::T_internal *)-16 )
-            {
-                v56 = v51;
-                PMM_VALIDATE((char *)v51, 0xD0u, 0x10u);
-                if ( !v56
-                    && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
-                {
-                    __debugbreak();
-                }
-                --k->m_list_count;
-                //phys_free_list<rigid_body_constraint_upright>::debug_remove(k, v56);
-                k->debug_remove(v56);
-                v57 = v56->m_next_T_internal;
-                v58 = v56->m_prev_T_internal;
-                v58->m_next_T_internal = v57;
-                v57->m_prev_T_internal = v58;
-                PMM_FREE((unsigned __int8 *)v56, 0xD0u, 0x10u);
-            }
-            v51 = v55;
-            v2 = g_physics_system;
-        }
-        else
-        {
-            v51 = (phys_free_list<rigid_body_constraint_upright>::T_internal *)v51->m_next_T_internal;
-        }
-    }
-    v59 = (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)v2->m_list_rbc_custom_orientation.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_custom_orientation = &v2->m_list_rbc_custom_orientation;
-    if ( &v2->m_list_rbc_custom_orientation != (phys_free_list<rigid_body_constraint_custom_orientation> *)v59 )
-    {
-        do
-        {
-            v61 = v59->m_data.b1;
-            if ( v61 && v61 == rb || (v62 = v59->m_data.b2) != 0 && v62 == rb )
-            {
-                v63 = (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)v59->m_next_T_internal;
-                if ( v59 != (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)-8 )
-                {
-                    v64 = v59;
-                    PMM_VALIDATE((char *)v59, 0x3Cu, 4u);
-                    if ( !v64
-                        && _tlAssert(
-                                 "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                 477,
-                                 "data",
-                                 "") )
-                    {
-                        __debugbreak();
-                    }
-                    --p_m_list_rbc_custom_orientation->m_list_count;
-                    //phys_free_list<rigid_body_constraint_custom_orientation>::debug_remove(p_m_list_rbc_custom_orientation, v64);
-                    p_m_list_rbc_custom_orientation->debug_remove(v64);
-                    v65 = v64->m_next_T_internal;
-                    v66 = v64->m_prev_T_internal;
-                    v66->m_next_T_internal = v65;
-                    v65->m_prev_T_internal = v66;
-                    PMM_FREE((unsigned __int8 *)v64, 0x3Cu, 4u);
-                }
-                v59 = v63;
-            }
-            else
-            {
-                v59 = (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)v59->m_next_T_internal;
-            }
-            p_m_list_rbc_custom_orientation = &g_physics_system->m_list_rbc_custom_orientation;
-        }
-        while ( &g_physics_system->m_list_rbc_custom_orientation != (phys_free_list<rigid_body_constraint_custom_orientation> *)v59 );
-        v2 = g_physics_system;
-    }
-    v67 = (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)v2->m_list_rbc_custom_path.m_dummy_head.m_next_T_internal;
-    for ( m = &v2->m_list_rbc_custom_path;
-                &v2->m_list_rbc_custom_path != (phys_free_list<rigid_body_constraint_custom_path> *)v67;
-                m = &v2->m_list_rbc_custom_path )
-    {
-        v69 = v67->m_data.b1;
-        if ( v69 && v69 == rb || (v70 = v67->m_data.b2) != 0 && v70 == rb )
-        {
-            v71 = (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)v67->m_next_T_internal;
-            if ( v67 != (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)-16 )
-            {
-                v72 = v67;
-                PMM_VALIDATE((char *)v67, 0xA0u, 0x10u);
-                if ( !v72
-                    && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", "") )
-                {
-                    __debugbreak();
-                }
-                --m->m_list_count;
-                //phys_free_list<rigid_body_constraint_custom_path>::debug_remove(m, v72);
-                m->debug_remove(v72);
-                v73 = v72->m_next_T_internal;
-                v74 = v72->m_prev_T_internal;
-                v74->m_next_T_internal = v73;
-                v73->m_prev_T_internal = v74;
-                PMM_FREE((unsigned __int8 *)v72, 0xA0u, 0x10u);
-            }
-            v67 = v71;
-            v2 = g_physics_system;
-        }
-        else
-        {
-            v67 = (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)v67->m_next_T_internal;
-        }
-    }
-    v75 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)v2->m_list_rbc_contact.m_dummy_head.m_next_T_internal;
-    p_m_list_rbc_contact = &v2->m_list_rbc_contact;
-    if ( &v2->m_list_rbc_contact != (phys_free_list<rigid_body_constraint_contact> *)v75 )
-    {
-        do
-        {
-            v77 = v75->m_data.b1;
-            if ( v77 && v77 == rb || (v78 = v75->m_data.b2) != 0 && v78 == rb )
-            {
-                v79 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)v75->m_next_T_internal;
-                if ( v75 != (phys_free_list<rigid_body_constraint_contact>::T_internal *)-8 )
-                {
-                    v80 = v75;
-                    PMM_VALIDATE((char *)v75, 0x38u, 4u);
-                    if ( !v80 )
-                    {
-                        if ( _tlAssert(
-                                     "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
-                                     477,
-                                     "data",
-                                     "") )
-                        {
-                            __debugbreak();
-                        }
-                    }
-                    --p_m_list_rbc_contact->m_list_count;
-                    //phys_free_list<rigid_body_constraint_contact>::debug_remove(p_m_list_rbc_contact, v80);
-                    p_m_list_rbc_contact->debug_remove(v80);
-                    v81 = v80->m_prev_T_internal;
-                    v82 = v80->m_next_T_internal;
-                    v81->m_next_T_internal = v82;
-                    v82->m_prev_T_internal = v81;
-                    //rigid_body_constraint_contact::~rigid_body_constraint_contact(&v80->m_data);
-                    v80->m_data.~rigid_body_constraint_contact();
-                    PMM_FREE((unsigned __int8 *)v80, 0x38u, 4u);
-                }
-                v75 = v79;
-            }
-            else
-            {
-                v75 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)v75->m_next_T_internal;
-            }
-            p_m_list_rbc_contact = &g_physics_system->m_list_rbc_contact;
-        }
-        while ( &g_physics_system->m_list_rbc_contact != (phys_free_list<rigid_body_constraint_contact> *)v75 );
-    }
+
+    physics_system *sys = g_physics_system;
+    // Every constraint begins with its two bodies (rigid_body_constraint::b1 / b2).
+    const auto touchesBody = [rb](const rigid_body_constraint &c) { return (c.b1 && c.b1 == rb) || (c.b2 && c.b2 == rb); };
+
+    sys->m_list_rbc_point.remove_if(touchesBody);
+    sys->m_list_rbc_hinge.remove_if(touchesBody);
+    sys->m_list_rbc_dist.remove_if(touchesBody);
+    sys->m_list_rbc_ragdoll.remove_if(touchesBody);
+    sys->m_list_rbc_wheel.remove_if(touchesBody);
+    sys->m_list_rbc_angular_actuator.remove_if(touchesBody);
+    sys->m_list_rbc_upright.remove_if(touchesBody);
+    sys->m_list_rbc_custom_orientation.remove_if(touchesBody);
+    sys->m_list_rbc_custom_path.remove_if(touchesBody);
+    sys->m_list_rbc_contact.remove_if(touchesBody, true); // contacts run their destructor before the block is freed
 }
 
 void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *const rb)
@@ -1782,19 +1309,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
     {
         do
         {
-            m_prev_T_internal = m_next_T_internal[2].m_prev_T_internal;
+            m_prev_T_internal = phys_node_ptr(m_next_T_internal, 0);
             if (m_prev_T_internal
-                && (v5 = m_next_T_internal[2].m_next_T_internal) != 0
+                && (v5 = phys_node_ptr(m_next_T_internal, 1)) != 0
                 && (m_prev_T_internal == (phys_free_list<rigid_body_constraint_point>::T_internal_base *)rb
-                    && ((int)v5[31].m_next_T_internal & 0x20) != 0
+                    && ((int)((const rigid_body *)v5)->m_flags & 0x20) != 0
                     || v5 == (phys_free_list<rigid_body_constraint_point>::T_internal_base *)rb
-                    && ((int)m_prev_T_internal[31].m_next_T_internal & 0x20) != 0))
+                    && ((int)((const rigid_body *)m_prev_T_internal)->m_flags & 0x20) != 0))
             {
                 rba = (rigid_body *)m_next_T_internal->m_next_T_internal;
                 if (m_next_T_internal != (phys_free_list<rigid_body_constraint_point>::T_internal_base *) - 16)
                 {
                     v6 = (phys_free_list<rigid_body_constraint_point>::T_internal *)m_next_T_internal;
-                    PMM_VALIDATE((char *)m_next_T_internal, 0x70u, 0x10u);
+                    PMM_VALIDATE((char *)m_next_T_internal, sizeof(phys_free_list<rigid_body_constraint_point>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_point>::T_internal)));
                     if (!v6
                         && _tlAssert(
                             "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -1811,7 +1338,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                     v8 = v6->m_prev_T_internal;
                     v8->m_next_T_internal = v7;
                     v7->m_prev_T_internal = v8;
-                    PMM_FREE((unsigned __int8 *)v6, 0x70u, 0x10u);
+                    PMM_FREE((unsigned __int8 *)v6, sizeof(phys_free_list<rigid_body_constraint_point>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_point>::T_internal)));
                     v1 = g_physics_system;
                 }
                 m_next_T_internal = (phys_free_list<rigid_body_constraint_point>::T_internal_base *)rba;
@@ -1838,7 +1365,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 if (v9 != (phys_free_list<rigid_body_constraint_wheel>::T_internal *) - 16)
                 {
                     v14 = v9;
-                    PMM_VALIDATE((char *)v9, 0xF0u, 0x10u);
+                    PMM_VALIDATE((char *)v9, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                     if (!v14
                         && _tlAssert(
                             "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",
@@ -1855,7 +1382,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                     v16 = v14->m_prev_T_internal;
                     v16->m_next_T_internal = v15;
                     v15->m_prev_T_internal = v16;
-                    PMM_FREE((unsigned __int8 *)v14, 0xF0u, 0x10u);
+                    PMM_FREE((unsigned __int8 *)v14, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 }
                 v9 = v13;
             }
@@ -1871,19 +1398,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_dist != (phys_free_list<rigid_body_constraint_distance> *)v17;
         i = (phys_free_list<broad_phase_group> *) & g_physics_system->m_list_rbc_dist)
     {
-        v19 = v17[2].m_prev_T_internal;
+        v19 = phys_node_ptr(v17, 0);
         if (v19
-            && (v20 = v17[2].m_next_T_internal) != 0
+            && (v20 = phys_node_ptr(v17, 1)) != 0
             && (v19 == (phys_free_list<rigid_body_constraint_distance>::T_internal_base *)rb
-                && ((int)v20[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v20)->m_flags & 0x20) != 0
                 || v20 == (phys_free_list<rigid_body_constraint_distance>::T_internal_base *)rb
-                && ((int)v19[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v19)->m_flags & 0x20) != 0))
         {
             v21 = v17->m_next_T_internal;
             if (v17 != (phys_free_list<rigid_body_constraint_distance>::T_internal_base *) - 16)
             {
                 v22 = (phys_free_list<broad_phase_group>::T_internal *)v17;
-                PMM_VALIDATE((char *)v17, 0x80u, 0x10u);
+                PMM_VALIDATE((char *)v17, sizeof(phys_free_list<rigid_body_constraint_distance>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_distance>::T_internal)));
                 if (!v22
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -1896,7 +1423,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v24 = v22->m_prev_T_internal;
                 v24->m_next_T_internal = v23;
                 v23->m_prev_T_internal = v24;
-                PMM_FREE((unsigned __int8 *)v22, 0x80u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v22, sizeof(phys_free_list<broad_phase_group>::T_internal), phys_pool_alignment(sizeof(phys_free_list<broad_phase_group>::T_internal)));
             }
             v17 = v21;
         }
@@ -1910,19 +1437,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_ragdoll != (phys_free_list<rigid_body_constraint_ragdoll> *)v25;
         j = &g_physics_system->m_list_rbc_ragdoll)
     {
-        v27 = v25[2].m_prev_T_internal;
+        v27 = phys_node_ptr(v25, 0);
         if (v27
-            && (v28 = v25[2].m_next_T_internal) != 0
+            && (v28 = phys_node_ptr(v25, 1)) != 0
             && (v27 == (phys_free_list<rigid_body_constraint_ragdoll>::T_internal_base *)rb
-                && ((int)v28[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v28)->m_flags & 0x20) != 0
                 || v28 == (phys_free_list<rigid_body_constraint_ragdoll>::T_internal_base *)rb
-                && ((int)v27[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v27)->m_flags & 0x20) != 0))
         {
             v29 = v25->m_next_T_internal;
             if (v25 != (phys_free_list<rigid_body_constraint_ragdoll>::T_internal_base *) - 16)
             {
                 v30 = (phys_free_list<rigid_body_constraint_ragdoll>::T_internal *)v25;
-                PMM_VALIDATE((char *)v25, 0x140u, 0x10u);
+                PMM_VALIDATE((char *)v25, sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal)));
                 if (!v30
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -1935,7 +1462,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v32 = v30->m_prev_T_internal;
                 v32->m_next_T_internal = v31;
                 v31->m_prev_T_internal = v32;
-                PMM_FREE((unsigned __int8 *)v30, 0x140u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v30, sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_ragdoll>::T_internal)));
             }
             v25 = v29;
         }
@@ -1949,19 +1476,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_wheel != (phys_free_list<rigid_body_constraint_wheel> *)v33;
         k = &g_physics_system->m_list_rbc_wheel)
     {
-        v35 = v33[2].m_prev_T_internal;
+        v35 = phys_node_ptr(v33, 0);
         if (v35
-            && (v36 = v33[2].m_next_T_internal) != 0
+            && (v36 = phys_node_ptr(v33, 1)) != 0
             && (v35 == (phys_free_list<rigid_body_constraint_wheel>::T_internal_base *)rb
-                && ((int)v36[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v36)->m_flags & 0x20) != 0
                 || v36 == (phys_free_list<rigid_body_constraint_wheel>::T_internal_base *)rb
-                && ((int)v35[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v35)->m_flags & 0x20) != 0))
         {
             v37 = v33->m_next_T_internal;
             if (v33 != (phys_free_list<rigid_body_constraint_wheel>::T_internal_base *) - 16)
             {
                 v38 = (phys_free_list<rigid_body_constraint_wheel>::T_internal *)v33;
-                PMM_VALIDATE((char *)v33, 0xF0u, 0x10u);
+                PMM_VALIDATE((char *)v33, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
                 if (!v38
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -1974,7 +1501,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v40 = v38->m_prev_T_internal;
                 v40->m_next_T_internal = v39;
                 v39->m_prev_T_internal = v40;
-                PMM_FREE((unsigned __int8 *)v38, 0xF0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v38, sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_wheel>::T_internal)));
             }
             v33 = v37;
         }
@@ -1988,19 +1515,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_angular_actuator != (phys_free_list<rigid_body_constraint_angular_actuator> *)v41;
         m = &g_physics_system->m_list_rbc_angular_actuator)
     {
-        v43 = v41[2].m_prev_T_internal;
+        v43 = phys_node_ptr(v41, 0);
         if (v43
-            && (v44 = v41[2].m_next_T_internal) != 0
+            && (v44 = phys_node_ptr(v41, 1)) != 0
             && (v43 == (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal_base *)rb
-                && ((int)v44[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v44)->m_flags & 0x20) != 0
                 || v44 == (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal_base *)rb
-                && ((int)v43[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v43)->m_flags & 0x20) != 0))
         {
             v45 = v41->m_next_T_internal;
             if (v41 != (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal_base *) - 16)
             {
                 v46 = (phys_free_list<rigid_body_constraint_angular_actuator>::T_internal *)v41;
-                PMM_VALIDATE((char *)v41, 0xE0u, 0x10u);
+                PMM_VALIDATE((char *)v41, sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal)));
                 if (!v46
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -2013,7 +1540,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v48 = v46->m_prev_T_internal;
                 v48->m_next_T_internal = v47;
                 v47->m_prev_T_internal = v48;
-                PMM_FREE((unsigned __int8 *)v46, 0xE0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v46, sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_angular_actuator>::T_internal)));
             }
             v41 = v45;
         }
@@ -2027,19 +1554,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_upright != (phys_free_list<rigid_body_constraint_upright> *)v49;
         n = &g_physics_system->m_list_rbc_upright)
     {
-        v51 = v49[2].m_prev_T_internal;
+        v51 = phys_node_ptr(v49, 0);
         if (v51
-            && (v52 = v49[2].m_next_T_internal) != 0
+            && (v52 = phys_node_ptr(v49, 1)) != 0
             && (v51 == (phys_free_list<rigid_body_constraint_upright>::T_internal_base *)rb
-                && ((int)v52[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v52)->m_flags & 0x20) != 0
                 || v52 == (phys_free_list<rigid_body_constraint_upright>::T_internal_base *)rb
-                && ((int)v51[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v51)->m_flags & 0x20) != 0))
         {
             v53 = v49->m_next_T_internal;
             if (v49 != (phys_free_list<rigid_body_constraint_upright>::T_internal_base *) - 16)
             {
                 v54 = (phys_free_list<rigid_body_constraint_upright>::T_internal *)v49;
-                PMM_VALIDATE((char *)v49, 0xD0u, 0x10u);
+                PMM_VALIDATE((char *)v49, sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal)));
                 if (!v54
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -2052,7 +1579,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v56 = v54->m_prev_T_internal;
                 v56->m_next_T_internal = v55;
                 v55->m_prev_T_internal = v56;
-                PMM_FREE((unsigned __int8 *)v54, 0xD0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v54, sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_upright>::T_internal)));
             }
             v49 = v53;
         }
@@ -2066,19 +1593,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_custom_orientation != (phys_free_list<rigid_body_constraint_custom_orientation> *)v57;
         ii = &g_physics_system->m_list_rbc_custom_orientation)
     {
-        v59 = v57[1].m_prev_T_internal;
+        v59 = phys_node_ptr(v57, 0);
         if (v59
-            && (v60 = v57[1].m_next_T_internal) != 0
+            && (v60 = phys_node_ptr(v57, 1)) != 0
             && (v59 == (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal_base *)rb
-                && ((int)v60[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v60)->m_flags & 0x20) != 0
                 || v60 == (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal_base *)rb
-                && ((int)v59[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v59)->m_flags & 0x20) != 0))
         {
             v61 = v57->m_next_T_internal;
             if (v57 != (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal_base *) - 8)
             {
                 v62 = (phys_free_list<rigid_body_constraint_custom_orientation>::T_internal *)v57;
-                PMM_VALIDATE((char *)v57, 0x3Cu, 4u);
+                PMM_VALIDATE((char *)v57, sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal)));
                 if (!v62
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -2091,7 +1618,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v64 = v62->m_prev_T_internal;
                 v64->m_next_T_internal = v63;
                 v63->m_prev_T_internal = v64;
-                PMM_FREE((unsigned __int8 *)v62, 0x3Cu, 4u);
+                PMM_FREE((unsigned __int8 *)v62, sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_orientation>::T_internal)));
             }
             v57 = v61;
         }
@@ -2105,19 +1632,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_custom_path != (phys_free_list<rigid_body_constraint_custom_path> *)v65;
         jj = &g_physics_system->m_list_rbc_custom_path)
     {
-        v67 = v65[2].m_prev_T_internal;
+        v67 = phys_node_ptr(v65, 0);
         if (v67
-            && (v68 = v65[2].m_next_T_internal) != 0
+            && (v68 = phys_node_ptr(v65, 1)) != 0
             && (v67 == (phys_free_list<rigid_body_constraint_custom_path>::T_internal_base *)rb
-                && ((int)v68[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v68)->m_flags & 0x20) != 0
                 || v68 == (phys_free_list<rigid_body_constraint_custom_path>::T_internal_base *)rb
-                && ((int)v67[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v67)->m_flags & 0x20) != 0))
         {
             v69 = v65->m_next_T_internal;
             if (v65 != (phys_free_list<rigid_body_constraint_custom_path>::T_internal_base *) - 16)
             {
                 v70 = (phys_free_list<rigid_body_constraint_custom_path>::T_internal *)v65;
-                PMM_VALIDATE((char *)v65, 0xA0u, 0x10u);
+                PMM_VALIDATE((char *)v65, sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal)));
                 if (!v70
                     && _tlAssert("c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h", 477, "data", ""))
                 {
@@ -2130,7 +1657,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v72 = v70->m_prev_T_internal;
                 v72->m_next_T_internal = v71;
                 v71->m_prev_T_internal = v72;
-                PMM_FREE((unsigned __int8 *)v70, 0xA0u, 0x10u);
+                PMM_FREE((unsigned __int8 *)v70, sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_custom_path>::T_internal)));
             }
             v65 = v69;
         }
@@ -2144,19 +1671,19 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
         &g_physics_system->m_list_rbc_contact != (phys_free_list<rigid_body_constraint_contact> *)v73;
         kk = &g_physics_system->m_list_rbc_contact)
     {
-        v75 = v73[1].m_prev_T_internal;
+        v75 = phys_node_ptr(v73, 0);
         if (v75
-            && (v76 = v73[1].m_next_T_internal) != 0
+            && (v76 = phys_node_ptr(v73, 1)) != 0
             && (v75 == (phys_free_list<rigid_body_constraint_contact>::T_internal_base *)rb
-                && ((int)v76[31].m_next_T_internal & 0x20) != 0
+                && ((int)((const rigid_body *)v76)->m_flags & 0x20) != 0
                 || v76 == (phys_free_list<rigid_body_constraint_contact>::T_internal_base *)rb
-                && ((int)v75[31].m_next_T_internal & 0x20) != 0))
+                && ((int)((const rigid_body *)v75)->m_flags & 0x20) != 0))
         {
             v77 = v73->m_next_T_internal;
             if (v73 != (phys_free_list<rigid_body_constraint_contact>::T_internal_base *) - 8)
             {
                 v78 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)v73;
-                PMM_VALIDATE((char *)v73, 0x38u, 4u);
+                PMM_VALIDATE((char *)v73, sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal)));
                 if (!v78)
                 {
                     if (_tlAssert(
@@ -2177,7 +1704,7 @@ void __cdecl phys_sys::destroy_all_constraint_with_user_rigid_body(rigid_body *c
                 v80->m_prev_T_internal = v79;
                 //rigid_body_constraint_contact::~rigid_body_constraint_contact(&v78->m_data);
                 v78->m_data.~rigid_body_constraint_contact();
-                PMM_FREE((unsigned __int8 *)v78, 0x38u, 4u);
+                PMM_FREE((unsigned __int8 *)v78, sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal)));
             }
             v73 = v77;
         }
@@ -2214,7 +1741,7 @@ rigid_body_constraint_contact *__cdecl create(
     if ( result )
         return result;
     p_m_list_rbc_contact = &v6->m_list_rbc_contact;
-    v9 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)PMM_ALLOC(0x38u, 4u);
+    v9 = (phys_free_list<rigid_body_constraint_contact>::T_internal *)PMM_ALLOC(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal), phys_pool_alignment(sizeof(phys_free_list<rigid_body_constraint_contact>::T_internal)));
     if ( v9 )
     {
         v9->m_data.m_list_contact_point_info_buffer_1.m_first = 0;

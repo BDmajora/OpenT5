@@ -26,7 +26,7 @@ void mjpeg_initonce()
     DWORD threadId; // [esp+0h] [ebp-4h] BYREF
 
     mjpeg_hEvent = CreateEventA(0, 0, 0, 0);
-    CreateThread(0, 0x10000u, (LPTHREAD_START_ROUTINE)mjpeg_thread, 0, 0, &threadId);
+    CreateThread(0, 0x10000u, (LPTHREAD_START_ROUTINE)mjpeg_thread, 0, 0, &threadId); // audit:size-ok the thread result is ignored
     SetThreadName(threadId, "MJPEG Thread");
     mjpeg_inited = 1;
 }

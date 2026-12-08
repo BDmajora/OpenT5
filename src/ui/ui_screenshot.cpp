@@ -68,49 +68,21 @@ void __cdecl UI_ScreenshotShutdown()
 void __cdecl UI_ScreenshotDecompressCallback(void *data)
 {
 #ifdef BO1_SCREENSHOT
-    const char *v1; // eax
-    const char *v2; // eax
-    int v3; // [esp+0h] [ebp-1Ch]
     int v4; // [esp+4h] [ebp-18h]
     int semaphore; // [esp+8h] [ebp-14h]
     int hr; // [esp+Ch] [ebp-10h]
     _D3DLOCKED_RECT rect; // [esp+14h] [ebp-8h] BYREF
 
-    s_image = (GfxImage *)Z_VirtualAlloc(52, "TempImage", 23);
-    Image_Create2DTexture_PC(s_image, *((_WORD *)data + 2), *((_WORD *)data + 4), 1u, 0, *((_D3DFORMAT *)data + 3));
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("s_image->texture.map->LockRect(0, &rect, 0, 0x00002000L)\n");
+    s_image = (GfxImage *)Z_VirtualAlloc(sizeof(GfxImage), "TempImage", 23);
+    Image_Create2DTexture_PC(s_image, *((_WORD *)data + 2), *((_WORD *)data + 4), 1u, 0, *((GfxFormat *)data + 3));
     hr = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int))s_image->texture.basemap->__vftable[1].Release)(
                  (GfxTexture)s_image->texture.basemap,
                  0,
                  &rect,
                  0,
                  0x2000);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\ui\\ui_screenshot.cpp (%i) s_image->texture.map->LockRect(0, &rect, 0, 0x000020"
-            "00L) failed: %s\n",
-            122,
-            v1);
-    }
     memcpy((unsigned __int8 *)rect.pBits, *(unsigned __int8 **)data, 4 * *((unsigned int *)data + 2) * *((unsigned int *)data + 1));
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("s_image->texture.map->UnlockRect(0)\n");
     v4 = s_image->texture.basemap->__vftable[1].GetDevice(s_image->texture.basemap, 0);
-    if ( v4 < 0 )
-    {
-        ++g_disableRendering;
-        v2 = R_ErrorDescription(v4);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\ui\\ui_screenshot.cpp (%i) s_image->texture.map->UnlockRect(0) failed: %s\n",
-            124,
-            v2);
-    }
     Z_VirtualFree(*(void **)data, 23);
 #endif
 }

@@ -57,6 +57,10 @@ static void __cdecl METHOD_NULLSUB(scr_entref_t entref)
 }
 
 // BE FUCKING MINDFUL OF WHITESPACE IN THE STRING (UNLIKE ME)
+void __cdecl PlayerCmd_ClearDamageIndicator(scr_entref_t entref);
+void __cdecl PlayerCmd_SetScoreMultiplier(scr_entref_t entref);
+void __cdecl PlayerCmd_GetScoreMultiplier(scr_entref_t entref);
+
 const BuiltinMethodDef methods[] =
 {
   { "giveweapon", &PlayerCmd_giveWeapon, 0 },
@@ -220,6 +224,9 @@ const BuiltinMethodDef methods[] =
   { "islocaltohost", &PlayerCmd_IsLocalToHost, 0 },
   { "allowads", &PlayerCmd_AllowADS, 0 },
   { "allowjump", &PlayerCmd_AllowJump, 0 },
+  { "cleardamageindicator", &PlayerCmd_ClearDamageIndicator, 0 },
+  { "setscoremultiplier", &PlayerCmd_SetScoreMultiplier, 0 },
+  { "getscoremultiplier", &PlayerCmd_GetScoreMultiplier, 0 },
   { "allowsprint", &PlayerCmd_AllowSprint, 0 },
   { "setsprintduration", &PlayerCmd_SetSprintDuration, 0 },
   { "setsprintcooldown", &PlayerCmd_SetSprintCooldown, 0 },
@@ -6567,6 +6574,69 @@ void __cdecl PlayerCmd_AllowADS(scr_entref_t entref)
     {
         Scr_Error("USAGE: <player> allowads( <boolean> )\n", 0);
     }
+}
+
+// zombies: single player methods Dead Ops Arcade's scripts call that the multiplayer method table lacks.
+static gentity_s *PlayerCmd_SPPlayer(scr_entref_t entref)
+{
+    if ( entref.classnum || entref.entnum >= g_scrEntNumLimit )
+    {
+        Scr_ObjectError("not an entity", SCRIPTINSTANCE_SERVER);
+        return 0;
+    }
+    gentity_s *self = &g_entities[entref.entnum];
+    if ( !self->client )
+    {
+        Scr_ObjectError(va("entity %i is not a player", entref.entnum), SCRIPTINSTANCE_SERVER);
+        return 0;
+    }
+    return self;
+}
+
+// ClearDamageIndicator(): drop the pending damage direction indicator (Dead Ops: a shielded player takes no hit)
+void __cdecl PlayerCmd_ClearDamageIndicator(scr_entref_t entref)
+{
+    if ( gentity_s *self = PlayerCmd_SPPlayer(entref) )
+    {
+        self->client->ps.damageEvent = 0;
+        self->client->ps.damageYaw = 0;
+        self->client->ps.damagePitch = 0;
+        self->client->ps.damageCount = 0;
+    }
+}
+
+// setScoreMultiplier( packed ) / getScoreMultiplier(): Dead Ops Arcade's per-player multiplier word (multiplier - 1 in
+// bits 0-3, bar progress above). Retail sends it to the HUD's multiplier bar; that HUD field is not wired here, so the
+// value lives on the server for the scoring script only. Reset with the level (zeroed static storage per map load).
+static int g_spScoreMultiplier[64]; // indexed by client entity number (clients are entities 0-63)
+static int g_spScoreMultiplierLevel = -1;
+
+static int &PlayerCmd_ScoreMultiplierSlot(gentity_s *self)
+{
+    if ( g_spScoreMultiplierLevel != level.startTime )
+    {
+        memset(g_spScoreMultiplier, 0, sizeof(g_spScoreMultiplier));
+        g_spScoreMultiplierLevel = level.startTime;
+    }
+    return g_spScoreMultiplier[self->s.number & 63];
+}
+
+// the multiplier word for the Dead Ops HUD (G_PopulateMatchState sends it as a scoreboard column)
+int G_SP_ScoreMultiplierForClient(gentity_s *self)
+{
+    return PlayerCmd_ScoreMultiplierSlot(self);
+}
+
+void __cdecl PlayerCmd_SetScoreMultiplier(scr_entref_t entref)
+{
+    if ( gentity_s *self = PlayerCmd_SPPlayer(entref) )
+        PlayerCmd_ScoreMultiplierSlot(self) = Scr_GetInt(0, SCRIPTINSTANCE_SERVER);
+}
+
+void __cdecl PlayerCmd_GetScoreMultiplier(scr_entref_t entref)
+{
+    if ( gentity_s *self = PlayerCmd_SPPlayer(entref) )
+        Scr_AddInt(PlayerCmd_ScoreMultiplierSlot(self), SCRIPTINSTANCE_SERVER);
 }
 
 void __cdecl PlayerCmd_AllowJump(scr_entref_t entref)

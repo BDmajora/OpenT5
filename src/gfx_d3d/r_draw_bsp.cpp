@@ -13,15 +13,15 @@ int g_stream2Stride[18] = { 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0
 void __cdecl R_SetStreamsForBspSurface(GfxCmdBufPrimState *state, const srfTriangles_t *tris)
 {
     int stream2ByteOffset; // [esp+0h] [ebp-34h]
-    IDirect3DVertexBuffer9 *v3; // [esp+4h] [ebp-30h]
+    GfxBufferObj *v3; // [esp+4h] [ebp-30h]
     int vertexLayerData; // [esp+8h] [ebp-2Ch]
-    IDirect3DVertexBuffer9 *layerVb; // [esp+Ch] [ebp-28h]
+    GfxBufferObj *layerVb; // [esp+Ch] [ebp-28h]
     int v6; // [esp+10h] [ebp-24h]
-    IDirect3DVertexBuffer9 *worldVb; // [esp+14h] [ebp-20h]
+    GfxBufferObj *worldVb; // [esp+14h] [ebp-20h]
     int v8; // [esp+18h] [ebp-1Ch]
-    IDirect3DVertexBuffer9 *v9; // [esp+1Ch] [ebp-18h]
+    GfxBufferObj *v9; // [esp+1Ch] [ebp-18h]
     int vertexOffset; // [esp+20h] [ebp-14h]
-    IDirect3DVertexBuffer9 *vb; // [esp+24h] [ebp-10h]
+    GfxBufferObj *vb; // [esp+24h] [ebp-10h]
     unsigned int layerDataStride; // [esp+28h] [ebp-Ch]
     unsigned int stream2Stride; // [esp+2Ch] [ebp-8h]
     unsigned int stream2Stridea; // [esp+2Ch] [ebp-8h]
@@ -149,7 +149,6 @@ void __cdecl R_DrawTrianglesLit(
     const GfxTexture *lightmapSecondaryTexture; // [esp+80h] [ebp-2Ch]
     const GfxTexture *newLightmapSecondaryTexture; // [esp+84h] [ebp-28h]
     const GfxTexture *lightmapSecondaryTextureB; // [esp+88h] [ebp-24h]
-    IDirect3DDevice9 *device; // [esp+8Ch] [ebp-20h]
     unsigned int lightmapPrimaryFlag; // [esp+90h] [ebp-1Ch]
     const GfxImage *overrideImage; // [esp+94h] [ebp-18h]
     unsigned int count; // [esp+98h] [ebp-14h] BYREF
@@ -186,7 +185,6 @@ void __cdecl R_DrawTrianglesLit(
             blackImage = rgp.whiteImage;
         conflictTex = &blackImage->texture;
     }
-    device = primState->device;
     while ( R_ReadBspDrawSurfs(&drawStream->primDrawSurfPos, &list, &count) )
     {
         for ( index = 0; index < count; ++index )
@@ -238,7 +236,7 @@ void __cdecl R_DrawTrianglesLit(
                     if ( reflectionProbeTexture != newReflectionProbeTexture )
                     {
                         reflectionProbeTexture = newReflectionProbeTexture;
-                        R_HW_SetSamplerTexture(device, 0xFu, newReflectionProbeTexture);
+                        R_HW_SetSamplerTexture(0xFu, newReflectionProbeTexture);
                     }
                 }
                 if ( lightmapIndex == 31 )
@@ -298,7 +296,7 @@ void __cdecl R_DrawTrianglesLit(
                         if ( lightmapPrimaryTexture != newLightmapPrimaryTexture )
                         {
                             lightmapPrimaryTexture = newLightmapPrimaryTexture;
-                            R_HW_SetSamplerTexture(device, 0xCu, newLightmapPrimaryTexture);
+                            R_HW_SetSamplerTexture(0xCu, newLightmapPrimaryTexture);
                         }
                     }
                     if ( lightmapSecondaryFlag )
@@ -323,12 +321,12 @@ void __cdecl R_DrawTrianglesLit(
                         if ( lightmapSecondaryTexture != newLightmapSecondaryTexture )
                         {
                             lightmapSecondaryTexture = newLightmapSecondaryTexture;
-                            R_HW_SetSamplerTexture(device, 0xDu, newLightmapSecondaryTexture);
+                            R_HW_SetSamplerTexture(0xDu, newLightmapSecondaryTexture);
                         }
                         if ( lightmapSecondaryTextureB != (const GfxTexture *)newLightmapSecondaryTextureB )
                         {
                             lightmapSecondaryTextureB = &newLightmapSecondaryTextureB->texture;
-                            R_HW_SetSamplerTexture(device, 0xEu, &newLightmapSecondaryTextureB->texture);
+                            R_HW_SetSamplerTexture(0xEu, &newLightmapSecondaryTextureB->texture);
                         }
                     }
                 }

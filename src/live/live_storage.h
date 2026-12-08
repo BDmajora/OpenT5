@@ -158,7 +158,7 @@ struct TaskRecord // sizeof=0x34
                                         // TaskManager2_ProcessDemonwareTask(TaskRecord *)+21A/w ...
 };
 
-const struct __declspec(align(8)) TaskDefinition // sizeof=0x20
+struct __declspec(align(8)) TaskDefinition // sizeof=0x20
 {                                       // XREF: .rdata:task_RequestCACValidate/r
                                         // .rdata:task_QuickMatchFindSessions/r ...
     unsigned __int64 category;
@@ -803,7 +803,7 @@ TaskRecord *__cdecl LiveStorage_ReadDWFileByUserID(
 void __cdecl LiveStorage_RestoreStatsFromBackup(int localControllerIndex);
 TaskRecord *__cdecl LiveStorage_ReadStatsBackup(int controllerIndex);
 void __cdecl LiveStorage_StatsBackupReadSuccessful(int controllerIndex);
-int __cdecl LiveStorage_StatsBackupFileNotFound(int controllerIndex, const char **data);
+taskCompleteResults __cdecl LiveStorage_StatsBackupFileNotFound(const int controllerIndex, void *userData);
 TaskRecord *__cdecl LiveStorage_SyncTime(int controllerIndex);
 void __cdecl LiveStorage_GetServerTimeComplete(TaskRecord *rec);
 void __cdecl LiveStorage_GetServerTimeFailed(TaskRecord *rec);
@@ -829,7 +829,7 @@ TaskRecord *__cdecl LiveStorage_ReadOtherPlayerStats(int controllerIndex, unsign
 void __cdecl LiveStorage_ReadOtherPlayerStatsSuccessful(int controllerIndex);
 int __cdecl LiveStorage_OtherPlayerStatsFileNotFound(int controllerIndex, const char **data);
 TaskRecord *__cdecl LiveStorage_ReadPlayerStats(int controllerIndex, bool validate, bool silent);
-int __cdecl LiveStorage_PlayerStatsFileNotFound(int controllerIndex, const char **data);
+taskCompleteResults __cdecl LiveStorage_PlayerStatsFileNotFound(const int controllerIndex, void *userData);
 void __cdecl LiveStorage_ReadPlayerStatsSuccessful(int controllerIndex);
 TaskRecord *__cdecl LiveStorage_ReadCommonStats(
                 int controllerIndex,
@@ -838,7 +838,7 @@ TaskRecord *__cdecl LiveStorage_ReadCommonStats(
                 const TaskDefinition *taskDef,
                 dwFileOperationInfo *fileInfo);
 TaskRecord *__cdecl LiveStorage_ReadBasicTrainingStats(int controllerIndex, bool validate, bool silent);
-int __cdecl LiveStorage_BasicTrainingStatsFileNotFound(int controllerIndex, const char **data);
+taskCompleteResults __cdecl LiveStorage_BasicTrainingStatsFileNotFound(const int controllerIndex, void *userData);
 void __cdecl LiveStorage_ReadBasicTrainingStatsSuccessful(int controllerIndex);
 void __cdecl LiveStorage_WritePlayerStatsFailure(TaskRecord *task);
 void __cdecl LiveStorage_WriteBasicTrainingStatsFailure(TaskRecord *task);
@@ -878,7 +878,7 @@ void __cdecl LiveStorage_FileShare_ReadListingSuccess(TaskRecord *task);
 bool __cdecl LiveStorage_FileShare_IsPageLoading(int controllerIndex);
 void __cdecl LiveStorage_FileShare_PublicMetaToTags(bdFileMetaData *descriptors, int descriptorCount);
 void __cdecl LiveStorage_FileShare_LoadBlockSuccessAction(dwFileShareDescriptorsTask *fsTask);
-int __cdecl LiveStorage_FileShareSortComparator_MostRecent(unsigned int *arg0, unsigned int *arg1);
+int __cdecl LiveStorage_FileShareSortComparator_MostRecent(const void *a, const void *b);
 int __cdecl LiveStorage_FileShareSortComparator_MostPopular(const bdFileMetaData *arg0, const bdFileMetaData *arg1);
 TaskRecord *__cdecl LiveStorage_FileShare_LoadPage(
                 int controllerIndex,
@@ -990,7 +990,7 @@ TaskRecord *__cdecl LiveStorage_FileShare_ReadTopRated(
 void __cdecl LiveStorage_FileShare_ReadTopRatedFailure(TaskRecord *task);
 void __cdecl LiveStorage_FileShare_ReadTopRatedSuccess(TaskRecord *task);
 bool __cdecl LiveStorage_FileShare_IsReadingRatings(int controllerIndex);
-int __cdecl LiveStorage_FileShare_VoteRankComparator(unsigned int *arg0, unsigned int *arg1);
+int __cdecl LiveStorage_FileShare_VoteRankComparator(const void *a, const void *b);
 void __cdecl LiveStorage_FileShare_ReadRatingSuccessAction(dwFileShareGetRatingTask *ratingTask);
 TaskRecord *__cdecl LiveStorage_FileShare_ReadRatingsCommunity(
                 int controllerIndex,

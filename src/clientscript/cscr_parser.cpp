@@ -1,6 +1,8 @@
 #include "cscr_parser.h"
+#include "cscr_compression.h"
 #include "cscr_variable.h"
 #include <universal/assertive.h>
+#include <algorithm>
 #include <cstring>
 #include "cscr_compiler.h"
 #include <win32/win_net.h>
@@ -8,8 +10,8 @@
 #include <universal/com_shared.h>
 #include <universal/com_files.h>
 #include <universal/q_shared.h>
-#include <zlib/zlib.h>
 #include <qcommon/common.h>
+#include <database/t4/t4_convert.h>
 #include <monkey/monkey.h>
 #include "cscr_parsetree.h"
 #include "cscr_stringlist.h"
@@ -62,31 +64,31 @@ void __cdecl Scr_InitOpcodeLookup(scriptInstance_t inst)
         gScrParserGlob[inst].opcodeLookupLen = 0;
         gScrParserGlob[inst].opcodeLookup = (OpcodeLookup *)Hunk_UserAlloc(
             g_DebugHunkUser,
-            12 * gScrParserGlob[inst].opcodeLookupMaxLen,
-            4,
+            sizeof(OpcodeLookup) * gScrParserGlob[inst].opcodeLookupMaxLen,
+            alignof(OpcodeLookup),
             "Scr_InitOpcodeLookup");
-        memset((unsigned __int8 *)gScrParserGlob[inst].opcodeLookup, 0, 12 * gScrParserGlob[inst].opcodeLookupMaxLen);
+        memset((unsigned __int8 *)gScrParserGlob[inst].opcodeLookup, 0, sizeof(OpcodeLookup) * gScrParserGlob[inst].opcodeLookupMaxLen);
         gScrParserGlob[inst].sourcePosLookupMaxLen = inst != SCRIPTINSTANCE_CLIENT ? 393216 : 16;
         gScrParserGlob[inst].sourcePosLookupLen = 0;
         gScrParserGlob[inst].sourcePosLookup = (SourceLookup *)Hunk_UserAlloc(
             g_DebugHunkUser,
-            8 * gScrParserGlob[inst].sourcePosLookupMaxLen,
+            sizeof(SourceLookup) * gScrParserGlob[inst].sourcePosLookupMaxLen,
             4,
             "Scr_InitOpcodeLookup");
-        memset((unsigned __int8 *)gScrParserGlob[inst].sourcePosLookup, 0, 8 * gScrParserGlob[inst].sourcePosLookupMaxLen);
+        memset((unsigned __int8 *)gScrParserGlob[inst].sourcePosLookup, 0, sizeof(SourceLookup) * gScrParserGlob[inst].sourcePosLookupMaxLen);
         gScrParserGlob[inst].currentCodePos = 0;
         gScrParserGlob[inst].currentSourcePosCount = 0;
         gScrParserGlob[inst].sourceBufferLookupMaxLen = inst != SCRIPTINSTANCE_CLIENT ? 256 : 16;
         gScrParserPub[inst].sourceBufferLookupLen = 0;
         gScrParserPub[inst].sourceBufferLookup = (SourceBufferInfo *)Hunk_UserAlloc(
             g_DebugHunkUser,
-            24 * gScrParserGlob[inst].sourceBufferLookupMaxLen,
-            4,
+            sizeof(SourceBufferInfo) * gScrParserGlob[inst].sourceBufferLookupMaxLen,
+            alignof(SourceBufferInfo),
             "Scr_InitOpcodeLookup");
         memset(
             (unsigned __int8 *)gScrParserPub[inst].sourceBufferLookup,
             0,
-            24 * gScrParserGlob[inst].sourceBufferLookupMaxLen);
+            sizeof(SourceBufferInfo) * gScrParserGlob[inst].sourceBufferLookupMaxLen);
     }
 }
 
@@ -206,14 +208,14 @@ void __cdecl AddOpcodePos(scriptInstance_t inst, unsigned int sourcePos, int typ
                 }
                 newOpcodeLookup = (unsigned __int8 *)Hunk_UserAlloc(
                     g_DebugHunkUser,
-                    12 * gScrParserGlob[inst].opcodeLookupMaxLen,
+                    sizeof(OpcodeLookup) * gScrParserGlob[inst].opcodeLookupMaxLen,
                     4,
                     "AddOpcodePos");
-                memset(newOpcodeLookup, 0, 12 * gScrParserGlob[inst].opcodeLookupMaxLen);
+                memset(newOpcodeLookup, 0, sizeof(OpcodeLookup) * gScrParserGlob[inst].opcodeLookupMaxLen);
                 memcpy(
                     newOpcodeLookup,
                     (unsigned __int8 *)gScrParserGlob[inst].opcodeLookup,
-                    12 * gScrParserGlob[inst].opcodeLookupLen);
+                    sizeof(OpcodeLookup) * gScrParserGlob[inst].opcodeLookupLen);
                 Hunk_UserFree(g_DebugHunkUser, gScrParserGlob[inst].opcodeLookup);
                 gScrParserGlob[inst].opcodeLookup = (OpcodeLookup *)newOpcodeLookup;
             }
@@ -232,14 +234,14 @@ void __cdecl AddOpcodePos(scriptInstance_t inst, unsigned int sourcePos, int typ
                 }
                 newSourcePosLookup = (unsigned __int8 *)Hunk_UserAlloc(
                     g_DebugHunkUser,
-                    8 * gScrParserGlob[inst].sourcePosLookupMaxLen,
+                    sizeof(SourceLookup) * gScrParserGlob[inst].sourcePosLookupMaxLen,
                     4,
                     "AddOpcodePos");
-                memset(newSourcePosLookup, 0, 8 * gScrParserGlob[inst].sourcePosLookupMaxLen);
+                memset(newSourcePosLookup, 0, sizeof(SourceLookup) * gScrParserGlob[inst].sourcePosLookupMaxLen);
                 memcpy(
                     newSourcePosLookup,
                     (unsigned __int8 *)gScrParserGlob[inst].sourcePosLookup,
-                    8 * gScrParserGlob[inst].sourcePosLookupLen);
+                    sizeof(SourceLookup) * gScrParserGlob[inst].sourcePosLookupLen);
                 Hunk_UserFree(g_DebugHunkUser, gScrParserGlob[inst].sourcePosLookup);
                 gScrParserGlob[inst].sourcePosLookup = (SourceLookup *)newSourcePosLookup;
             }
@@ -752,7 +754,7 @@ unsigned int __cdecl Scr_GetLineNumInternal(const char *buf, unsigned int source
         ++buf;
         --sourcePos;
     }
-    *col = buf - *startLine;
+    *col = static_cast<int>((std::min)(buf - *startLine, ptrdiff_t{INT_MAX}));
     return lineNum;
 }
 
@@ -973,73 +975,51 @@ void __cdecl Scr_AddSourceBufferInternal(
                 bool doEolFixup,
                 bool archive)
 {
-    SourceBufferInfo *NewSourceBuffer; // eax
-    const char *v8; // [esp+0h] [ebp-48h]
-    char v9; // [esp+7h] [ebp-41h]
-    char *v10; // [esp+Ch] [ebp-3Ch]
-    const char *v11; // [esp+10h] [ebp-38h]
-    unsigned int v12; // [esp+14h] [ebp-34h]
-    const char *source; // [esp+2Ch] [ebp-1Ch]
-    char c; // [esp+33h] [ebp-15h]
-    char ca; // [esp+33h] [ebp-15h]
-    char *buf; // [esp+34h] [ebp-14h]
-    char *dest; // [esp+40h] [ebp-8h]
-    int i; // [esp+44h] [ebp-4h]
-    int ia; // [esp+44h] [ebp-4h]
+    if (!gScrParserPub[inst].sourceBufferLookup)
+    {
+        gScrParserPub[inst].sourceBuf = nullptr;
+        return;
+    }
 
-    if ( gScrParserPub[inst].sourceBufferLookup )
+    const size_t filenameBytes = strlen(extFilename) + 1;
+    const size_t textBytes = len >= 0 ? static_cast<size_t>(len) + 1 : 0;
+    if (len < -1 || (textBytes != 0) != (sourceBuf != nullptr) ||
+        textBytes >= INT_MAX || filenameBytes >= INT_MAX - textBytes)
     {
-        v12 = strlen(extFilename);
-        buf = (char *)Hunk_UserAlloc(g_DebugHunkUser, v12 + 1 + len + 2, 4, "Scr_AddSourceBuffer3");
-        v11 = extFilename;
-        v10 = buf;
-        do
+        Com_Error(ERR_DROP, "Invalid script source size in '%s'", extFilename);
+        return;
+    }
+
+    auto *buffer = static_cast<char *>(Hunk_UserAlloc(g_DebugHunkUser, static_cast<int>(filenameBytes + textBytes + 1),
+                                                     4, "Scr_AddSourceBuffer3"));
+    memcpy(buffer, extFilename, filenameBytes);
+    char *source = nullptr;
+    if (sourceBuf)
+    {
+        source = buffer + filenameBytes;
+        if (doEolFixup)
         {
-            v9 = *v11;
-            *v10++ = *v11++;
-        }
-        while ( v9 );
-        if ( sourceBuf )
-            v8 = &buf[v12 + 1];
-        else
-            v8 = 0;
-        source = sourceBuf;
-        dest = (char *)v8;
-        if ( doEolFixup )
-        {
-            for ( i = 0; i <= len; ++i )
+            for (int i = 0; i < len; ++i)
             {
-                c = *source++;
-                if ( c == 10 || c == 13 && *source != 10 )
-                    *dest = 0;
-                else
-                    *dest = c;
-                ++dest;
+                const char c = sourceBuf[i];
+                source[i] = c == '\n' || (c == '\r' && sourceBuf[i + 1] != '\n') ? '\0' : c;
             }
         }
         else
         {
-            for ( ia = 0; ia <= len; ++ia )
-            {
-                ca = *source++;
-                *dest++ = ca;
-            }
+            memcpy(source, sourceBuf, len);
         }
-        NewSourceBuffer = Scr_GetNewSourceBuffer(inst);
-        NewSourceBuffer->codePos = codePos;
-        NewSourceBuffer->buf = buf;
-        NewSourceBuffer->sourceBuf = v8;
-        NewSourceBuffer->len = len;
-        NewSourceBuffer->sortedIndex = -1;
-        NewSourceBuffer->archive = archive;
-        //BLOPS_NULLSUB();
-        if ( v8 )
-            gScrParserPub[inst].sourceBuf = v8;
+        source[len] = '\0';
+        gScrParserPub[inst].sourceBuf = source;
     }
-    else
-    {
-        gScrParserPub[inst].sourceBuf = 0;
-    }
+
+    auto *entry = Scr_GetNewSourceBuffer(inst);
+    entry->codePos = codePos;
+    entry->buf = buffer;
+    entry->sourceBuf = source;
+    entry->len = len;
+    entry->sortedIndex = -1;
+    entry->archive = archive;
 }
 
 SourceBufferInfo *__cdecl Scr_GetNewSourceBuffer(scriptInstance_t inst)
@@ -1081,14 +1061,14 @@ SourceBufferInfo *__cdecl Scr_GetNewSourceBuffer(scriptInstance_t inst)
         }
         newSourceBufferInfo = (unsigned __int8 *)Hunk_UserAlloc(
             g_DebugHunkUser,
-            24 * gScrParserGlob[inst].sourceBufferLookupMaxLen,
+            sizeof(SourceBufferInfo) * gScrParserGlob[inst].sourceBufferLookupMaxLen,
             4,
             "Scr_AddSourceBuffer4");
-        memset(newSourceBufferInfo, 0, 24 * gScrParserGlob[inst].sourceBufferLookupMaxLen);
+        memset(newSourceBufferInfo, 0, sizeof(SourceBufferInfo) * gScrParserGlob[inst].sourceBufferLookupMaxLen);
         Com_Memcpy(
             newSourceBufferInfo,
             (unsigned char*)gScrParserPub[inst].sourceBufferLookup,
-            24 * gScrParserPub[inst].sourceBufferLookupLen);
+            sizeof(SourceBufferInfo) * gScrParserPub[inst].sourceBufferLookupLen);
         Hunk_UserFree(g_DebugHunkUser, gScrParserPub[inst].sourceBufferLookup);
         gScrParserPub[inst].sourceBufferLookup = (SourceBufferInfo *)newSourceBufferInfo;
     }
@@ -1105,6 +1085,7 @@ struct ScrModSourcePatch
     const char *name;
     const char *original;
     const char *replacement;
+    bool repeat = false;
 };
 static const ScrModSourcePatch s_scrModSourcePatches[] =
 {
@@ -1153,48 +1134,381 @@ static int Scr_ModMatchLoose(const char *src, int len, int start, const char *pa
     return s;
 }
 
-static void Scr_ModPatchSource(scriptInstance_t inst, const char *extFilename, char *src, int len)
+static bool Scr_ApplySourcePatch(char *&src, int &len, const ScrModSourcePatch &patch, bool allowGrowth = false,
+    int *nextSearch = nullptr)
+{
+    int start = nextSearch ? *nextSearch : 0;
+    int end = -1;
+    for (; start < len; ++start)
+    {
+        if (tolower((unsigned char)src[start]) != tolower((unsigned char)patch.original[0])
+            || (start && Scr_ModIsIdent(src[start - 1])))
+            continue;
+        end = Scr_ModMatchLoose(src, len, start, patch.original);
+        if (end >= 0)
+            break;
+    }
+    if (end < 0)
+        return false;
+
+    int newlines = 0;
+    for (int i = start; i < end; ++i)
+        newlines += src[i] == '\n';
+    const int replacementLen = (int)strlen(patch.replacement);
+    const int growth = replacementLen + newlines - (end - start);
+    if (growth > 0)
+    {
+        if (!allowGrowth)
+            return false;
+        auto *expanded = static_cast<char *>(Hunk_AllocateTempMemoryHigh(len + growth + 1, "Scr_ReadFile"));
+        memcpy(expanded, src, start);
+        memcpy(expanded + end + growth, src + end, len - end + 1);
+        src = expanded;
+        len += growth;
+        end += growth;
+    }
+    memcpy(src + start, patch.replacement, replacementLen);
+    memset(src + start + replacementLen, ' ', end - start - replacementLen - newlines);
+    memset(src + end - newlines, '\n', newlines);
+    if (nextSearch)
+        *nextSearch = end;
+    return true;
+}
+
+static void Scr_ModPatchSource(scriptInstance_t inst, const char *extFilename, char *&src, int &len)
 {
     static const dvar_s *scriptPerf;
-    if (inst != SCRIPTINSTANCE_SERVER || !src || len <= 0)
+    if (!src || len <= 0)
         return;
     if (!scriptPerf)
         scriptPerf = Dvar_FindVar("bo1_mod_scriptperf");
-    if (!scriptPerf || !scriptPerf->current.integer)
-        return;
     char file[64];
     I_strncpyz(file, extFilename, sizeof(file));
     for (char *c = file; *c; ++c)
         if (*c == '\\')
             *c = '/';
+
+    static constexpr ScrModSourcePatch legacyPatches[] = {
+        { "clientscripts/_fx.csc", "emitter without a registered client effect",
+          "self.looperFX=playFx(clientNum,level._effect[self.v[\"fxid\"]]",
+          "if(!isDefined(level._effect) || !isDefined(level._effect[self.v[\"fxid\"]])) return;"
+          "self.looperFX=playFx(clientNum,level._effect[self.v[\"fxid\"]]" },
+        { "clientscripts/_muzzleflash_fx_saving.csc", "weapon with no scripted muzzle effect",
+          "PlayViewmodelFx(localclientnum,fx,\"tag_flash\");",
+          "if(isDefined(fx)) PlayViewmodelFx(localclientnum,fx,\"tag_flash\");", true },
+        { "clientscripts/_muzzleflash_fx_saving.csc", "weapon with no scripted shell effect",
+          "PlayViewmodelFx(localclientnum,fx_shelleject,\"tag_brass\");",
+          "if(isDefined(fx_shelleject)) PlayViewmodelFx(localclientnum,fx_shelleject,\"tag_brass\");", true },
+        { "maps/_utility.gsc", "client exploder with no registered client ID",
+          "if(!isdefined(level._exploder_ids[num]))",
+          "if(!isDefined(level._exploder_ids) || !isDefined(level._exploder_ids[num]))",
+          true },
+        { "maps/dlc3_teleporter.gsc", "skip the shared teleporter door routine when the map provides its own access",
+          "door=getent(\"pack_door\",\"targetname\");",
+          "door=getent(\"pack_door\",\"targetname\");if(!isDefined(door)) return;" },
+        { "maps/_zombiemode_weapons.gsc", "allow a wall weapon trigger without a separate display model",
+          "model=getent(weapon_spawns[i].target,\"targetname\");model hide();",
+          "model=getent(weapon_spawns[i].target,\"targetname\");if(isDefined(model)) model hide();" },
+        { "maps/dlc3_teleporter.gsc", "skip timers for undeclared teleporter pads",
+          "trigger=level.teleporter_pad_trig[index];",
+          "if(!isDefined(level.teleporter_pad_trig) || !isDefined(level.teleporter_pad_trig[index])) return;"
+          "trigger=level.teleporter_pad_trig[index];" },
+        { "maps/_zombiemode_lava_trap.gsc", "separate the lava trap count from the shared burning actors array",
+          "level.burning_zombies", "level.lava_trap_burning_count", true },
+        { "maps/_zombiemode_spawner.gsc", "check whether the killed actor was buried only if the map set that state",
+          "if(zombie_can_drop_powerups(zombie)&&!zombie.in_the_ground)",
+          "if(zombie_can_drop_powerups(zombie)&&(!isDefined(zombie.in_the_ground)||!zombie.in_the_ground))" },
+        { "maps/_zombiemode_utility.gsc", "skip dialogue for categories the map has not registered",
+          "variation=random(self.sound_dialog_available[dialog_category]);",
+          "if(!isDefined(self.sound_dialog_available)||!isDefined(self.sound_dialog_available[dialog_category])"
+          "||!self.sound_dialog_available[dialog_category].size) return;"
+          "variation=random(self.sound_dialog_available[dialog_category]);" },
+        { "maps/_zombiemode_spawner.gsc", "skip a dialogue request with no selected line",
+          "self playsound(player_index+sound_to_play,\"sound_done\"+sound_to_play);",
+          "if(!isDefined(sound_to_play)) return;"
+          "self playsound(player_index+sound_to_play,\"sound_done\"+sound_to_play);", true },
+        { "maps/_zombiemode_spawner.gsc", "play death vocals only while the dead actor still has a position",
+          "_PlaySoundAtPosition(\"death_vocals\",zombie.origin);",
+          "if(isDefined(zombie.origin)) _PlaySoundAtPosition(\"death_vocals\",zombie.origin);", true },
+        { "maps/_zombiemode_spawner.gsc", "only check a player's perk once an attacker is known to be a player",
+          "if(self.attacker hasPerk(\"specialty_bulletaccuracy\")",
+          "if(isDefined(self.attacker)&&isPlayer(self.attacker)&&self.attacker hasPerk(\"specialty_bulletaccuracy\")", true },
+        { "maps/dlc3_code.gsc", "leave custom power layouts to their own switch scripts",
+          "master_switch=getent(\"power_switch\",\"targetname\");master_switch notsolid();",
+          "master_switch=getent(\"power_switch\",\"targetname\");"
+          "if(!isDefined(trig)||!isDefined(master_switch)) return;master_switch notsolid();" },
+        { "maps/_zombiemode_blockers_new.gsc", "display the scripted door price on the native use prompt",
+          "self set_hint_string(self,\"default_buy_door_\"+cost);",
+          "self SetHintString(\"Press &&1 to Open Door [Cost: \"+cost+\"]\");" },
+        { "maps/_zombiemode_blockers_new.gsc", "display the scripted debris price on the native use prompt",
+          "self set_hint_string(self,\"default_buy_debris_\"+cost);",
+          "self SetHintString(\"Press &&1 to Clear Debris [Cost: \"+cost+\"]\");" },
+        { "maps/trem_hintstrings.gsc", "use the native prompt for the custom trigger hint helper",
+          "self thread setHintString_fixed_thread(string);",
+          "if(isDefined(string)){self SetHintString(string);self SetCursorHint(\"HINT_NOICON\");}" },
+        { "maps/_zm_swag_graphics.gsc", "open the optional sky menu only for maps with a menu name",
+          "self OpenMenu(StrTok(level.script,\"_\")[2]);self CloseMenu(StrTok(level.script,\"_\")[2]);",
+          "parts=StrTok(level.script,\"_\");if(parts.size>2){self OpenMenu(parts[2]);self CloseMenu(parts[2]);}" },
+        { "maps/_nt_power.gsc", "finish the switch animation when the map has no spark effect",
+          "playFx(level._effect[\"switch_sparks\"],sparkle.origin);",
+          "if(isDefined(level._effect)&&isDefined(level._effect[\"switch_sparks\"]))"
+          " playFx(level._effect[\"switch_sparks\"],sparkle.origin);" },
+        { "maps/_nt_ee.gsc", "replace the first truck seat marker with its linked mover",
+          "seat_one delete();seat_one=spawn_seat;", "seat_one=spawn_seat;" },
+        { "maps/_nt_ee.gsc", "replace the second truck seat marker with its linked mover",
+          "seat_two delete();seat_two=spawn_seat;", "seat_two=spawn_seat;" },
+        { "maps/_nt_ee.gsc", "replace the third truck seat marker with its linked mover",
+          "seat_three delete();seat_three=spawn_seat;", "seat_three=spawn_seat;" },
+        { "maps/_nt_ee.gsc", "replace the fourth truck seat marker with its linked mover",
+          "seat_four delete();seat_four=spawn_seat;", "seat_four=spawn_seat;" },
+        { "maps/nuketown.gsc", "keep the authored ammo placement marker after spawning the pickup",
+          "loc delete();maxammo endon(\"powerup_grabbed\");", "maxammo endon(\"powerup_grabbed\");" },
+        { "maps/galvaknuckles.gsc", "enable the Galvaknuckles buy without its optional chalk glow",
+          "playFx(level._effect[\"wall_chalk_glow\"],trigger.origin);",
+          "if(isDefined(level._effect)&&isDefined(level._effect[\"wall_chalk_glow\"]))"
+          " playFx(level._effect[\"wall_chalk_glow\"],trigger.origin);" },
+        { "maps/_zombiemode_claymore.gsc", "enable the equipment buy without its optional chalk glow",
+          "playFx(level._effect[\"wall_chalk_glow\"],self.origin);",
+          "if(isDefined(level._effect)&&isDefined(level._effect[\"wall_chalk_glow\"]))"
+          " playFx(level._effect[\"wall_chalk_glow\"],self.origin);" },
+        { "maps/_access_bunker.gsc", "run the door damage logic when its optional electricity effect is absent",
+          "playFxOnTag(level._effect[\"door_electricity\"],electricity_damage,\"tag_origin\");",
+          "if(isDefined(level._effect)&&isDefined(level._effect[\"door_electricity\"])) "
+          "playFxOnTag(level._effect[\"door_electricity\"],electricity_damage,\"tag_origin\");" },
+        { "maps/_zombiemode_blockers_new.gsc", "retain the current debris orientation without an authored angle",
+          "self RotateTo(struct.angles,time*0.75);",
+          "if(isDefined(struct.angles)) self RotateTo(struct.angles,time*0.75);", true },
+        { "maps/_zombiemode_rotating_door.gsc", "initialize flags before the first door",
+          "isDefined(self.script_flag)&&!IsDefined(level.flag[self.script_flag])",
+          "isDefined(self.script_flag)&&(!IsDefined(level.flag)||!IsDefined(level.flag[self.script_flag]))" },
+        { "maps/_zombiemode_perks.gsc", "register Tombstone with the perk helper's declared parameters",
+          "\"mx_tombstone_sting\",\"multi\");",
+          "\"mx_tombstone_sting\");" },
+        { "maps/_zombiemode_perks.gsc", "skip an unavailable Thundergun when initializing a player's perks",
+          "self giveWeapon(\"zombie_thundergun\");",
+          "if(getWeaponIndexFromName(\"zombie_thundergun\")) self giveWeapon(\"zombie_thundergun\");" },
+        { "maps/_zombiemode_perks.gsc", "check revive state before it is set",
+          "!(self.being_revived)", "(!isDefined(self.being_revived)||!self.being_revived)", true },
+        { "animscripts/traverse/shared.gsc", "use animation root motion when a node has no height override",
+          "realHeight=startnode.traverse_height-startnode.origin[2];",
+          "realHeight=normalHeight;"
+          "if(isDefined(startnode.traverse_height)) realHeight=startnode.traverse_height-startnode.origin[2];" },
+        { "animscripts/traverse/shared.gsc", "start vertical correction only for an authored height",
+          "self thread teleportThread(realHeight-normalHeight);",
+          "if(realHeight!=normalHeight) self thread teleportThread(realHeight-normalHeight);" },
+        { "maps/_nt_pap_access.gsc", "preserve the pickup trigger in the eight-argument call",
+          "take_part(piece,hud,ya,xa,origin,angles,trig)",
+          "take_part(piece,hud,ya,xa,origin,angles,panel,trig)" },
+        { "maps/_nt_pap_access.gsc", "the key is placed without an effect when its name is empty",
+          "playFxOnTag(level._effect[\"\"],pap_key,\"tag_origin\");", "" },
+        { "maps/_nt_pap_access.gsc", "tool pickup without the optional HUD hint",
+          "piece.string destroy();piece.string=undefined;",
+          "if(isDefined(piece.string)){piece.string destroy();piece.string=undefined;}", true },
+        { "maps/motd_wolves.gsc", "initialize wolf state after the model spawns",
+          "self.wolf_head_model.is_charged=0;", "" },
+        { "maps/motd_wolves.gsc", "initialize spawned wolf",
+          "self.wolf_head_model setmodel(\"bo2_c_zom_wolf_head\");",
+          "self.wolf_head_model setmodel(\"bo2_c_zom_wolf_head\");self.wolf_head_model.is_charged=0;" },
+        { "maps/motd_wolves.gsc", "optional wolf poster model",
+          "self.poster setmodel(\"cell_wolf_symbol\");",
+          "if(bo1_t4_has_model(\"cell_wolf_symbol\")) self.poster setmodel(\"cell_wolf_symbol\");"
+          "else if(isDefined(self.model) && bo1_t4_has_model(self.model)) self.poster setmodel(self.model);",
+          true },
+        { "maps/motd_wolves.gsc", "use the killed actor's model when the authored feeding models are unavailable",
+          "zombie_clone SetModel(limb_data[\"body\"]);zombie_clone Attach(limb_data[\"head\"]);"
+          "zombie_clone Attach(limb_data[\"legs\"]);",
+          "if(isDefined(limb_data[\"body\"]) && bo1_t4_has_model(limb_data[\"body\"])"
+          " && isDefined(limb_data[\"head\"]) && bo1_t4_has_model(limb_data[\"head\"])"
+          " && isDefined(limb_data[\"legs\"]) && bo1_t4_has_model(limb_data[\"legs\"])){"
+          "zombie_clone SetModel(limb_data[\"body\"]);zombie_clone Attach(limb_data[\"head\"]);"
+          "zombie_clone Attach(limb_data[\"legs\"]);}"
+          "else if(!bo1_t4_copy_actor_model(self,zombie_clone)){zombie_clone delete();return undefined;}" },
+        { "maps/motd_wolves.gsc", "animate an available feeding clone",
+          "clone thread ai_eaten_func(wolf_mouth);",
+          "if(isDefined(clone)) clone thread ai_eaten_func(wolf_mouth);", true },
+        { "maps/motd_wolves.gsc", "keep the feeding body visible until it reaches the wolf",
+          "self moveto(wolf_mouth,1);wait(.5);self hide();",
+          "self moveto(wolf_mouth,1);self waittill(\"movedone\");self hide();" },
+        { "maps/boat_escape.gsc", "make decorative fish optional during boat setup",
+          "level.dead_fish hide();",
+          "if(isDefined(level.dead_fish)) level.dead_fish hide();" },
+        { "maps/ugx_easy_fx.gsc", "place emitters at map structs",
+          "fxTag=\"tag_origin\";self.fx=Spawn(\"script_model\",self.origin);self.fx SetModel(\"tag_origin\");"
+          "self.fx.angles=self.angles;self.fx.origin=self.origin;self.fx LinkTo(self,fxTag);",
+          "if(!isDefined(fx) || !isDefined(level._effect) || !isDefined(level._effect[fx])) return;"
+          "fxTag=\"tag_origin\";self.fx=Spawn(\"script_model\",self.origin);self.fx SetModel(\"tag_origin\");"
+          "if(isDefined(self.angles)) self.fx.angles=self.angles;",
+          true },
+        { "maps/walking_anim.gsc", "walking before slide state is set",
+          "if(!self.is_sliding)",
+          "if(!isDefined(self.is_sliding) || !self.is_sliding)" },
+        { "maps/_weather.gsc", "weather starts before the effect table",
+          "rainInit(lvl){",
+          "rainInit(lvl){if(!isDefined(level._effect)) level._effect=[];" },
+        { "maps/_weather.gsc", "optional rain effect",
+          "PlayFX(level._effect[\"rain_drops\"],self.origin+(0,0,650));self playloopsound(\"rain_pavement1\");",
+          "if(isDefined(level._effect) && isDefined(level._effect[\"rain_drops\"]))"
+          " PlayFX(level._effect[\"rain_drops\"],self.origin+(0,0,650));self playloopsound(\"rain_pavement1\");" },
+        { "maps/_zombiemode_zone_manager.gsc", "optional zone volume",
+          "if(IsDefined(level.zones[zone_name].volumes[0].target))",
+          "if(IsDefined(level.zones[zone_name].volumes[0]) && IsDefined(level.zones[zone_name].volumes[0].target))" },
+        { "maps/_zombiemode_spawner.gsc", "spawn blocker target walk",
+          "result=is_spawner_targeted_by_blocker(targeters[i]);",
+          "result=bo1_t4_has_blocker(targeters[i]);" },
+        { "maps/_zombiemode_spawner.gsc", "start the riser before waiting for it",
+          "self.do_rise=1;",
+          "self thread zombie_rise();self.do_rise=1;" },
+        { "maps/_zombiemode_spawner.gsc", "run one rise sequence per zombie",
+          "zombie_rise(){self endon(\"death\");self endon(\"no_rise\");",
+          "zombie_rise(){self endon(\"death\");self endon(\"no_rise\");"
+          "if(IsDefined(self.bo1_rise_started)) return;self.bo1_rise_started=true;" },
+        { "maps/_zombiemode_spawner.gsc", "use active zone rise spots when available",
+          "if(spots.size<1){self unlink();self.anchor delete();return;}",
+          "if(IsDefined(level.zombie_rise_spawners) && level.zombie_rise_spawners.size>0)"
+          " spots=level.zombie_rise_spawners;"
+          "if(spots.size<1){self unlink();self.anchor delete();self.in_the_ground=false;"
+          "self notify(\"risen\",\"find_flesh\");return;}" },
+        { "maps/_zombiemode_spawner.gsc", "detach a weapon only when equipped",
+          "animscripts\\shared::placeWeaponOn(self.primaryweapon,\"none\");",
+          "if(isDefined(self.primaryweapon) && isDefined(self.weaponInfo)"
+          " && isDefined(self.weaponInfo[self.primaryweapon]))"
+          " animscripts\\shared::placeWeaponOn(self.primaryweapon,\"none\");" },
+        { "maps/_zombiemode_weapons.gsc", "nearest wall buy model",
+          "model=getent(weapon_spawns[i].target,\"targetname\");",
+          "model=bo1_t4_nearest_target(weapon_spawns[i]);" },
+        { "maps/_zombiemode_powerups.gsc", "inactive Fire Sale timer",
+          "if(level.fire_sale_time<5)",
+          "if(!isDefined(level.fire_sale_time) || level.fire_sale_time < 5)" },
+        { "maps/_zombiemode.gsc", "unset victory flag on a loss",
+          "if(level.game_was_beaten==false)",
+          "if(!isDefined(level.game_was_beaten) || level.game_was_beaten == false)" },
+        { "maps/_zombiemode.gsc", "offline results without legacy online stats",
+          "update_leaderboards(){if(level.systemLink||IsSplitScreen())",
+          "update_leaderboards(){if(!GetDvarInt(\"onlinegame\") || level.systemLink || IsSplitScreen())" },
+        { "maps/alcatraz_elevator.gsc", "optional lower indicator",
+          "level.lower_green hide();level.upper_red=getent",
+          "if(isDefined(level.lower_green)) level.lower_green hide();level.upper_red=getent" },
+        { "maps/alcatraz_elevator.gsc", "optional upper indicator",
+          "level.upper_green hide();level.elevator_trigger_up=getent",
+          "if(isDefined(level.upper_green)) level.upper_green hide();level.elevator_trigger_up=getent" },
+        { "maps/alcatraz_elevator.gsc", "optional charging indicators",
+          "level.upper_green hide();level.lower_green hide();level.upper_red show();level.lower_red show();",
+          "if(isDefined(level.upper_green)) level.upper_green hide();"
+          "if(isDefined(level.lower_green)) level.lower_green hide();"
+          "if(isDefined(level.upper_red)) level.upper_red show();"
+          "if(isDefined(level.lower_red)) level.lower_red show();" },
+        { "maps/alcatraz_elevator.gsc", "optional ready indicators",
+          "level.upper_green show();level.lower_green show();level.upper_red hide();level.lower_red hide();",
+          "if(isDefined(level.upper_green)) level.upper_green show();"
+          "if(isDefined(level.lower_green)) level.lower_green show();"
+          "if(isDefined(level.upper_red)) level.upper_red hide();"
+          "if(isDefined(level.lower_red)) level.lower_red hide();" },
+        { "maps/packapunch.gsc", "optional second boat model",
+          "level.alcatraz_escape_boat2 hide();",
+          "if(isDefined(level.alcatraz_escape_boat2)) level.alcatraz_escape_boat2 hide();" },
+        { "maps/packapunch.gsc", "optional second boat trigger setup",
+          "level.alcatraz_escape_boat2_trig setCursorHint(\"HINT_NOICON\");"
+          "level.alcatraz_escape_boat2_trig setHintString(\"Press &&1 to Get on Boat\");"
+          "disable_trigger_with_targetname(\"alcatraz_escape_boat2_trig\");",
+          "if(isDefined(level.alcatraz_escape_boat2_trig)){"
+          "level.alcatraz_escape_boat2_trig setCursorHint(\"HINT_NOICON\");"
+          "level.alcatraz_escape_boat2_trig setHintString(\"Press &&1 to Get on Boat\");"
+          "disable_trigger_with_targetname(\"alcatraz_escape_boat2_trig\");}" },
+        { "maps/packapunch.gsc", "optional second boat trigger when enabling fuel pickups",
+          "disable_trigger_with_targetname(\"alcatraz_escape_boat2_trig\");disable_trigger_with_targetname(\"boat_start_escape\");",
+          "if(isDefined(level.alcatraz_escape_boat2_trig)) disable_trigger_with_targetname(\"alcatraz_escape_boat2_trig\");"
+          "disable_trigger_with_targetname(\"boat_start_escape\");" },
+        { "maps/_zombiemode_craftables.gsc", "optional prebuilt model",
+          "test=harrybo21_craftables_get_radiant_model(craftable_name);test hide();",
+          "test=harrybo21_craftables_get_radiant_model(craftable_name);if(isDefined(test)) test hide();" },
+        { "maps/_zombiemode_craftables.gsc", "optional craftable HUD",
+          "if(!touching) self.craftable_text_hud.alpha=0;else self.craftable_text_hud.alpha=1;",
+          "if(isDefined(self.craftable_text_hud)) self.craftable_text_hud.alpha=touching;" },
+        { "maps/_zombiemode_craftables.gsc", "craftable parts with authored spawn locations",
+          "for(c=0;c<level.craftables.size;c++){for(i=0;i<level.craftables[temp[c]].craftable_parts.size;i++)",
+          "for(c=0;c<temp.size;c++){"
+          "parts=level.craftables[temp[c]].craftable_parts;"
+          "for(i=0;i<parts.size;i++){"
+          "locations=harrybo21_craftables_get_part_locations(parts[i].part_name);"
+          "if(!locations.size) break;}"
+          "if(!parts.size || i<parts.size){level.craftables[temp[c]]=undefined;continue;}"
+          "for(i=0;i<parts.size;i++)" },
+        { "maps/_zombiemode_craftables.gsc", "standalone Pack-a-Punch when no recipe was placed",
+          "pack_a_punch_machine=getEnt(\"harrybo21_upgrade\",\"script_noteworthy\");pack_a_punch_machine.built=false;",
+          "pack_a_punch_machine=getEnt(\"harrybo21_upgrade\",\"script_noteworthy\");"
+          "if(!isDefined(pack_a_punch_machine)) return;"
+          "parts=level.craftables[\"pack_a_punch\"].craftable_parts;"
+          "for(i=0;i<parts.size;i++){"
+          "locations=harrybo21_craftables_get_part_locations(parts[i].part_name);"
+          "if(!locations.size){pack_a_punch_machine.built=true;return;}}"
+          "pack_a_punch_machine.built=false;" },
+        { "maps/_zombiemode_wunderfizz.gsc", "no Wunderfizz spawn locations",
+          "rand=randomInt(vending_machines.size);vending_machines[rand].is_occupied=true;",
+          "if(vending_machines.size){rand=randomInt(vending_machines.size);vending_machines[rand].is_occupied=true;}" },
+        { "maps/spongebob.gsc", "read numeric settings when capturing the anti-cheat baseline",
+          "getDvar(", "getDvarFloat(", true },
+        { "maps/spongebob.gsc", "compare current settings at baseline precision",
+          "getDvarInt(", "getDvarFloat(", true },
+        { "common_scripts/utility.gsc", "read an uninitialized flag",
+          "if(!level.flag[message])",
+          "if(!isDefined(level.flag) || !isDefined(level.flag[message]) || !level.flag[message])" },
+        { "common_scripts/utility.gsc", "wait for an uninitialized flag",
+          "while(!level.flag[msg])",
+          "while(!isDefined(level.flag) || !isDefined(level.flag[msg]) || !level.flag[msg])" },
+    };
+    if (T4_ScriptCompatActive())
+    {
+        for (const ScrModSourcePatch &patch : legacyPatches)
+        {
+            if (I_stricmp(file, patch.file))
+                continue;
+            int start = 0;
+            int edits = 0;
+            while (Scr_ApplySourcePatch(src, len, patch, true, &start))
+            {
+                ++edits;
+                if (!patch.repeat)
+                    break;
+            }
+            if (edits)
+                Com_Printf(23, "t4 scripts: %s: %s rewritten (%d)\n", file, patch.name, edits);
+        }
+    }
+
+    if (inst != SCRIPTINSTANCE_SERVER || !scriptPerf || !scriptPerf->current.integer)
+        return;
     for (const ScrModSourcePatch &patch : s_scrModSourcePatches)
     {
         if (I_stricmp(file, patch.file))
             continue;
-        int start = 0, end = -1;
-        for (; start < len; ++start)
-        {
-            if (tolower((unsigned char)src[start]) != tolower((unsigned char)patch.original[0])
-                || (start && Scr_ModIsIdent(src[start - 1])))
-                continue;
-            end = Scr_ModMatchLoose(src, len, start, patch.original);
-            if (end >= 0)
-                break;
-        }
-        int newlines = 0;
-        for (int i = start; i < end; ++i)
-            newlines += src[i] == '\n';
-        const int replacementLen = (int)strlen(patch.replacement);
-        if (end < 0 || replacementLen + newlines > end - start)
-        {
-            Com_Printf(23, "bo1_mod_scriptperf: %s: %s not found, left as is\n", file, patch.name);
-            continue;
-        }
-        memcpy(src + start, patch.replacement, replacementLen);
-        memset(src + start + replacementLen, ' ', end - start - replacementLen - newlines);
-        memset(src + end - newlines, '\n', newlines);
-        Com_Printf(23, "bo1_mod_scriptperf: %s: %s rewritten\n", file, patch.name);
+        Com_Printf(23, "bo1_mod_scriptperf: %s: %s %s\n", file, patch.name,
+            Scr_ApplySourcePatch(src, len, patch) ? "rewritten" : "not found, left as is");
     }
+}
+
+static char *Scr_ArchiveSource(scriptInstance_t inst, const char *filename, const char *codePos,
+    char *text, int length, bool archive)
+{
+    if (inst == SCRIPTINSTANCE_SERVER && T4_ScriptCompatActive()
+        && (!I_stricmp(filename, "maps/_callbackglobal.gsc") || !I_stricmp(filename, "maps\\_callbackglobal.gsc"))
+        && !I_stristr(text, "callback_actordamage"))
+    {
+        // Legacy callbacks leave actor damage to the engine. Supply the callback
+        // expected by the native dispatcher when the loaded script lacks it.
+        constexpr char callback[] =
+            "\ncallback_actordamage(inflictor, attacker, damage, flags, cause, weapon, point, dir, hit, model, time)\n"
+            "{\n"
+            "    self finishactordamage(inflictor, attacker, damage, flags, cause, weapon, point, dir, hit, model, time);\n"
+            "}\n";
+        auto *withCallback = static_cast<char *>(Hunk_AllocateTempMemoryHigh(length + sizeof(callback), "Scr_ReadFile"));
+        memcpy(withCallback, text, length);
+        memcpy(withCallback + length, callback, sizeof(callback));
+        text = withCallback;
+        length += sizeof(callback) - 1;
+    }
+    Scr_ModPatchSource(inst, filename, text, length);
+    Scr_AddSourceBufferInternal(inst, filename, codePos, text, length, true, archive);
+    return text;
 }
 
 char *__cdecl Scr_ReadFile_LoadObj(
@@ -1217,9 +1531,7 @@ char *__cdecl Scr_ReadFile_LoadObj(
         FS_Read((unsigned __int8 *)sourceBuf, len, f);
         sourceBuf[len] = 0;
         FS_FCloseFile(f);
-        Scr_ModPatchSource(inst, extFilename, sourceBuf, len); // mod (L43) bo1_mod_scriptperf
-        Scr_AddSourceBufferInternal(inst, extFilename, codePos, sourceBuf, len, 1, archive);
-        return sourceBuf;
+        return Scr_ArchiveSource(inst, extFilename, codePos, sourceBuf, len, archive);
     }
     else
     {
@@ -1258,6 +1570,14 @@ char *__cdecl Scr_ReadFile(
         Scr_AddSourceBufferInternal(inst, extFilename, codePos, sourceBuf, len, 1, archive);
         return sourceBuf;
     }
+    // Older mods can ship a loose generic tree. The shared engine AI scripts
+    // use blend nodes in the native tree and the loader adds legacy clip references.
+    if (T4_ScriptCompatActive() && !I_stricmp(extFilename, "animtrees/generic_human.atr"))
+    {
+        const auto *tree = DB_FindXAssetEntry(ASSET_TYPE_RAWFILE, extFilename);
+        if (tree && tree->entry.zoneIndex && !T4_IsZone(tree->entry.zoneIndex))
+            return Scr_ReadFile_FastFile(inst, filename, extFilename, codePos, archive);
+    }
     if ( FS_ModsActive() ) // mod: was 'fs_game set': with fs_mods the stacked mods' files win over the fastfile's too
     {
         if ( (FS_FOpenFileRead(extFilename, &file) & 0x80000000) != 0 )
@@ -1287,49 +1607,56 @@ char *__cdecl Scr_ReadFile_FastFile(
                 const char *codePos,
                 bool archive)
 {
-    uLongf outlen; // [esp+14h] [ebp-18h] BYREF
-    unsigned int inlen; // [esp+18h] [ebp-14h]
-    RawFile *rawfile; // [esp+1Ch] [ebp-10h]
-    const char *extension; // [esp+20h] [ebp-Ch]
-    int len; // [esp+24h] [ebp-8h]
-    char *sourceBuf; // [esp+28h] [ebp-4h]
+    RawFile *rawfile = useFastFile->current.enabled
+        ? DB_FindXAssetHeader(ASSET_TYPE_RAWFILE, const_cast<char *>(extFilename), true, -1).rawfile
+        : nullptr;
+    if (!rawfile)
+    {
+        int length;
+        if (const char *legacySource = T4_FindBaseRawFile(extFilename, length))
+        {
+            auto *text = static_cast<char *>(Hunk_AllocateTempMemoryHigh(length + 1, "Scr_ReadFile"));
+            memcpy(text, legacySource, length);
+            text[length] = '\0';
+            return Scr_ArchiveSource(inst, extFilename, codePos, text, length, archive);
+        }
+        Scr_AddSourceBufferInternal(inst, extFilename, codePos, nullptr, -1, true, archive);
+        return nullptr;
+    }
+    if (!rawfile->buffer || rawfile->len < 0)
+    {
+        Com_Error(ERR_DROP, "Invalid raw-file asset '%s'", extFilename);
+        return nullptr;
+    }
+    const auto bytes = static_cast<size_t>(rawfile->len) + 1;
+    const char *extension = Com_GetExtensionSubString(extFilename);
+    if (I_stricmp(extension, ".gsc") && I_stricmp(extension, ".csc"))
+    {
+        const auto *end = static_cast<const char *>(memchr(rawfile->buffer, '\0', bytes));
+        if (!end)
+        {
+            Com_Error(ERR_DROP, "Unterminated raw-file asset '%s'", extFilename);
+            return nullptr;
+        }
+        char *source = const_cast<char *>(rawfile->buffer);
+        Scr_AddSourceBufferInternal(inst, extFilename, codePos, source, static_cast<int>(end - source), true, archive);
+        return source;
+    }
 
-    if ( useFastFile->current.enabled
-        && (rawfile = DB_FindXAssetHeader(ASSET_TYPE_RAWFILE, (char*)extFilename, 1, -1).rawfile) != 0 )
+    const auto source = ScrCompressedSource::Read({reinterpret_cast<const unsigned char *>(rawfile->buffer), bytes});
+    if (source.compressed.empty())
     {
-        extension = Com_GetExtensionSubString(extFilename);
-        if ( I_stricmp(extension, ".gsc") && I_stricmp(extension, ".csc") )
-        {
-            sourceBuf = (char *)rawfile->buffer;
-            len = strlen(sourceBuf);
-        }
-        else
-        {
-            len = *(unsigned int *)rawfile->buffer;
-            outlen = len;
-            inlen = *((unsigned int *)rawfile->buffer + 1);
-            sourceBuf = (char *)Hunk_AllocateTempMemoryHigh(len, "Scr_ReadFile");
-            uncompress((unsigned __int8 *)sourceBuf, &outlen, (unsigned __int8 *)rawfile->buffer + 8, inlen);
-            if ( len != outlen
-                && !Assert_MyHandler(
-                            "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_parser.cpp",
-                            882,
-                            0,
-                            "%s",
-                            "(uLongf)len==outlen") )
-            {
-                __debugbreak();
-            }
-            Scr_ModPatchSource(inst, extFilename, sourceBuf, len); // mod (L43) bo1_mod_scriptperf (own buffer)
-        }
-        Scr_AddSourceBufferInternal(inst, extFilename, codePos, sourceBuf, len, 1, archive);
-        return sourceBuf;
+        Com_Error(ERR_DROP, "Invalid compressed script header in '%s'", extFilename);
+        return nullptr;
     }
-    else
+    const auto capacity = static_cast<int>(source.textBytes) + 1;
+    auto *text = static_cast<char *>(Hunk_AllocateTempMemoryHigh(capacity, "Scr_ReadFile"));
+    if (!text || !source.Inflate({text, static_cast<size_t>(capacity)}))
     {
-        Scr_AddSourceBufferInternal(inst, extFilename, codePos, 0, -1, 1, archive);
-        return 0;
+        Com_Error(ERR_DROP, "Could not decompress script '%s'", extFilename);
+        return nullptr;
     }
+    return Scr_ArchiveSource(inst, extFilename, codePos, text, static_cast<int>(source.textBytes), archive);
 }
 
 char *__cdecl x(
@@ -1426,24 +1753,16 @@ unsigned int __cdecl Scr_GetLineInfo(const char *buf, unsigned int sourcePos, in
 
 void __cdecl Scr_CopyFormattedLine(char *line, const char *rawLine)
 {
-    char v2; // [esp+3h] [ebp-1Dh]
-    int len; // [esp+18h] [ebp-8h]
-    int i; // [esp+1Ch] [ebp-4h]
-
-    len = strlen(rawLine);
-    if ( len >= 1024 )
-        len = 1023;
-    for ( i = 0; i < len; ++i )
+    constexpr size_t maxLength = 1023;
+    size_t length = 0;
+    while (length < maxLength && rawLine[length])
     {
-        if ( rawLine[i] == 9 )
-            v2 = 32;
-        else
-            v2 = rawLine[i];
-        line[i] = v2;
+        line[length] = rawLine[length] == '\t' ? ' ' : rawLine[length];
+        ++length;
     }
-    if ( line[len - 1] == 13 )
-        line[len - 1] = 0;
-    line[len] = 0;
+    if (length && line[length - 1] == '\r')
+        --length;
+    line[length] = '\0';
 }
 
 unsigned int __cdecl Scr_GetSourceBuffer(scriptInstance_t inst, const char *codePos)
@@ -1987,9 +2306,10 @@ void __cdecl RuntimeError(
     int sourcePos; // [esp+424h] [ebp-8h]
     int col; // [esp+428h] [ebp-4h] BYREF
 
+    if (Scr_SP_ReportRuntimeError(inst, codePos, msg))
+        Scr_PrintPrevCodePos(inst, 0, codePos, index);
     if (gScrVarPub[inst].developer)
         goto LABEL_30;
-    Scr_SP_ReportRuntimeError(inst, codePos, msg);
     if (!Scr_IsInOpcodeMemory(inst, codePos)
         && !Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_parser.cpp",

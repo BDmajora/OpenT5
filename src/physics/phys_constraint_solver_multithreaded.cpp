@@ -518,7 +518,7 @@ double    pulse_sum_normal::get_vel()
     rigid_body *m_rb; // eax
     phys_vec3 *p_m_b2_ap; // edx
     rigid_body *v4; // eax
-    float v6[4]; // [esp-40h] [ebp-4Ch] BYREF
+    phys_vec3 v6; // [esp-40h] [ebp-4Ch] BYREF
     float v7; // [esp-30h] [ebp-3Ch]
     float v8; // [esp-2Ch] [ebp-38h]
     float v9; // [esp-28h] [ebp-34h]
@@ -534,13 +534,13 @@ double    pulse_sum_normal::get_vel()
     if ( this->m_b2 )
     {
         m_rb = this->m_b2->m_rb;
-        p_m_b2_ap = (phys_vec3 *)v6;
+        p_m_b2_ap = &v6;
         v10 = this->m_b2_r.z * m_rb->m_a_vel.y - this->m_b2_r.y * m_rb->m_a_vel.z;
         v11 = this->m_b2_r.x * m_rb->m_a_vel.z - this->m_b2_r.z * m_rb->m_a_vel.x;
         v12 = this->m_b2_r.y * m_rb->m_a_vel.x - m_rb->m_a_vel.y * this->m_b2_r.x;
-        v6[0] = m_rb->m_t_vel.x + v10;
-        v6[1] = m_rb->m_t_vel.y + v11;
-        v6[2] = m_rb->m_t_vel.z + v12;
+        v6.x = m_rb->m_t_vel.x + v10;
+        v6.y = m_rb->m_t_vel.y + v11;
+        v6.z = m_rb->m_t_vel.z + v12;
     }
     else
     {
@@ -564,7 +564,7 @@ double    pulse_sum_normal::get_last_vel()
     rigid_body *m_rb; // eax
     phys_vec3 *p_m_b2_ap; // edx
     rigid_body *v4; // eax
-    float v6[4]; // [esp-40h] [ebp-4Ch] BYREF
+    phys_vec3 v6; // [esp-40h] [ebp-4Ch] BYREF
     float v7; // [esp-30h] [ebp-3Ch]
     float v8; // [esp-2Ch] [ebp-38h]
     float v9; // [esp-28h] [ebp-34h]
@@ -580,13 +580,13 @@ double    pulse_sum_normal::get_last_vel()
     if ( this->m_b2 )
     {
         m_rb = this->m_b2->m_rb;
-        p_m_b2_ap = (phys_vec3 *)v6;
+        p_m_b2_ap = &v6;
         v10 = this->m_b2_r.z * m_rb->m_last_a_vel.y - this->m_b2_r.y * m_rb->m_last_a_vel.z;
         v11 = this->m_b2_r.x * m_rb->m_last_a_vel.z - this->m_b2_r.z * m_rb->m_last_a_vel.x;
         v12 = this->m_b2_r.y * m_rb->m_last_a_vel.x - m_rb->m_last_a_vel.y * this->m_b2_r.x;
-        v6[0] = m_rb->m_last_t_vel.x + v10;
-        v6[1] = m_rb->m_last_t_vel.y + v11;
-        v6[2] = m_rb->m_last_t_vel.z + v12;
+        v6.x = m_rb->m_last_t_vel.x + v10;
+        v6.y = m_rb->m_last_t_vel.y + v11;
+        v6.z = m_rb->m_last_t_vel.z + v12;
     }
     else
     {
@@ -613,7 +613,7 @@ double pulse_sum_normal::get_pos()
     phys_vec3 *p_m_b2_r; // edx
     rigid_body *m_rb; // eax
     double x; // st7
-    float v9[4]; // [esp-40h] [ebp-4Ch] BYREF
+    phys_vec3 v9; // [esp-40h] [ebp-4Ch] BYREF
     float v10; // [esp-30h] [ebp-3Ch]
     float v11; // [esp-2Ch] [ebp-38h]
     float v12; // [esp-28h] [ebp-34h]
@@ -632,10 +632,10 @@ double pulse_sum_normal::get_pos()
         p_x = &m_b2->m_rb->m_last_position.x;
         v4 = this->m_b2_r.x + p_x[24];
         p_x += 24;
-        p_m_b2_r = (phys_vec3 *)v9;
-        v9[0] = v4;
-        v9[1] = p_x[1] + this->m_b2_r.y;
-        v9[2] = p_x[2] + this->m_b2_r.z;
+        p_m_b2_r = &v9;
+        v9.x = v4;
+        v9.y = p_x[1] + this->m_b2_r.y;
+        v9.z = p_x[2] + this->m_b2_r.z;
     }
     else
     {
@@ -885,7 +885,7 @@ const phys_vec3 *pulse_sum_normal::get_relative_velocity(phys_vec3 *result)
     rigid_body *v5; // eax
     double z; // st7
     const phys_vec3 *v7; // eax
-    float v8[4]; // [esp-30h] [ebp-3Ch] BYREF
+    phys_vec3 v8; // [esp-30h] [ebp-3Ch] BYREF
     float v9; // [esp-20h] [ebp-2Ch]
     float v10; // [esp-1Ch] [ebp-28h]
     float v11; // [esp-18h] [ebp-24h]
@@ -901,13 +901,13 @@ const phys_vec3 *pulse_sum_normal::get_relative_velocity(phys_vec3 *result)
     if ( this->m_b2 )
     {
         m_rb = this->m_b2->m_rb;
-        p_m_b2_ap = (phys_vec3 *)v8;
+        p_m_b2_ap = &v8;
         v12 = this->m_b2_r.z * m_rb->m_a_vel.y - this->m_b2_r.y * m_rb->m_a_vel.z;
         v13 = this->m_b2_r.x * m_rb->m_a_vel.z - this->m_b2_r.z * m_rb->m_a_vel.x;
         v14 = this->m_b2_r.y * m_rb->m_a_vel.x - m_rb->m_a_vel.y * this->m_b2_r.x;
-        v8[0] = m_rb->m_t_vel.x + v12;
-        v8[1] = m_rb->m_t_vel.y + v13;
-        v8[2] = m_rb->m_t_vel.z + v14;
+        v8.x = m_rb->m_t_vel.x + v12;
+        v8.y = m_rb->m_t_vel.y + v13;
+        v8.z = m_rb->m_t_vel.z + v14;
     }
     else
     {
@@ -959,7 +959,7 @@ const phys_vec3 *pulse_sum_point::get_vel(phys_vec3 *result)
     rigid_body *v5; // eax
     double z; // st7
     const phys_vec3 *v7; // eax
-    float v8[4]; // [esp-30h] [ebp-3Ch] BYREF
+    phys_vec3 v8; // [esp-30h] [ebp-3Ch] BYREF
     float v9; // [esp-20h] [ebp-2Ch]
     float v10; // [esp-1Ch] [ebp-28h]
     float v11; // [esp-18h] [ebp-24h]
@@ -975,13 +975,13 @@ const phys_vec3 *pulse_sum_point::get_vel(phys_vec3 *result)
     if ( this->m_b2 )
     {
         m_rb = this->m_b2->m_rb;
-        p_m_b2_apx = (phys_vec3 *)v8;
+        p_m_b2_apx = &v8;
         v12 = this->m_b2_r.z * m_rb->m_a_vel.y - this->m_b2_r.y * m_rb->m_a_vel.z;
         v13 = this->m_b2_r.x * m_rb->m_a_vel.z - this->m_b2_r.z * m_rb->m_a_vel.x;
         v14 = this->m_b2_r.y * m_rb->m_a_vel.x - m_rb->m_a_vel.y * this->m_b2_r.x;
-        v8[0] = m_rb->m_t_vel.x + v12;
-        v8[1] = m_rb->m_t_vel.y + v13;
-        v8[2] = m_rb->m_t_vel.z + v14;
+        v8.x = m_rb->m_t_vel.x + v12;
+        v8.y = m_rb->m_t_vel.y + v13;
+        v8.z = m_rb->m_t_vel.z + v14;
     }
     else
     {
@@ -1012,7 +1012,7 @@ const phys_vec3 *pulse_sum_point::get_pos(phys_vec3 *result)
     double x; // st7
     double z; // st7
     const phys_vec3 *v10; // eax
-    float v11[4]; // [esp-20h] [ebp-2Ch] BYREF
+    phys_vec3 v11; // [esp-20h] [ebp-2Ch] BYREF
     float v12; // [esp-10h] [ebp-1Ch]
     float v13; // [esp-Ch] [ebp-18h]
     float v14; // [esp-8h] [ebp-14h]
@@ -1028,10 +1028,10 @@ const phys_vec3 *pulse_sum_point::get_pos(phys_vec3 *result)
         p_x = &m_b2->m_rb->m_last_position.x;
         v5 = this->m_b2_r.x + p_x[24];
         p_x += 24;
-        p_m_b2_r = (phys_vec3 *)v11;
-        v11[0] = v5;
-        v11[1] = p_x[1] + this->m_b2_r.y;
-        v11[2] = p_x[2] + this->m_b2_r.z;
+        p_m_b2_r = &v11;
+        v11.x = v5;
+        v11.y = p_x[1] + this->m_b2_r.y;
+        v11.z = p_x[2] + this->m_b2_r.z;
     }
     else
     {
@@ -1237,7 +1237,7 @@ const phys_vec3 *pulse_sum_contact_point::get_vel(phys_vec3 *result, pulse_sum_c
     double v9; // st6
     double v10; // st5
     double v11; // st7
-    float v12[4]; // [esp-2Ch] [ebp-3Ch] BYREF
+    phys_vec3 v12; // [esp-2Ch] [ebp-3Ch] BYREF
     float v13; // [esp-1Ch] [ebp-2Ch]
     float v14; // [esp-18h] [ebp-28h]
     float v15; // [esp-14h] [ebp-24h]
@@ -1252,13 +1252,13 @@ const phys_vec3 *pulse_sum_contact_point::get_vel(phys_vec3 *result, pulse_sum_c
     if ( psc->m_b2 )
     {
         m_rb = psc->m_b2->m_rb;
-        p_m_b2_ap_n = (phys_vec3 *)v12;
+        p_m_b2_ap_n = &v12;
         v16 = this->m_b2_r.z * m_rb->m_a_vel.y - this->m_b2_r.y * m_rb->m_a_vel.z;
         v17 = this->m_b2_r.x * m_rb->m_a_vel.z - this->m_b2_r.z * m_rb->m_a_vel.x;
         v18 = m_rb->m_a_vel.x * this->m_b2_r.y - m_rb->m_a_vel.y * this->m_b2_r.x;
-        v12[0] = m_rb->m_t_vel.x + v16;
-        v12[1] = m_rb->m_t_vel.y + v17;
-        v12[2] = m_rb->m_t_vel.z + v18;
+        v12.x = m_rb->m_t_vel.x + v16;
+        v12.y = m_rb->m_t_vel.y + v17;
+        v12.z = m_rb->m_t_vel.z + v18;
     }
     else
     {
@@ -1293,7 +1293,7 @@ double pulse_sum_contact_point::get_pos(pulse_sum_contact *psc)
     phys_vec3 *p_m_b2_r; // edx
     rigid_body *m_rb; // eax
     double v8; // st7
-    float v10[4]; // [esp-40h] [ebp-4Ch] BYREF
+    phys_vec3 v10; // [esp-40h] [ebp-4Ch] BYREF
     float v11; // [esp-30h] [ebp-3Ch]
     float v12; // [esp-2Ch] [ebp-38h]
     float v13; // [esp-28h] [ebp-34h]
@@ -1312,10 +1312,10 @@ double pulse_sum_contact_point::get_pos(pulse_sum_contact *psc)
         p_x = &m_b2->m_rb->m_last_position.x;
         v5 = p_x[24];
         p_x += 24;
-        p_m_b2_r = (phys_vec3 *)v10;
-        v10[0] = v5 + this->m_b2_r.x;
-        v10[1] = p_x[1] + this->m_b2_r.y;
-        v10[2] = p_x[2] + this->m_b2_r.z;
+        p_m_b2_r = &v10;
+        v10.x = v5 + this->m_b2_r.x;
+        v10.y = p_x[1] + this->m_b2_r.y;
+        v10.z = p_x[2] + this->m_b2_r.z;
     }
     else
     {
@@ -1876,7 +1876,7 @@ void __thiscall pulse_sum_constraint_solver::add_urb(
             if ( !v7 )
             {
                 //v7 = (pulse_sum_constraint_solver::temp_user_rigid_body *)phys_transient_allocator::allocate(&this->m_solver_memory_allocator, 464, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-                v7 = (pulse_sum_constraint_solver::temp_user_rigid_body *)this->m_solver_memory_allocator.allocate(464, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+                v7 = (pulse_sum_constraint_solver::temp_user_rigid_body *)this->m_solver_memory_allocator.allocate(sizeof(pulse_sum_constraint_solver::temp_user_rigid_body), alignof(pulse_sum_constraint_solver::temp_user_rigid_body), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
                 //user_rigid_body::operator=(v7, (const user_rigid_body *)*p_b1);
                 *(user_rigid_body*)v7 = (user_rigid_body *)*p_b1;
                 //phys_inplace_avl_tree<user_rigid_body *,pulse_sum_constraint_solver::temp_user_rigid_body,pulse_sum_constraint_solver::temp_user_rigid_body::avl_tree_accessor>::add(turb_search_tree, (user_rigid_body **)p_b1, v7);
@@ -1885,7 +1885,7 @@ void __thiscall pulse_sum_constraint_solver::add_urb(
                 list_turb->m_first = v7;
             }
             //v8 = (pulse_sum_constraint_solver::user_rigid_body_restore_info *)phys_transient_allocator::allocate(&this->m_solver_memory_allocator, 12, 4, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-            v8 = (pulse_sum_constraint_solver::user_rigid_body_restore_info *)this->m_solver_memory_allocator.allocate(12, 4, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+            v8 = (pulse_sum_constraint_solver::user_rigid_body_restore_info *)this->m_solver_memory_allocator.allocate(sizeof(pulse_sum_constraint_solver::user_rigid_body_restore_info), alignof(pulse_sum_constraint_solver::user_rigid_body_restore_info), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
             v8->m_rbc_urb = (user_rigid_body **)p_b1;
             v8->m_original_urb = (user_rigid_body *)*p_b1;
             *p_b1 = v7;
@@ -4638,7 +4638,7 @@ void __thiscall pulse_sum_constraint_solver::execute_constraint_solver(rigid_bod
             do
             {
                 //v26 = (pulse_sum_node *)phys_transient_allocator::allocate(p_m_solver_memory_allocator, 128, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
-                v26 = (pulse_sum_node *)p_m_solver_memory_allocator->allocate(128, 16, 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
+                v26 = (pulse_sum_node *)p_m_solver_memory_allocator->allocate(sizeof(pulse_sum_node), alignof(pulse_sum_node), 0, SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
                 if ( !this->m_list_pulse_sum_node.m_last_next_ptr
                     && _tlAssert(
                              "C:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_mem.h",

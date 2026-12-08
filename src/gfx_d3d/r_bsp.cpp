@@ -13,6 +13,8 @@
 #include "r_staticmodelcache.h"
 #include "r_reflection_probe.h"
 #include "r_model.h"
+#include "r_device.h"
+#include <database/t4/t4_convert.h>
 
 GfxWorld s_world;
 int g_pmemLocation;
@@ -57,7 +59,7 @@ void __cdecl R_CreateMaterialList()
     }
     if ( s_world.materialMemoryCount )
     {
-        s_world.materialMemory = (MaterialMemory *)Hunk_Alloc(8 * s_world.materialMemoryCount, "R_CreateMaterialList", 21);
+        s_world.materialMemory = (MaterialMemory *)Hunk_Alloc(sizeof(MaterialMemory) * s_world.materialMemoryCount, "R_CreateMaterialList", 21);
         index = 0;
         for ( hashIndexa = 0; hashIndexa < 0x1000u; ++hashIndexa )
         {
@@ -269,12 +271,18 @@ void __cdecl R_SetWorldPtr_FastFile(const char *name)
 {
     rgp.world = DB_FindXAssetHeader(ASSET_TYPE_GFXWORLD, (char*)name, 1, -1).gfxWorld;
     rgp.needSortMaterials = 1;
+    // Schedule imported material warming at map load. Later material sorts
+    // must not trigger another full warm pass during play.
+    if (rgp.world && r_shaderWarming && r_shaderCachePrebuild->current.enabled
+        && T4_ScriptCompatActive() && !Gfx_Caps().softwareRenderer)
+        rgp.needMaterialPreload = 1;
 }
 
 void __cdecl R_ShutdownWorld()
 {
     R_ReleaseWorld();
     rgp.world = 0;
+    rgp.needMaterialPreload = 0;
     g_worldDraw = 0;
     memset((unsigned __int8 *)&g_drawConsts, 0, 0x40u);
     if ( s_world.draw.vd.worldVb

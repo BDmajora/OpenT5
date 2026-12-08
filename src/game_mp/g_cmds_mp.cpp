@@ -22,6 +22,7 @@
 #include <game/actor_fields.h>
 #include <game_sp/g_sp_levelstart.h>
 #include <game_sp/g_sp_ext.h>
+#include <database/t4/t4_convert.h>
 
 int __cdecl CheatsOk(gentity_s *ent)
 {
@@ -496,9 +497,18 @@ void __cdecl Cmd_Kill_f(gentity_s *ent)
         iassert(bgs == 0);
         bgs = &level_bgs;
         ent->flags &= 0xFFFFFFFC;
-        ent->health = 0;
-        ent->client->ps.stats[0] = 0;
-        player_die(ent, ent, ent, 100000, 0xDu, 0, 0, HITLOC_NONE, 0);
+        if (T4_ScriptCompatActive())
+        {
+            // Legacy zombies maps decide last stand and game over in the damage callback.
+            // Use world damage so script friendly-fire filters do not discard a deliberate suicide.
+            G_Damage(ent, nullptr, nullptr, nullptr, ent->r.currentOrigin, 100000, 0, 0xD, 0, HITLOC_NONE, 0, 0, 0);
+        }
+        else
+        {
+            ent->health = 0;
+            ent->client->ps.stats[0] = 0;
+            player_die(ent, ent, ent, 100000, 0xDu, 0, 0, HITLOC_NONE, 0);
+        }
         iassert(bgs == &level_bgs);
         bgs = 0;
     }

@@ -1,3 +1,4 @@
+#include <cstddef>
 #include "cg_spawn.h"
 #include <game/g_load_utils.h>
 #include "cg_scr_main.h"
@@ -17,10 +18,10 @@
 
 const cent_field_t client_spawn_fields[5] =
 {
-  { "origin", 48, F_VECTOR },
-  { "angles", 60, F_VECTOR },
-  { "model", 682, F_MODEL },
-  { "targetname", 694, F_STRING },
+  { "origin", offsetof(centity_s, pose.origin), F_VECTOR },
+  { "angles", offsetof(centity_s, pose.angles), F_VECTOR },
+  { "model", offsetof(centity_s, nextState.index.brushmodel), F_MODEL },
+  { "targetname", offsetof(centity_s, nextState.targetname), F_STRING },
   { NULL, 0, F_INT }
 };
 
@@ -60,7 +61,7 @@ const char *__cdecl CG_GetEntityTypeName(centity_s *cent)
             {
                 result = "DESTRUCTABLE";
             }
-            else if ( ((*((unsigned int *)cent + 201) >> 15) & 1) != 0 )
+            else if ( ((cent->flagBits >> 15) & 1) != 0 )
             {
                 result = "TRIGGER";
             }
@@ -165,7 +166,7 @@ centity_s *__cdecl CG_Spawn(unsigned int localClientNum)
         if ( !cg_fakeEntitiesInuseArray[512 * localClientNum + cent - &cg_fakeEntitiesArray[512 * localClientNum]] )
         {
             CG_SetFakeEntInUse(localClientNum, cent);
-            *((unsigned int *)&cent->cent + 201) |= 2u;
+            cent->cent.flagBits |= 2u;
             cent->cent.nextState.lerp.useCount = 1;
             cent->cent.nextState.number = i + 1024;
             AssignToSmallerType<unsigned char>(&cent->cent.nextState.clientNum, localClientNum);
@@ -347,19 +348,14 @@ void __cdecl CG_InitScriptMover(centity_s *cent)
 // local variable allocation has failed, the output may be wrong!
 char __cdecl CG_SetTriggerBrushModel(int localClientNum, centity_s *ent)
 {
-    _BYTE mins[24]; // [esp+8h] [ebp-18h] OVERLAPPED BYREF
-
-    if ( ((*((unsigned int *)ent + 201) >> 1) & 1) == 0
+    if ( ((ent->flagBits >> 1) & 1) == 0
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_spawn.cpp", 520, 0, "%s", "ent->nextValid") )
     {
         __debugbreak();
     }
     if ( !CM_ClipHandleIsValid(ent->nextState.index.brushmodel) )
         return 0;
-    CM_ModelBounds(ent->nextState.index.brushmodel, (float *)mins, (float *)&mins[12]);
-    *(_QWORD *)ent->pose.general.mins = *(_QWORD *)mins;
-    *(_QWORD *)&ent->pose.general.mins[2] = *(_QWORD *)&mins[8];
-    *(_QWORD *)&ent->pose.general.maxs[1] = *(_QWORD *)&mins[16];
+    CM_ModelBounds(ent->nextState.index.brushmodel, ent->pose.general.mins, ent->pose.general.maxs);
     ent->pose.fx.triggerTime = CM_ContentsOfModel(ent->nextState.index.brushmodel);
     ent->nextState.solid = 0xFFFFFF;
     return 1;
@@ -405,12 +401,14 @@ void __cdecl CG_InitSentientTrigger(centity_s *self, char spawnflags)
     if ( (spawnflags & 0x10) != 0 )
         self->pose.fx.triggerTime |= 8u;
     if ( (spawnflags & 0x40) != 0 )
-        *((unsigned int *)self + 201) |= 0x20000u;
+        self->flagBits |= 0x20000u;
 }
 
 void __cdecl CG_SP_trigger_multiple(int localClientNum, centity_s *ent, char spawnFlags)
 {
-    CG_InitTriggerWait(localClientNum, ent, (int *)&spawnFlags, 64);
+    int spawnFlagsWide = (unsigned char)spawnFlags; // CG_InitTriggerWait updates an int: not the address of a char parameter
+    CG_InitTriggerWait(localClientNum, ent, &spawnFlagsWide, 64);
+    spawnFlags = (char)spawnFlagsWide;
     if ( CG_InitTrigger(localClientNum, ent) )
         CG_InitSentientTrigger(ent, spawnFlags);
 }
@@ -422,7 +420,7 @@ void __cdecl CG_InitTriggerWait(int localClientNum, centity_s *ent, int *spawnfl
     if ( cg_level.spawnVar.spawnVarsValid && CG_SpawnFloat("wait", "", &wait) && wait <= 0.0 )
     {
         if ( (waitSpawnFlag & 0x40) != 0 )
-            *((unsigned int *)ent + 201) |= 0x20000u;
+            ent->flagBits |= 0x20000u;
         else
             *spawnflags |= waitSpawnFlag;
     }
@@ -464,13 +462,18 @@ void __cdecl CG_SP_trigger_radius(int localClientNum, centity_s *ent, char spawn
     }
     if ( CG_InitTrigger(localClientNum, ent) )
     {
-        ent->pose.turret.barrelPitch = -radius;
-        ent->pose.player.waterHeight = -radius;
-        ent->pose.player.nextWaterHeightCheck = 0;
-        ent->pose.turret.firingOffset = radius;
+        // Radius triggers describe a cylinder in the cpose_t union's CEntGeneral bounds.  The decompile
+        // reached these floats through other union arms (turret/player), whose offsets move once those
+        // arms hold native pointers, so address them by their real names.
+        ent->pose.general.mins[0] = -radius;
+        ent->pose.general.mins[1] = -radius;
+        ent->pose.general.mins[2] = 0.0f;
+        ent->pose.general.maxs[0] = radius;
         ent->pose.general.maxs[1] = radius;
         ent->pose.general.maxs[2] = height;
-        CG_InitTriggerWait(localClientNum, ent, (int *)&spawnFlags, 64);
+        int spawnFlagsWide = (unsigned char)spawnFlags;
+        CG_InitTriggerWait(localClientNum, ent, &spawnFlagsWide, 64);
+        spawnFlags = (char)spawnFlagsWide;
         CG_InitSentientTrigger(ent, spawnFlags);
     }
 }
@@ -479,13 +482,9 @@ void __cdecl CG_CallSpawn(int localClientNum, SpawnVar *spawnVar)
 {
     float *v2; // [esp+B4h] [ebp-9Ch]
     float v3; // [esp+B8h] [ebp-98h]
-    unsigned int *v4; // [esp+C0h] [ebp-90h]
     float *v5; // [esp+C4h] [ebp-8Ch]
     float *v6; // [esp+C8h] [ebp-88h]
     char *out[2]; // [esp+CCh] [ebp-84h] BYREF
-    int v8; // [esp+D4h] [ebp-7Ch] BYREF
-    int v9; // [esp+D8h] [ebp-78h] BYREF
-    int v10; // [esp+DCh] [ebp-74h] BYREF
     float force[3]; // [esp+E0h] [ebp-70h] BYREF
     float fmag; // [esp+ECh] [ebp-64h]
     char *v13; // [esp+F0h] [ebp-60h] BYREF
@@ -577,7 +576,7 @@ void __cdecl CG_CallSpawn(int localClientNum, SpawnVar *spawnVar)
             ent = CG_Spawn(localClientNum);
             CG_ParseEntityFields(localClientNum, ent, spawnVar, 0);
             CG_SP_trigger_multiple(localClientNum, ent, flags);
-            *((unsigned int *)ent + 201) |= 0x8000u;
+            ent->flagBits |= 0x8000u;
             return;
         }
         if ( !strcmp("trigger_radius", classname) )
@@ -585,8 +584,8 @@ void __cdecl CG_CallSpawn(int localClientNum, SpawnVar *spawnVar)
             ent = CG_Spawn(localClientNum);
             CG_ParseEntityFields(localClientNum, ent, spawnVar, 0);
             CG_SP_trigger_radius(localClientNum, ent, flags);
-            *((unsigned int *)ent + 201) |= 0x8000u;
-            *((unsigned int *)ent + 201) |= 0x10000u;
+            ent->flagBits |= 0x8000u;
+            ent->flagBits |= 0x10000u;
             return;
         }
         if ( !strcmp("trigger_once", classname) )
@@ -594,7 +593,7 @@ void __cdecl CG_CallSpawn(int localClientNum, SpawnVar *spawnVar)
             ent = CG_Spawn(localClientNum);
             CG_ParseEntityFields(localClientNum, ent, spawnVar, 0);
             CG_SP_trigger_once(localClientNum, ent, flags);
-            *((unsigned int *)ent + 201) |= 0x8000u;
+            ent->flagBits |= 0x8000u;
         }
         else
         {
@@ -658,7 +657,8 @@ LABEL_55:
                     }
                     if ( num_undertow_volumes < 32 )
                     {
-                        G_SpawnString(spawnVar, "origin", 0, (const char **)out);
+                        const char *undertowOrigin;
+                        G_SpawnString(spawnVar, "origin", "", &undertowOrigin);
                         G_SpawnString(spawnVar, "model", 0, (const char **)&v13);
                         G_SpawnString(spawnVar, "force", 0, &forceString);
                         if ( *v13 != 42
@@ -682,16 +682,10 @@ LABEL_55:
                         {
                             __debugbreak();
                         }
-                        out[1] = (char *)(unsigned __int16)v15;
+                        out[1] = (char *)(uintptr_t)(unsigned __int16)v15; // a string id, not an address
                         undertow_volumes[num_undertow_volumes] = (unsigned __int16)v15;
-                        v8 = 0;
-                        v9 = 0;
-                        v10 = 0;
-                        sscanf(out[0], "%f %f %f", &v8, &v9, &v10);
-                        v4 = (unsigned int*)undertow_origins[num_undertow_volumes];
-                        *v4 = v8;
-                        v4[1] = v9;
-                        v4[2] = v10;
+                        float *origin = undertow_origins[num_undertow_volumes];
+                        Dvar_StringToVec3(undertowOrigin, origin);
                         force[0] = 0.0f;
                         force[1] = 0.0f;
                         force[2] = -200.0f;
@@ -820,7 +814,7 @@ void __cdecl CG_ParseEntityField(int localClientNum, const char *key, char *valu
                         __debugbreak();
                     }
                     ent->nextState.index.brushmodel = modelIndexa;
-                    *((unsigned int *)ent + 201) |= 2u;
+                    ent->flagBits |= 2u;
                 }
             }
             break;

@@ -177,7 +177,7 @@ public:
         return r;
     }
 };
-static_assert(alignof(phys_vec3) == 16, "Alignment broken"); // The physics system expects in a dozen+ places that the alignment is 16 (sizeof phys_vec3)
+LAYOUT32_ASSERT(alignof(phys_vec3) == 16, "Alignment broken"); // The physics system expects in a dozen+ places that the alignment is 16 (sizeof phys_vec3)
 
 
 // BO1TODO: operator cleanup
@@ -204,14 +204,15 @@ inline phys_vec3 operator/(const phys_vec3 &a, float d)
 
 struct bpei_database_id // sizeof=0x8
 {                                       // XREF: broad_phase_environment_info/r
-    unsigned int m_id1;                 // XREF: gjk_physics_collision_visitor::query_create_prolog(void const *)+5F/w
-    unsigned int m_id2;                 // XREF: gjk_physics_collision_visitor::query_create_prolog(void const *)+65/w
+    // runtime identities (entity / geometry addresses); never stored on disk
+    uintptr_t m_id1;                    // XREF: gjk_physics_collision_visitor::query_create_prolog(void const *)+5F/w
+    uintptr_t m_id2;                    // XREF: gjk_physics_collision_visitor::query_create_prolog(void const *)+65/w
 
     bpei_database_id()
     {
     }
 
-    bpei_database_id(unsigned int id) // this is psycho, but it looks like what's going on
+    bpei_database_id(uintptr_t id) // this is psycho, but it looks like what's going on
     {
         m_id1 = id;
         m_id2 = 0;
@@ -238,7 +239,7 @@ struct __declspec(align(16)) plane_lt // sizeof=0x20
 
 struct chull_t // sizeof=0x20
 {
-    unsigned int key;
+    uintptr_t key; // address of the brush/tree/entity the hull was built for
     int nverts;
     phys_vec3 *verts;
     int ninds;
@@ -247,7 +248,7 @@ struct chull_t // sizeof=0x20
     int touched;
     chull_t *next_list;
 };
-static_assert(sizeof(chull_t) == 0x20);
+LAYOUT32_ASSERT(sizeof(chull_t) == 0x20);
 
 struct minspec_mutex // sizeof=0x4
 {                                       // XREF: .data:minspec_mutex g_render_mutex/r
@@ -462,7 +463,7 @@ struct phys_link_list // sizeof=0xC
         iassert(m_last_next_ptr);
 
         p->m_next_link = NULL;
-        this->m_alloc_count++;
+        InterlockedIncrement(reinterpret_cast<volatile LONG *>(&m_alloc_count));
         *this->m_last_next_ptr = p;
         this->m_last_next_ptr = &p->m_next_link;
     }
@@ -716,6 +717,13 @@ struct minspec_hash_table//<phys_slot_pool,64> // sizeof=0x10C
 char *__cdecl PMM_ALLOC(unsigned int size, unsigned int alignment);
 void __cdecl PMM_VALIDATE(char *ptr, unsigned int size, unsigned int alignment);
 void __cdecl PMM_FREE(unsigned __int8 *ptr, unsigned int size, unsigned int alignment);
+// The slot pool alignment phys_free_list / phys_simple_allocator use for a block of `size` bytes. Pools are keyed by
+// size and alignment, so frees and validations must pass the same pair as the allocation (the 32-bit decompile
+// spelled the pair out as literals, which no longer match once a type's 64-bit size changes).
+inline unsigned int phys_pool_alignment(unsigned int size)
+{
+    return size % 16 == 0 ? 16 : 4;
+}
 
 template <typename T>
 struct phys_simple_allocator//<phys_heap_gjk_cache_system_avl_tree::phys_gjk_cache_info_internal> // sizeof=0x4
@@ -731,7 +739,7 @@ struct phys_simple_allocator//<phys_heap_gjk_cache_system_avl_tree::phys_gjk_cac
         {
             char *slot; // [esp+18h] [ebp-4h]
 
-            slot = PMM_ALLOC(sizeof(T), sizeof(T) % 16 == 0 ? 16 : 4);
+            slot = PMM_ALLOC(sizeof(T), phys_pool_alignment(sizeof(T)));
             if (!slot)
             {
                 // add
@@ -748,10 +756,10 @@ struct phys_simple_allocator//<phys_heap_gjk_cache_system_avl_tree::phys_gjk_cac
         {
             if (slot)
             {
-                PMM_VALIDATE((char *)slot, sizeof(T), sizeof(T) % 16 == 0 ? 16 : 4);
+                PMM_VALIDATE((char *)slot, sizeof(T), phys_pool_alignment(sizeof(T)));
                 --this->m_count;
                 slot->~T(); // disgusting
-                PMM_FREE((unsigned __int8 *)slot, sizeof(T), sizeof(T) % 16 == 0 ? 16 : 4);
+                PMM_FREE((unsigned __int8 *)slot, sizeof(T), phys_pool_alignment(sizeof(T)));
             }
         }
 
@@ -900,10 +908,11 @@ struct phys_free_list
 public:
     struct T_internal_base
     {
+        using owner_type = T; // lets phys_node_data deduce the element type from a node pointer
         T_internal_base *m_prev_T_internal;
         T_internal_base *m_next_T_internal;
     };
-    //static_assert(sizeof(T_internal_base) == 8);
+    //LAYOUT32_ASSERT(sizeof(T_internal_base) == 8);
 
     //struct __declspec(align(16)) T_internal : T_internal_base
     struct T_internal : T_internal_base // This struct itself is not align(16), it's whatever `m_data` is
@@ -979,7 +988,7 @@ public:
 
     T *add(int no_error, const char *error_msg)
     {
-        T_internal *ptr = (T_internal *)PMM_ALLOC(sizeof(T_internal), sizeof(T_internal) % 16 == 0 ? 16 : 4);
+        T_internal *ptr = (T_internal *)PMM_ALLOC(sizeof(T_internal), phys_pool_alignment(sizeof(T_internal)));
 
         if (ptr)
         {
@@ -1029,7 +1038,7 @@ public:
         prev->m_next_T_internal = next;
         next->m_prev_T_internal = prev;
         //data->m_data.~T();
-        PMM_FREE((unsigned __int8 *)data, sizeof(T_internal), sizeof(T_internal) % 16 == 0 ? 16 : 4);
+        PMM_FREE((unsigned __int8 *)data, sizeof(T_internal), phys_pool_alignment(sizeof(T_internal)));
     }
 
     void remove(T *data_)
@@ -1037,8 +1046,30 @@ public:
         if (data_)
         {
             T_internal *ti = (T_internal *)((char *)data_ - offsetof(T_internal, m_data));
-            PMM_VALIDATE((char *)ti, sizeof(T_internal), sizeof(T_internal) % 16 == 0 ? 16 : 4);
+            PMM_VALIDATE((char *)ti, sizeof(T_internal), phys_pool_alignment(sizeof(T_internal)));
             remove(ti);
+        }
+    }
+
+    // Remove every element for which pred(T &) is true (optionally running its destructor first).
+    // Replaces the decompiled "remember next, unlink, PMM_FREE" loops, which reached nodes through
+    // a list of a different element type and so used the wrong T_internal layout.
+    template <typename Pred>
+    void remove_if(Pred pred, bool run_destructor = false)
+    {
+        T_internal_base *node = this->m_dummy_head.m_next_T_internal;
+        while (node != &this->m_dummy_head)
+        {
+            T_internal_base *next = node->m_next_T_internal;
+            T_internal *ti = (T_internal *)node;
+            if (pred(ti->m_data))
+            {
+                PMM_VALIDATE((char *)ti, sizeof(T_internal), phys_pool_alignment(sizeof(T_internal)));
+                if (run_destructor)
+                    ti->m_data.~T();
+                remove(ti);
+            }
+            node = next;
         }
     }
 
@@ -1055,7 +1086,7 @@ public:
             prev->m_next_T_internal = next;
             next->m_prev_T_internal = prev;
             //data->m_data.~T();
-            PMM_FREE((unsigned __int8 *)data, sizeof(T_internal), sizeof(T_internal) % 16 == 0 ? 16 : 4);
+            PMM_FREE((unsigned __int8 *)data, sizeof(T_internal), phys_pool_alignment(sizeof(T_internal)));
         }
     }
 
@@ -1105,6 +1136,35 @@ public:
         }
     }
 };
+
+// The element a phys_free_list node holds. The decompile reached it as &node[1] / &node[2] (node + 8 / + 16 in the
+// 32-bit build, wherever m_data was aligned); node[k] steps 16 bytes on 64-bit, so use the node's real m_data.
+template <typename B>
+inline typename B::owner_type *phys_node_data(B *node)
+{
+    return &((typename phys_free_list<typename B::owner_type>::T_internal *)node)->m_data;
+}
+template <typename B>
+inline const typename B::owner_type *phys_node_data(const B *node)
+{
+    return &((const typename phys_free_list<typename B::owner_type>::T_internal *)node)->m_data;
+}
+
+// The k-th pointer field at the start of a node's element (a constraint's b1 / b2, a collision pair's bpi1 / bpi2),
+// typed like the node pointer as the decompile used it (node[N].m_prev_T_internal / .m_next_T_internal).
+template <typename B>
+inline B *phys_node_ptr(B *node, int k)
+{
+    return ((B **)phys_node_data(node))[k];
+}
+
+// The phys_free_list node holding element `data` (the decompile wrote &data[-1].<some field>, the 32-bit offset of
+// the node header in front of m_data).
+template <typename T>
+inline typename phys_free_list<T>::T_internal *phys_node_of(T *data)
+{
+    return (typename phys_free_list<T>::T_internal *)((char *)data - offsetof(typename phys_free_list<T>::T_internal, m_data));
+}
 
 inline phys_vec3 *__cdecl phys_AbsValue(phys_vec3 *result, const phys_vec3 *a)
 {
@@ -1835,9 +1895,9 @@ inline void Phys_Vec3ToNitrousVec(const float * const inVector, phys_vec3 *outVe
 
 inline void __cdecl Phys_AxisToNitrousMat(float (*axis)[3], phys_mat44 *outMat)
 {
-    Phys_Vec3ToNitrousVec((float *)axis, &outMat->x);
-    Phys_Vec3ToNitrousVec(&(*axis)[3], &outMat->y);
-    Phys_Vec3ToNitrousVec(&(*axis)[6], &outMat->z);
+    Phys_Vec3ToNitrousVec(axis[0], &outMat->x);
+    Phys_Vec3ToNitrousVec(axis[1], &outMat->y);
+    Phys_Vec3ToNitrousVec(axis[2], &outMat->z);
 }
 
 inline float Abs(const phys_vec3 &vec)

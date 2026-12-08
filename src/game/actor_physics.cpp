@@ -30,7 +30,7 @@ void __cdecl AIPhys_AddTouchEnt(actor_physics_t *pPhys, int entityNum)
 
 void __cdecl setup_gjkcc_input(actor_physics_t *pPhys, gjkcc_input_t *gjkcc_in)
 {
-    gjkcc_in->gjkcc_id = (unsigned int)pPhys;
+    gjkcc_in->gjkcc_id = (uintptr_t)pPhys;
     gjkcc_in->is_server_thread = 1;
     gjkcc_in->proximity_data = &pPhys->proximity_data;
     gjkcc_in->proximity_mask = 0x2838013;
@@ -452,7 +452,7 @@ int __cdecl AIPhys_SlideMove(actor_physics_t *pPhys, int gravity, int zonly)
         pPhys->vVelocity[2] = output.new_velocity[2];
         return retv != 0;
     }
-    memset(&trace, 0, 16);
+    memset(&trace, 0, 16); // audit:size-ok clears the hit normal and fraction only; the rest is written by the trace
     iMaxBumps = 4;
     vPrimalVelocity[0] = pPhys->vVelocity[0];
     vPrimalVelocity[1] = pPhys->vVelocity[1];

@@ -4,6 +4,7 @@
 #include "r_warn.h"
 #include "r_dvars.h"
 #include "r_material_load_obj.h"
+#include <database/t4/t4_convert.h>
 
 volatile int g_processCodeMesh;
 volatile int g_processMarkMesh;
@@ -360,7 +361,10 @@ void __cdecl R_SortWorldSurfaces()
         if ( (v0.packed & 0x100000) != 0 && (worldSurfArray[surfIndex].flags & 1) != 0 )
             rgp.world->dpvs.surfaceCastsSunShadow[surfIndex >> 5] |= 1 << (surfIndex & 0x1F);
     }
-    R_SetPrimaryLightShadowSurfaces();
+    // Legacy zones already enumerate the casters for each light. The native
+    // rebuild assumes its lists were allocated for the native culling pass.
+    if (!T4_IsImportedWorld(rgp.world))
+        R_SetPrimaryLightShadowSurfaces();
 }
 
 GfxWorld *R_SetPrimaryLightShadowSurfaces()
@@ -605,10 +609,10 @@ void __cdecl R_AddRopeCodeMeshDrawSurf(
     if ( rgp.sortedMaterials[material->info.drawSurf.fields.materialSortedIndex] != material )
     {
         v7 = va(
-                     "index = 0x%08x, sortedMaterials = 0x%08x, material = 0x%08x\n",
-                     (unsigned int)(material->info.drawSurf.fields.materialSortedIndex,
-                     0,
-                     rgp.sortedMaterials[material->info.drawSurf.fields.materialSortedIndex]));
+                     "index = 0x%08x, sortedMaterials = %p, material = %p\n",
+                     static_cast<unsigned int>(material->info.drawSurf.fields.materialSortedIndex),
+                     static_cast<void *>(rgp.sortedMaterials[material->info.drawSurf.fields.materialSortedIndex]),
+                     const_cast<void *>(static_cast<const void *>(material)));
         if ( !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_drawsurf.cpp",
                         740,
@@ -831,6 +835,7 @@ void __cdecl R_AddMarkMeshDrawSurf(
             markMesh->indices = indices;
             markMesh->modelIndex = context->modelIndex;
             markMesh->modelTypeAndSurf = context->modelTypeAndSurf;
+            markMesh->reflectionProbeIndex = context->reflectionProbeIndex;
             markMesh->normal[0] = *hitNormal;
             markMesh->normal[1] = hitNormal[1];
             markMesh->normal[2] = hitNormal[2];
@@ -876,17 +881,6 @@ void __cdecl R_AddMarkMeshDrawSurf(
                                 1,
                                 "%s",
                                 "drawSurf->fields.prepass == MTL_PREPASS_NONE") )
-                {
-                    __debugbreak();
-                }
-                if ( ((drawSurf->packed >> 25) & 7) != context->reflectionProbeIndex
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_drawsurf.cpp",
-                                970,
-                                1,
-                                "drawSurf->fields.reflectionProbeIndex == context->reflectionProbeIndex\n\t%i, %i",
-                                (unsigned int)(drawSurf->packed >> 25) & 7,
-                                context->reflectionProbeIndex) )
                 {
                     __debugbreak();
                 }

@@ -599,7 +599,7 @@ void __cdecl DynEntCl_InitEntities(int localClientNum)
                 dynEntPosea = DynEnt_GetClientPose(dynEntIda, drawType);
                 dynEntClienta = DynEnt_GetClientEntity(dynEntIda, drawType);
                 dynEntColl = DynEnt_GetEntityColl((DynEntityCollType)drawType, dynEntIda);
-                memcpy(dynEntPosea, &dynEntDef->pose, 0x1Cu);
+                memcpy(&dynEntPosea->pose, &dynEntDef->pose, sizeof(dynEntPosea->pose));
                 if ( dynEntClienta->physObjId )
                     DynEnt_DestroyPhysics(PHYS_WORLD_DYNENT, dynEntDef, dynEntClienta);
                 dynEntColl->nextEntInSector = 0;
@@ -1044,7 +1044,7 @@ void    DynEnt_SetupConstraints(const DynEntityDef *dynEntDef)
                     }
                     if (!dynEnt1->physObjId)
                         continue;
-                    userData1 = (PhysObjUserData *)dynEnt1->physObjId;
+                    userData1 = Phys_GetUserData(dynEnt1->physObjId);
                     rb1 = userData1->body;
                     damage1 = DynEnt_GetDamage(dynEnt1, dedef1);
                     if (c->min_health && c->min_health < damage1)
@@ -1109,7 +1109,7 @@ void    DynEnt_SetupConstraints(const DynEntityDef *dynEntDef)
                         {
                             //rigid_body_constraint_point::set(constraint, &b1loc, &b2loc);
                             constraint->set(&b1loc, &b2loc);
-                            c->constraintHandle = (int)constraint;
+                            c->constraintHandle = reinterpret_cast<uintptr_t>(constraint);
                         }
                         else
                         {
@@ -1123,7 +1123,7 @@ void    DynEnt_SetupConstraints(const DynEntityDef *dynEntDef)
                         {
                             //rigid_body_constraint_distance::set(rbc_dist, &b1loc, &b2loc, 0.0, c->distance);
                             rbc_dist->set(&b1loc, &b2loc, 0.0, c->distance);
-                            c->constraintHandle = (int)rbc_dist;
+                            c->constraintHandle = reinterpret_cast<uintptr_t>(rbc_dist);
                         }
                         else
                         {
@@ -1185,7 +1185,7 @@ void    DynEnt_SetupConstraints(const DynEntityDef *dynEntDef)
                 }
                 if (dynEnt2->physObjId)
                 {
-                    userData2 = (PhysObjUserData *)dynEnt2->physObjId;
+                    userData2 = Phys_GetUserData(dynEnt2->physObjId);
                     rb2 = userData2->body;
                     damage2 = DynEnt_GetDamage(dynEnt2, dedef2);
                     if (c->min_health && c->min_health < damage2)
@@ -1302,11 +1302,11 @@ int __cdecl DynEntCl_CreatePhysObj(
     //collision_visitor.__vftable = (create_gjk_geom_collision_visitor_vtbl *)&create_gjk_geom_collision_visitor::`vftable';
     collision_visitor.gjk_geom_list = &gjk_geom_list;
     create_gjk_geom(dynEntDef, &collision_visitor, 0x280EC93u);
-    physId = (int)Phys_ObjCreate(0, pose->origin, pose->quat, vec3_origin, dynEntDef->physPreset, &gjk_geom_list, 1, -1);
+    physId = Phys_GetObjectId(Phys_ObjCreate(0, pose->origin, pose->quat, vec3_origin, dynEntDef->physPreset, &gjk_geom_list, 1, -1));
     dynEntClient->physObjId = physId;
     if ( physId )
     {
-        phys_user_data = (PhysObjUserData *)dynEntClient->physObjId;
+        phys_user_data = Phys_GetUserData(dynEntClient->physObjId);
         if ( phys_user_data->m_bpb->is_bpi() )
         {
             //bpi = broad_phase_base::get_bpi(phys_user_data->m_bpb);
@@ -1390,7 +1390,7 @@ unsigned __int16 __cdecl DynEntCl_CreateEntityModel(
     dynEntClient = DynEnt_GetClientEntity(dynEntId, DYNENT_DRAW_MODEL);
     dynEntColl = DynEnt_GetEntityColl(DYNENT_COLL_CLIENT_FIRST, dynEntId);
     dynEntPose = DynEnt_GetClientPose(dynEntId, DYNENT_DRAW_MODEL);
-    memcpy(dynEntPose, &dynEntDef->pose, 0x1Cu);
+    memcpy(&dynEntPose->pose, &dynEntDef->pose, sizeof(dynEntPose->pose));
     if ( dynEntClient->physObjId )
         DynEnt_DestroyPhysics(PHYS_WORLD_DYNENT, dynEntDef, dynEntClient);
     dynEntClient->flags = 2;

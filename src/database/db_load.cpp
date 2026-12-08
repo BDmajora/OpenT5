@@ -1,4 +1,5 @@
 #include "db_load.h"
+#include "db_layout_tables.h"
 #include "db_stream_load.h"
 #include "db_stream.h"
 #include <xanim/dobj.h>
@@ -116,7 +117,7 @@ XSurfaceCollisionLeaf *varXSurfaceCollisionLeaf;
 XSurfaceCollisionNode *varXSurfaceCollisionNode;
 XSurfaceCollisionTree *varXSurfaceCollisionTree;
 XRigidVertList *varXRigidVertList;
-IDirect3DVertexBuffer9 **varGfxVertexBuffer;
+GfxBufferObj **varGfxVertexBuffer;
 unsigned __int16 *varXBlendInfo;
 XSurfaceVertexInfo *varXSurfaceVertexInfo;
 unsigned __int16 *varr_index_t;
@@ -141,7 +142,7 @@ MaterialArgumentCodeConst *varMaterialArgumentCodeConst;
 MaterialShaderArgument *varMaterialShaderArgument;
 MaterialArgumentDef *varMaterialArgumentDef;
 GfxStateBits *varGfxStateBits;
-MaterialVertexDeclaration **varMaterialPass;
+MaterialPass *varMaterialPass;
 MaterialTechnique *varMaterialTechnique;
 MaterialTextureDef *varMaterialTextureDef;
 water_t **varMaterialTextureDefInfo;
@@ -380,52 +381,52 @@ void __cdecl Load_byteArray(bool atStreamStart, int count)
 
 void __cdecl Load_charArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varchar, count);
+    DB_LoadStream(atStreamStart, varchar, count);
 }
 
 void __cdecl Load_int(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varint, 4);
+    DB_LoadStream(atStreamStart, varint, 4);
 }
 
 void __cdecl Load_intArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varint, 4 * count);
+    DB_LoadStream(atStreamStart, varint, 4 * count);
 }
 
 void __cdecl Load_unsignedArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varunsigned, 4 * count);
+    DB_LoadStream(atStreamStart, varunsigned, 4 * count);
 }
 
 void __cdecl Load_DWORDArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDWORD, 4 * count);
+    DB_LoadStream(atStreamStart, varDWORD, 4 * count);
 }
 
 void __cdecl Load_uint(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varuint, 4);
+    DB_LoadStream(atStreamStart, varuint, 4);
 }
 
 void __cdecl Load_uintArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varuint, 4 * count);
+    DB_LoadStream(atStreamStart, varuint, 4 * count);
 }
 
 void __cdecl Load_float(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varfloat, 4);
+    DB_LoadStream(atStreamStart, varfloat, 4);
 }
 
 void __cdecl Load_floatArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varfloat, 4 * count);
+    DB_LoadStream(atStreamStart, varfloat, 4 * count);
 }
 
 void __cdecl Load_raw_uintArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varraw_uint, 4 * count);
+    DB_LoadStream(atStreamStart, varraw_uint, 4 * count);
 }
 
 unsigned __int8 *__cdecl AllocLoad_raw_uint128()
@@ -435,7 +436,7 @@ unsigned __int8 *__cdecl AllocLoad_raw_uint128()
 
 void __cdecl Load_raw_uint128Array(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varraw_uint128, 4 * count);
+    DB_LoadStream(atStreamStart, varraw_uint128, 4 * count);
 }
 
 void __cdecl Load_raw_byteArray(bool atStreamStart, int count)
@@ -450,57 +451,57 @@ void __cdecl Load_raw_byte16Array(bool atStreamStart, int count)
 
 void __cdecl Load_vec2_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varvec2_t, 8 * count);
+    DB_LoadStream(atStreamStart, varvec2_t, 8 * count);
 }
 
 void __cdecl Load_vec3_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varvec3_t, 12);
+    DB_LoadStream(atStreamStart, varvec3_t, 12);
 }
 
 void __cdecl Load_vec3_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varvec3_t, 12 * count);
+    DB_LoadStream(atStreamStart, varvec3_t, 12 * count);
 }
 
 void __cdecl Load_vec4_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varvec4_t, 16 * count);
+    DB_LoadStream(atStreamStart, varvec4_t, 16 * count);
 }
 
 void __cdecl Load_DObjAnimMatArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDObjAnimMat, 32 * count);
+    DB_LoadStream(atStreamStart, varDObjAnimMat, 32 * count);
 }
 
 void __cdecl Load_shared_vec3_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varshared_vec3_t, 12);
+    DB_LoadStream(atStreamStart, varshared_vec3_t, 12);
 }
 
 void __cdecl Load_shared_vec3_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varshared_vec3_t, 12 * count);
+    DB_LoadStream(atStreamStart, varshared_vec3_t, 12 * count);
 }
 
 void __cdecl Load_shortArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varshort, 2 * count);
+    DB_LoadStream(atStreamStart, varshort, 2 * count);
 }
 
 void __cdecl Load_ushortArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varushort, 2 * count);
+    DB_LoadStream(atStreamStart, varushort, 2 * count);
 }
 
 void __cdecl Load_XQuat2(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXQuat2, 4);
+    DB_LoadStream(atStreamStart, varXQuat2, 4);
 }
 
 void __cdecl Load_XQuat2Array(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXQuat2, 4 * count);
+    DB_LoadStream(atStreamStart, varXQuat2, 4 * count);
 }
 
 unsigned __int8 *__cdecl AllocLoad_XBlendInfo()
@@ -510,7 +511,7 @@ unsigned __int8 *__cdecl AllocLoad_XBlendInfo()
 
 void __cdecl Load_UnsignedShortArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varUnsignedShort, 2 * count);
+    DB_LoadStream(atStreamStart, varUnsignedShort, 2 * count);
 }
 
 void __cdecl Load_ScriptString(bool atStreamStart)
@@ -524,7 +525,7 @@ void __cdecl Load_ScriptStringArray(bool atStreamStart, int count)
     unsigned __int16 *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varScriptString, 2 * count);
+    DB_LoadStream(atStreamStart, varScriptString, 2 * count);
     var = varScriptString;
     for ( i = 0; i < count; ++i )
     {
@@ -541,12 +542,12 @@ unsigned char *__cdecl AllocLoad_raw_byte()
 
 void __cdecl Load_ConstCharArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varConstChar, count);
+    DB_LoadStream(atStreamStart, varConstChar, count);
 }
 
 void __cdecl Load_TempString(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varTempString, 4);
+    DB_LoadStream(atStreamStart, varTempString, 4);
     if ( *varTempString )
     {
         if ( *varTempString == (const char *)-1 )
@@ -567,7 +568,7 @@ void __cdecl Load_TempStringArray(bool atStreamStart, int count)
     const char **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varTempString, 4 * count);
+    DB_LoadStream(atStreamStart, varTempString, 4 * count);
     var = varTempString;
     for ( i = 0; i < count; ++i )
     {
@@ -579,7 +580,7 @@ void __cdecl Load_TempStringArray(bool atStreamStart, int count)
 
 void __cdecl Load_XString(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXString, 4);
+    DB_LoadStream(atStreamStart, varXString, 4);
     if ( *varXString )
     {
         if ( *varXString == (const char *)-1 )
@@ -600,7 +601,7 @@ void __cdecl Load_XStringArray(bool atStreamStart, int count)
     const char **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXString, 4 * count);
+    DB_LoadStream(atStreamStart, varXString, 4 * count);
     var = varXString;
     for ( i = 0; i < count; ++i )
     {
@@ -612,7 +613,7 @@ void __cdecl Load_XStringArray(bool atStreamStart, int count)
 
 void __cdecl Load_ScriptStringList(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varScriptStringList, 8);
+    DB_LoadStream(atStreamStart, varScriptStringList, 8);
     DB_PushStreamPos(4u);
     if ( varScriptStringList->strings )
     {
@@ -625,12 +626,12 @@ void __cdecl Load_ScriptStringList(bool atStreamStart)
 
 void __cdecl Load_complex_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcomplex_t, 8 * count);
+    DB_LoadStream(atStreamStart, varcomplex_t, 8 * count);
 }
 
 void __cdecl Load_dmaterial_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vardmaterial_t, 72 * count);
+    DB_LoadStream(atStreamStart, vardmaterial_t, 72 * count);
 }
 
 void __cdecl Mark_ScriptString()
@@ -739,7 +740,7 @@ void __cdecl Load_XAnimDeltaPartQuatDataFrames(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, (unsigned __int8 *)varXAnimDeltaPartQuatDataFrames, 4);
+    DB_LoadStreamHead(varXAnimDeltaPartQuatDataFrames, 4, indices);
     if ( DB_GetStreamPos() != (unsigned __int8 *)&varXAnimDeltaPartQuatDataFrames->indices
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../xanim/xanim_load_db.h",
@@ -789,7 +790,7 @@ void __cdecl Load_XAnimDeltaPartQuat(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, (unsigned __int8 *)varXAnimDeltaPartQuat, 4);
+    DB_LoadStreamHead(varXAnimDeltaPartQuat, 4, u);
     if ( DB_GetStreamPos() != (unsigned __int8 *)&varXAnimDeltaPartQuat->u
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../xanim/xanim_load_db.h",
@@ -806,7 +807,7 @@ void __cdecl Load_XAnimDeltaPartQuat(bool atStreamStart)
 
 void __cdecl Load_XAnimDeltaPart(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAnimDeltaPart, 8);
+    DB_LoadStream(atStreamStart, varXAnimDeltaPart, 8);
     if ( varXAnimDeltaPart->trans )
     {
         varXAnimDeltaPart->trans = (XAnimPartTrans *)AllocLoad_FxElemVisStateSample();
@@ -879,12 +880,12 @@ void __cdecl Load_XAnimDynamicIndicesTrans(bool atStreamStart)
 
 void __cdecl Load_ByteVecArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varByteVec, 3 * count);
+    DB_LoadStream(atStreamStart, varByteVec, 3 * count);
 }
 
 void __cdecl Load_UShortVecArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varUShortVec, 6 * count);
+    DB_LoadStream(atStreamStart, varUShortVec, 6 * count);
 }
 
 void __cdecl Load_XAnimDynamicFrames()
@@ -924,7 +925,7 @@ void __cdecl Load_XAnimPartTransFrames(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, (unsigned __int8 *)varXAnimPartTransFrames, 28);
+    DB_LoadStreamHead(varXAnimPartTransFrames, 28, indices);
     if ( DB_GetStreamPos() != (unsigned __int8 *)&varXAnimPartTransFrames->indices
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../xanim/xanim_load_db.h",
@@ -967,7 +968,7 @@ void __cdecl Load_XAnimPartTrans(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, (unsigned __int8 *)varXAnimPartTrans, 4);
+    DB_LoadStreamHead(varXAnimPartTrans, 4, u);
     if ( DB_GetStreamPos() != (unsigned __int8 *)&varXAnimPartTrans->u
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../xanim/xanim_load_db.h",
@@ -984,7 +985,7 @@ void __cdecl Load_XAnimPartTrans(bool atStreamStart)
 
 void __cdecl Load_XAnimNotifyInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAnimNotifyInfo, 8);
+    DB_LoadStream(atStreamStart, varXAnimNotifyInfo, 8);
     varScriptString = &varXAnimNotifyInfo->name;
     Load_ScriptString(0);
 }
@@ -994,7 +995,7 @@ void __cdecl Load_XAnimNotifyInfoArray(bool atStreamStart, int count)
     XAnimNotifyInfo *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAnimNotifyInfo, 8 * count);
+    DB_LoadStream(atStreamStart, varXAnimNotifyInfo, 8 * count);
     var = varXAnimNotifyInfo;
     for ( i = 0; i < count; ++i )
     {
@@ -1006,7 +1007,7 @@ void __cdecl Load_XAnimNotifyInfoArray(bool atStreamStart, int count)
 
 void __cdecl Load_XAnimParts(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAnimParts, 104);
+    DB_LoadStream(atStreamStart, varXAnimParts, 104);
     DB_PushStreamPos(4u);
     varXString = &varXAnimParts->name;
     Load_XString(0);
@@ -1074,11 +1075,11 @@ void __cdecl Load_XAnimPartsPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAnimPartsPtr, 4);
+    DB_LoadStream(atStreamStart, varXAnimPartsPtr, 4);
     DB_PushStreamPos(0);
     if ( *varXAnimPartsPtr )
     {
-        value = (unsigned int)*varXAnimPartsPtr;
+        value = (unsigned int)(uintptr_t)*varXAnimPartsPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varXAnimPartsPtr == (XAnimParts *)-1 || value == -2 )
         {
             *varXAnimPartsPtr = (XAnimParts *)AllocLoad_FxElemVisStateSample();
@@ -1146,52 +1147,52 @@ void __cdecl Mark_XAnimPartsPtr()
 
 void __cdecl Load_XBoneInfoArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXBoneInfo, 44 * count);
+    DB_LoadStream(atStreamStart, varXBoneInfo, 44 * count);
 }
 
 void __cdecl Load_snd_curveArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_curve, sizeof(snd_curve) * count);
+    DB_LoadStream(atStreamStart, varsnd_curve, DbLayoutOf<snd_curve>::size32 * count);
 }
 
 void __cdecl Load_snd_groupArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_group, sizeof(snd_group) * count);
+    DB_LoadStream(atStreamStart, varsnd_group, DbLayoutOf<snd_group>::size32 * count);
 }
 
 void __cdecl Load_snd_radverbArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_radverb, sizeof(snd_radverb) * count);
+    DB_LoadStream(atStreamStart, varsnd_radverb, DbLayoutOf<snd_radverb>::size32 * count);
 }
 
 void __cdecl Load_snd_masterArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_master, sizeof(snd_master) * count);
+    DB_LoadStream(atStreamStart, varsnd_master, DbLayoutOf<snd_master>::size32 * count);
 }
 
 void __cdecl Load_snd_panArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_pan, sizeof(snd_pan) * count);
+    DB_LoadStream(atStreamStart, varsnd_pan, DbLayoutOf<snd_pan>::size32 * count);
 }
 
 void __cdecl Load_snd_snapshot_groupArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_snapshot_group, sizeof(snd_snapshot_group) * count);
+    DB_LoadStream(atStreamStart, varsnd_snapshot_group, DbLayoutOf<snd_snapshot_group>::size32 * count);
 }
 
 void __cdecl Load_snd_snapshotArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_snapshot, sizeof(snd_snapshot) * count);
+    DB_LoadStream(atStreamStart, varsnd_snapshot, DbLayoutOf<snd_snapshot>::size32 * count);
 }
 
 void __cdecl Load_snd_contextArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_context, sizeof(snd_context) * count);
+    DB_LoadStream(atStreamStart, varsnd_context, DbLayoutOf<snd_context>::size32 * count);
 }
 
 void __cdecl Load_SndDriverGlobals(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndDriverGlobals, 52);
+    DB_LoadStream(atStreamStart, varSndDriverGlobals, 52);
     DB_PushStreamPos(4u);
     varXString = &varSndDriverGlobals->name;
     Load_XString(0);
@@ -1239,11 +1240,11 @@ void __cdecl Load_SndDriverGlobalsPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndDriverGlobalsPtr, 4);
+    DB_LoadStream(atStreamStart, varSndDriverGlobalsPtr, 4);
     DB_PushStreamPos(0);
     if ( *varSndDriverGlobalsPtr )
     {
-        value = (unsigned int)*varSndDriverGlobalsPtr;
+        value = (unsigned int)(uintptr_t)*varSndDriverGlobalsPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varSndDriverGlobalsPtr == (SndDriverGlobals *)-1 || value == -2 )
         {
             *varSndDriverGlobalsPtr = (SndDriverGlobals *)AllocLoad_FxElemVisStateSample();
@@ -1267,12 +1268,12 @@ void __cdecl Load_SndDriverGlobalsPtr(bool atStreamStart)
 
 void __cdecl Load_PackIndexEntryArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPackIndexEntry, 12 * count);
+    DB_LoadStream(atStreamStart, varPackIndexEntry, 12 * count);
 }
 
 void __cdecl Load_PackIndex(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPackIndex, 28);
+    DB_LoadStream(atStreamStart, varPackIndex, 28);
     DB_PushStreamPos(4u);
     varXString = &varPackIndex->name;
     Load_XString(0);
@@ -1290,11 +1291,11 @@ void __cdecl Load_PackIndexPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPackIndexPtr, 4);
+    DB_LoadStream(atStreamStart, varPackIndexPtr, 4);
     DB_PushStreamPos(0);
     if ( *varPackIndexPtr )
     {
-        value = (unsigned int)*varPackIndexPtr;
+        value = (unsigned int)(uintptr_t)*varPackIndexPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varPackIndexPtr == (PackIndex *)-1 || value == -2 )
         {
             *varPackIndexPtr = (PackIndex *)AllocLoad_FxElemVisStateSample();
@@ -1341,12 +1342,12 @@ char *__cdecl AllocLoad_snd_align_char()
 
 void __cdecl Load_snd_align_charArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_align_char, count);
+    DB_LoadStream(atStreamStart, varsnd_align_char, count);
 }
 
 void __cdecl Load_snd_asset(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_asset, 56);
+    DB_LoadStream(atStreamStart, varsnd_asset, 56);
     if ( varsnd_asset->seek_table )
     {
         varsnd_asset->seek_table = (unsigned int *)AllocLoad_FxElemVisStateSample();
@@ -1367,7 +1368,7 @@ void __cdecl Load_snd_asset(bool atStreamStart)
 
 void __cdecl Load_LoadedSound(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varLoadedSound, 60);
+    DB_LoadStream(atStreamStart, varLoadedSound, 60);
     varXString = &varLoadedSound->name;
     Load_XString(0);
     varsnd_asset = &varLoadedSound->sound;
@@ -1376,12 +1377,12 @@ void __cdecl Load_LoadedSound(bool atStreamStart)
 
 void __cdecl Load_char_align_2048Array(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varchar_align_2048, count);
+    DB_LoadStream(atStreamStart, varchar_align_2048, count);
 }
 
 void __cdecl Load_PrimedSound(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPrimedSound, 12);
+    DB_LoadStream(atStreamStart, varPrimedSound, 12);
     varXString = &varPrimedSound->name;
     Load_XString(0);
     DB_PushStreamPos(5u);
@@ -1396,7 +1397,7 @@ void __cdecl Load_PrimedSound(bool atStreamStart)
 
 void __cdecl Load_PrimedSoundPtr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPrimedSoundPtr, 4);
+    DB_LoadStream(atStreamStart, varPrimedSoundPtr, 4);
     if ( *varPrimedSoundPtr )
     {
         if ( *varPrimedSoundPtr == (PrimedSound *)-1 )
@@ -1414,7 +1415,7 @@ void __cdecl Load_PrimedSoundPtr(bool atStreamStart)
 
 void __cdecl Load_StreamedSound(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStreamedSound, 8);
+    DB_LoadStream(atStreamStart, varStreamedSound, 8);
     varXString = (const char **)&varStreamedSound->filename;
     Load_XString(0);
     varPrimedSoundPtr = &varStreamedSound->primeSnd;
@@ -1456,7 +1457,7 @@ void __cdecl Load_SoundFileRef()
 
 void __cdecl Load_SoundFile(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSoundFile, 8);
+    DB_LoadStream(atStreamStart, varSoundFile, 8);
     varSoundFileRef = &varSoundFile->u;
     Load_SoundFileRef();
 }
@@ -1466,7 +1467,7 @@ void __cdecl Load_SoundFileArray(bool atStreamStart, int count)
     SoundFile *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSoundFile, 8 * count);
+    DB_LoadStream(atStreamStart, varSoundFile, 8 * count);
     var = varSoundFile;
     for ( i = 0; i < count; ++i )
     {
@@ -1478,7 +1479,7 @@ void __cdecl Load_SoundFileArray(bool atStreamStart, int count)
 
 void __cdecl Load_snd_alias_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_alias_t, 84);
+    DB_LoadStream(atStreamStart, varsnd_alias_t, 84);
     varXString = &varsnd_alias_t->name;
     Load_XString(0);
     varXString = &varsnd_alias_t->subtitle;
@@ -1505,7 +1506,7 @@ void __cdecl Load_snd_alias_tArray(bool atStreamStart, int count)
     snd_alias_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_alias_t, 84 * count);
+    DB_LoadStream(atStreamStart, varsnd_alias_t, 84 * count);
     var = varsnd_alias_t;
     for ( i = 0; i < count; ++i )
     {
@@ -1517,7 +1518,7 @@ void __cdecl Load_snd_alias_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_snd_alias_list_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_alias_list_t, 20);
+    DB_LoadStream(atStreamStart, varsnd_alias_list_t, 20);
     varXString = &varsnd_alias_list_t->name;
     Load_XString(0);
     if ( varsnd_alias_list_t->head )
@@ -1540,7 +1541,7 @@ void __cdecl Load_snd_alias_list_tArray(bool atStreamStart, int count)
     snd_alias_list_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsnd_alias_list_t, 20 * count);
+    DB_LoadStream(atStreamStart, varsnd_alias_list_t, 20 * count);
     var = varsnd_alias_list_t;
     for ( i = 0; i < count; ++i )
     {
@@ -1552,12 +1553,12 @@ void __cdecl Load_snd_alias_list_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_SndIndexEntryArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndIndexEntry, 4 * count);
+    DB_LoadStream(atStreamStart, varSndIndexEntry, 4 * count);
 }
 
 void __cdecl Load_SndBank(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndBank, 40);
+    DB_LoadStream(atStreamStart, varSndBank, 40);
     DB_PushStreamPos(4u);
     varXString = &varSndBank->name;
     Load_XString(0);
@@ -1593,11 +1594,11 @@ void __cdecl Load_SndBankPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndBankPtr, 4);
+    DB_LoadStream(atStreamStart, varSndBankPtr, 4);
     DB_PushStreamPos(0);
     if ( *varSndBankPtr )
     {
-        value = (unsigned int)*varSndBankPtr;
+        value = (unsigned int)(uintptr_t)*varSndBankPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varSndBankPtr == (SndBank *)-1 || value == -2 )
         {
             *varSndBankPtr = (SndBank *)AllocLoad_FxElemVisStateSample();
@@ -1621,7 +1622,7 @@ void __cdecl Load_SndBankPtr(bool atStreamStart)
 
 void __cdecl Load_SndPatch(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndPatch, 20);
+    DB_LoadStream(atStreamStart, varSndPatch, 20);
     DB_PushStreamPos(4u);
     varXString = (const char **)&varSndPatch->name;
     Load_XString(0);
@@ -1652,11 +1653,11 @@ void __cdecl Load_SndPatchPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varSndPatchPtr, 4);
+    DB_LoadStream(atStreamStart, varSndPatchPtr, 4);
     DB_PushStreamPos(0);
     if ( *varSndPatchPtr )
     {
-        value = (unsigned int)*varSndPatchPtr;
+        value = (unsigned int)(uintptr_t)*varSndPatchPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varSndPatchPtr == (SndPatch *)-1 || value == -2 )
         {
             *varSndPatchPtr = (SndPatch *)AllocLoad_FxElemVisStateSample();
@@ -1698,39 +1699,39 @@ void __cdecl Mark_SndPatchPtr()
 
 void __cdecl Load_MaterialInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialInfo, 40);
+    DB_LoadStream(atStreamStart, varMaterialInfo, 40);
     varXString = &varMaterialInfo->name;
     Load_XString(0);
 }
 
 void __cdecl Load_GfxWorldVertex0Array(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldVertex0, 44 * count);
+    DB_LoadStream(atStreamStart, varGfxWorldVertex0, 44 * count);
 }
 
 void __cdecl Load_GfxPackedVertex0Array(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxPackedVertex0, 32 * count);
+    DB_LoadStream(atStreamStart, varGfxPackedVertex0, 32 * count);
 }
 
 void __cdecl Load_GfxBrushModelArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxBrushModel, 60 * count);
+    DB_LoadStream(atStreamStart, varGfxBrushModel, 60 * count);
 }
 
 void __cdecl Load_XSurfaceCollisionLeafArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXSurfaceCollisionLeaf, 2 * count);
+    DB_LoadStream(atStreamStart, varXSurfaceCollisionLeaf, 2 * count);
 }
 
 void __cdecl Load_XSurfaceCollisionNodeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXSurfaceCollisionNode, 16 * count);
+    DB_LoadStream(atStreamStart, varXSurfaceCollisionNode, 16 * count);
 }
 
 void __cdecl Load_XSurfaceCollisionTree(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXSurfaceCollisionTree, 40);
+    DB_LoadStream(atStreamStart, varXSurfaceCollisionTree, 40);
     if ( varXSurfaceCollisionTree->nodes )
     {
         varXSurfaceCollisionTree->nodes = (XSurfaceCollisionNode *)AllocLoad_GfxPackedVertex0();
@@ -1747,7 +1748,7 @@ void __cdecl Load_XSurfaceCollisionTree(bool atStreamStart)
 
 void __cdecl Load_XRigidVertList(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXRigidVertList, 12);
+    DB_LoadStream(atStreamStart, varXRigidVertList, 12);
     if ( varXRigidVertList->collisionTree )
     {
         if ( varXRigidVertList->collisionTree == (XSurfaceCollisionTree *)-1 )
@@ -1768,7 +1769,7 @@ void __cdecl Load_XRigidVertListArray(bool atStreamStart, int count)
     XRigidVertList *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXRigidVertList, 12 * count);
+    DB_LoadStream(atStreamStart, varXRigidVertList, 12 * count);
     var = varXRigidVertList;
     for ( i = 0; i < count; ++i )
     {
@@ -1780,17 +1781,17 @@ void __cdecl Load_XRigidVertListArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxVertexBuffer(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxVertexBuffer, 4);
+    DB_LoadStream(atStreamStart, varGfxVertexBuffer, 4);
 }
 
 void __cdecl Load_XBlendInfoArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXBlendInfo, 2 * count);
+    DB_LoadStream(atStreamStart, varXBlendInfo, 2 * count);
 }
 
 void __cdecl Load_XSurfaceVertexInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXSurfaceVertexInfo, 16);
+    DB_LoadStream(atStreamStart, varXSurfaceVertexInfo, 16);
     if ( varXSurfaceVertexInfo->vertsBlend )
     {
         if ( varXSurfaceVertexInfo->vertsBlend == (unsigned __int16 *)-1 )
@@ -1832,17 +1833,17 @@ void __cdecl Load_XSurfaceVertexInfo(bool atStreamStart)
 
 void __cdecl Load_r_index_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varr_index_t, 2 * count);
+    DB_LoadStream(atStreamStart, varr_index_t, 2 * count);
 }
 
 void __cdecl Load_r_index16_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varr_index16_t, 2 * count);
+    DB_LoadStream(atStreamStart, varr_index16_t, 2 * count);
 }
 
 void __cdecl Load_XSurface(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varXSurface->tileMode, 68);
+    DB_LoadStream(atStreamStart, varXSurface, 68);
     varXSurfaceVertexInfo = &varXSurface->vertInfo;
     Load_XSurfaceVertexInfo(0);
     if ( varXSurface->verts0 )
@@ -1891,7 +1892,7 @@ void __cdecl Load_XSurfaceArray(bool atStreamStart, int count)
     XSurface *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, &varXSurface->tileMode, 68 * count);
+    DB_LoadStream(atStreamStart, varXSurface, 68 * count);
     var = varXSurface;
     for ( i = 0; i < count; ++i )
     {
@@ -1906,11 +1907,11 @@ void __cdecl Load_GfxTextureLoad(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxTextureLoad, 4);
+    DB_LoadStream(atStreamStart, varGfxTextureLoad, 4);
     DB_PushStreamPos(0);
     if ( *varGfxTextureLoad )
     {
-        value = (unsigned int)*varGfxTextureLoad;
+        value = (unsigned int)(uintptr_t)*varGfxTextureLoad; // the follow / insert marker survives in the low 32 bits
         if ( *varGfxTextureLoad == (GfxImageLoadDef *)-1 || value == -2 )
         {
             *varGfxTextureLoad = (GfxImageLoadDef *)AllocLoad_FxElemVisStateSample();
@@ -1934,7 +1935,7 @@ void __cdecl Load_GfxTextureLoad(bool atStreamStart)
 
 void __cdecl Load_GfxRawTextureArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxRawTexture, 4 * count);
+    DB_LoadStream(atStreamStart, varGfxRawTexture, 4 * count);
 }
 
 void __cdecl Load_GfxImageLoadDef(bool atStreamStart)
@@ -1949,7 +1950,7 @@ void __cdecl Load_GfxImageLoadDef(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, &varGfxImageLoadDef->levelCount, 12);
+    DB_LoadStreamHead(varGfxImageLoadDef, 12, data);
     if ( DB_GetStreamPos() != varGfxImageLoadDef->data
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../gfx_d3d/r_image_load_db.h",
@@ -1966,7 +1967,7 @@ void __cdecl Load_GfxImageLoadDef(bool atStreamStart)
 
 void __cdecl Load_GfxImage(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxImage, 52);
+    DB_LoadStream(atStreamStart, varGfxImage, 52);
     DB_PushStreamPos(4u);
     varXString = &varGfxImage->name;
     Load_XString(0);
@@ -1980,11 +1981,11 @@ void __cdecl Load_GfxImagePtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxImagePtr, 4);
+    DB_LoadStream(atStreamStart, varGfxImagePtr, 4);
     DB_PushStreamPos(0);
     if ( *varGfxImagePtr )
     {
-        value = (unsigned int)*varGfxImagePtr;
+        value = (unsigned int)(uintptr_t)*varGfxImagePtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGfxImagePtr == (GfxImage *)-1 || value == -2 )
         {
             *varGfxImagePtr = (GfxImage *)AllocLoad_FxElemVisStateSample();
@@ -2011,7 +2012,7 @@ void __cdecl Load_GfxImagePtrArray(bool atStreamStart, int count)
     GfxImage **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxImagePtr, 4 * count);
+    DB_LoadStream(atStreamStart, varGfxImagePtr, 4 * count);
     var = varGfxImagePtr;
     for ( i = 0; i < count; ++i )
     {
@@ -2046,7 +2047,7 @@ void __cdecl Mark_GfxImagePtrArray(int count)
 
 void __cdecl Load_water_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varwater_t, 68);
+    DB_LoadStream(atStreamStart, varwater_t, 68);
     if ( varwater_t->H0 )
     {
         varwater_t->H0 = (complex_s *)AllocLoad_FxElemVisStateSample();
@@ -2071,7 +2072,7 @@ void __cdecl Mark_water_t()
 
 void __cdecl Load_GfxVertexShaderLoadDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxVertexShaderLoadDef, 8);
+    DB_LoadStream(atStreamStart, varGfxVertexShaderLoadDef, 8);
     if ( varGfxVertexShaderLoadDef->program )
     {
         varGfxVertexShaderLoadDef->program = (DWORD *)AllocLoad_FxElemVisStateSample();
@@ -2082,7 +2083,7 @@ void __cdecl Load_GfxVertexShaderLoadDef(bool atStreamStart)
 
 void __cdecl Load_GfxPixelShaderLoadDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxPixelShaderLoadDef, 8);
+    DB_LoadStream(atStreamStart, varGfxPixelShaderLoadDef, 8);
     if ( varGfxPixelShaderLoadDef->program )
     {
         varGfxPixelShaderLoadDef->program = (DWORD *)AllocLoad_FxElemVisStateSample();
@@ -2093,7 +2094,7 @@ void __cdecl Load_GfxPixelShaderLoadDef(bool atStreamStart)
 
 void __cdecl Load_MaterialVertexShaderProgram(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialVertexShaderProgram, 12);
+    DB_LoadStream(atStreamStart, varMaterialVertexShaderProgram, 12);
     varGfxVertexShaderLoadDef = &varMaterialVertexShaderProgram->loadDef;
     Load_GfxVertexShaderLoadDef(0);
     Load_CreateMaterialVertexShader(&varMaterialVertexShaderProgram->loadDef, varMaterialVertexShader);
@@ -2101,7 +2102,7 @@ void __cdecl Load_MaterialVertexShaderProgram(bool atStreamStart)
 
 void __cdecl Load_MaterialPixelShaderProgram(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialPixelShaderProgram, 12);
+    DB_LoadStream(atStreamStart, varMaterialPixelShaderProgram, 12);
     varGfxPixelShaderLoadDef = &varMaterialPixelShaderProgram->loadDef;
     Load_GfxPixelShaderLoadDef(0);
     Load_CreateMaterialPixelShader(&varMaterialPixelShaderProgram->loadDef, varMaterialPixelShader);
@@ -2109,7 +2110,7 @@ void __cdecl Load_MaterialPixelShaderProgram(bool atStreamStart)
 
 void __cdecl Load_MaterialVertexShader(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialVertexShader, 16);
+    DB_LoadStream(atStreamStart, varMaterialVertexShader, 16);
     varXString = &varMaterialVertexShader->name;
     Load_XString(0);
     varMaterialVertexShaderProgram = &varMaterialVertexShader->prog;
@@ -2118,7 +2119,7 @@ void __cdecl Load_MaterialVertexShader(bool atStreamStart)
 
 void __cdecl Load_MaterialVertexShaderPtr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialVertexShaderPtr, 4);
+    DB_LoadStream(atStreamStart, varMaterialVertexShaderPtr, 4);
     if ( *varMaterialVertexShaderPtr )
     {
         if ( *varMaterialVertexShaderPtr == (MaterialVertexShader *)-1 )
@@ -2136,7 +2137,7 @@ void __cdecl Load_MaterialVertexShaderPtr(bool atStreamStart)
 
 void __cdecl Load_MaterialPixelShader(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialPixelShader, 16);
+    DB_LoadStream(atStreamStart, varMaterialPixelShader, 16);
     varXString = &varMaterialPixelShader->name;
     Load_XString(0);
     varMaterialPixelShaderProgram = &varMaterialPixelShader->prog;
@@ -2145,7 +2146,7 @@ void __cdecl Load_MaterialPixelShader(bool atStreamStart)
 
 void __cdecl Load_MaterialPixelShaderPtr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialPixelShaderPtr, 4);
+    DB_LoadStream(atStreamStart, varMaterialPixelShaderPtr, 4);
     if ( *varMaterialPixelShaderPtr )
     {
         if ( *varMaterialPixelShaderPtr == (MaterialPixelShader *)-1 )
@@ -2163,12 +2164,12 @@ void __cdecl Load_MaterialPixelShaderPtr(bool atStreamStart)
 
 void __cdecl Load_MaterialVertexDeclaration(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varMaterialVertexDeclaration->streamCount, 108);
+    DB_LoadStream(atStreamStart, varMaterialVertexDeclaration, 108);
 }
 
 void __cdecl Load_MaterialArgumentCodeConst(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialArgumentCodeConst, 4);
+    DB_LoadStream(atStreamStart, varMaterialArgumentCodeConst, 4);
 }
 
 void __cdecl Load_MaterialArgumentDef(bool atStreamStart)
@@ -2177,12 +2178,12 @@ void __cdecl Load_MaterialArgumentDef(bool atStreamStart)
     {
         case 1u:
         case 7u:
-            if ( varMaterialArgumentDef->codeSampler )
+            if ( varMaterialArgumentDef->literalConst )
             {
-                if ( varMaterialArgumentDef->codeSampler == -1 )
+                if ( varMaterialArgumentDef->literalConst == (const float *)-1 )
                 {
-                    varMaterialArgumentDef->codeSampler = (unsigned int)AllocLoad_FxElemVisStateSample();
-                    varfloat = (float *)varMaterialArgumentDef->codeSampler;
+                    varMaterialArgumentDef->literalConst = (const float *)AllocLoad_FxElemVisStateSample();
+                    varfloat = (float *)varMaterialArgumentDef->literalConst;
                     Load_floatArray(1, 4);
                 }
                 else
@@ -2218,7 +2219,7 @@ void __cdecl Load_MaterialArgumentDef(bool atStreamStart)
 
 void __cdecl Load_MaterialShaderArgument(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialShaderArgument, 8);
+    DB_LoadStream(atStreamStart, varMaterialShaderArgument, 8);
     varMaterialArgumentDef = &varMaterialShaderArgument->u;
     Load_MaterialArgumentDef(0);
 }
@@ -2228,7 +2229,7 @@ void __cdecl Load_MaterialShaderArgumentArray(bool atStreamStart, int count)
     MaterialShaderArgument *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialShaderArgument, 8 * count);
+    DB_LoadStream(atStreamStart, varMaterialShaderArgument, 8 * count);
     var = varMaterialShaderArgument;
     for ( i = 0; i < count; ++i )
     {
@@ -2240,39 +2241,36 @@ void __cdecl Load_MaterialShaderArgumentArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxStateBitsArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxStateBits, 8 * count);
+    DB_LoadStream(atStreamStart, varGfxStateBits, 8 * count);
 }
 
 void __cdecl Load_MaterialPass(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialPass, 20);
-    if ( *varMaterialPass )
+    DB_LoadStream(atStreamStart, varMaterialPass, 20);
+    if ( varMaterialPass->vertexDecl )
     {
-        if ( *varMaterialPass == (MaterialVertexDeclaration *)-1 )
+        if ( varMaterialPass->vertexDecl == (MaterialVertexDeclaration *)-1 )
         {
-            *varMaterialPass = (MaterialVertexDeclaration *)AllocLoad_FxElemVisStateSample();
-            varMaterialVertexDeclaration = *varMaterialPass;
+            varMaterialPass->vertexDecl = (MaterialVertexDeclaration *)AllocLoad_FxElemVisStateSample();
+            varMaterialVertexDeclaration = varMaterialPass->vertexDecl;
             Load_MaterialVertexDeclaration(1);
-            Load_BuildVertexDecl(varMaterialPass);
+            Load_BuildVertexDecl(&varMaterialPass->vertexDecl);
         }
         else
         {
-            DB_ConvertOffsetToPointer((unsigned int *)varMaterialPass);
+            DB_ConvertOffsetToPointer(&varMaterialPass->vertexDecl);
         }
     }
-    varMaterialVertexShaderPtr = (MaterialVertexShader **)(varMaterialPass + 1);
+    varMaterialVertexShaderPtr = &varMaterialPass->vertexShader;
     Load_MaterialVertexShaderPtr(0);
-    varMaterialPixelShaderPtr = (MaterialPixelShader **)(varMaterialPass + 2);
+    varMaterialPixelShaderPtr = &varMaterialPass->pixelShader;
     Load_MaterialPixelShaderPtr(0);
-    if ( varMaterialPass[4] )
+    MaterialPass *pass = varMaterialPass;
+    if ( pass->args )
     {
-        varMaterialPass[4] = (MaterialVertexDeclaration *)AllocLoad_FxElemVisStateSample();
-        varMaterialShaderArgument = (MaterialShaderArgument *)varMaterialPass[4];
-        Load_MaterialShaderArgumentArray(
-            1,
-            *((unsigned __int8 *)varMaterialPass + 14)
-        + *((unsigned __int8 *)varMaterialPass + 13)
-        + *((unsigned __int8 *)varMaterialPass + 12));
+        pass->args = (MaterialShaderArgument *)AllocLoad_FxElemVisStateSample();
+        varMaterialShaderArgument = pass->args;
+        Load_MaterialShaderArgumentArray(1, pass->stableArgCount + pass->perObjArgCount + pass->perPrimArgCount);
     }
 }
 
@@ -2281,11 +2279,11 @@ void __cdecl Load_MaterialPassArray(bool atStreamStart, int count)
     MaterialPass *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialPass, 20 * count);
-    var = (MaterialPass *)varMaterialPass;
+    DB_LoadStream(atStreamStart, varMaterialPass, 20 * count);
+    var = varMaterialPass;
     for ( i = 0; i < count; ++i )
     {
-        varMaterialPass = &var->vertexDecl;
+        varMaterialPass = var;
         Load_MaterialPass(0);
         ++var;
     }
@@ -2303,7 +2301,7 @@ void __cdecl Load_MaterialTechnique(bool atStreamStart)
     {
         __debugbreak();
     }
-    Load_Stream(1, (unsigned __int8 *)varMaterialTechnique, 8);
+    DB_LoadStreamHead(varMaterialTechnique, 8, passArray);
     if ( DB_GetStreamPos() != (unsigned __int8 *)varMaterialTechnique->passArray
         && !Assert_MyHandler(
                     "c:\\projects_pc\\cod\\codsrc\\src\\database\\../gfx_d3d/r_material_load_db.h",
@@ -2314,7 +2312,7 @@ void __cdecl Load_MaterialTechnique(bool atStreamStart)
     {
         __debugbreak();
     }
-    varMaterialPass = &varMaterialTechnique->passArray[0].vertexDecl;
+    varMaterialPass = varMaterialTechnique->passArray;
     Load_MaterialPassArray(1, varMaterialTechnique->passCount);
     varXString = &varMaterialTechnique->name;
     Load_XString(0);
@@ -2348,7 +2346,7 @@ void __cdecl Load_MaterialTextureDefInfo(bool atStreamStart)
 
 void __cdecl Load_MaterialTextureDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTextureDef, 16);
+    DB_LoadStream(atStreamStart, varMaterialTextureDef, 16);
     varMaterialTextureDefInfo = (water_t **)&varMaterialTextureDef->u;
     Load_MaterialTextureDefInfo(0);
 }
@@ -2358,7 +2356,7 @@ void __cdecl Load_MaterialTextureDefArray(bool atStreamStart, int count)
     MaterialTextureDef *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTextureDef, 16 * count);
+    DB_LoadStream(atStreamStart, varMaterialTextureDef, 16 * count);
     var = varMaterialTextureDef;
     for ( i = 0; i < count; ++i )
     {
@@ -2370,12 +2368,12 @@ void __cdecl Load_MaterialTextureDefArray(bool atStreamStart, int count)
 
 void __cdecl Load_MaterialConstantDefArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialConstantDef, 32 * count);
+    DB_LoadStream(atStreamStart, varMaterialConstantDef, 32 * count);
 }
 
 void __cdecl Load_MaterialTechniquePtr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTechniquePtr, 4);
+    DB_LoadStream(atStreamStart, varMaterialTechniquePtr, 4);
     if ( *varMaterialTechniquePtr )
     {
         if ( *varMaterialTechniquePtr == (MaterialTechnique *)-1 )
@@ -2396,7 +2394,7 @@ void __cdecl Load_MaterialTechniquePtrArray(bool atStreamStart, int count)
     MaterialTechnique **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTechniquePtr, 4 * count);
+    DB_LoadStream(atStreamStart, varMaterialTechniquePtr, 4 * count);
     var = varMaterialTechniquePtr;
     for ( i = 0; i < count; ++i )
     {
@@ -2408,8 +2406,8 @@ void __cdecl Load_MaterialTechniquePtrArray(bool atStreamStart, int count)
 
 void __cdecl Load_MaterialTechniqueSet(bool atStreamStart)
 {
-    static_assert(sizeof(MaterialTechniqueSet) == 528);
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTechniqueSet, sizeof(MaterialTechniqueSet));
+    LAYOUT32_ASSERT(sizeof(MaterialTechniqueSet) == 528);
+    DB_LoadStream(atStreamStart, varMaterialTechniqueSet, DbLayoutOf<MaterialTechniqueSet>::size32);
     DB_PushStreamPos(4u);
     varXString = &varMaterialTechniqueSet->name;
     Load_XString(0);
@@ -2423,11 +2421,11 @@ void __cdecl Load_MaterialTechniqueSetPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialTechniqueSetPtr, 4);
+    DB_LoadStream(atStreamStart, varMaterialTechniqueSetPtr, 4);
     DB_PushStreamPos(0);
     if ( *varMaterialTechniqueSetPtr )
     {
-        value = (unsigned int)*varMaterialTechniqueSetPtr;
+        value = (unsigned int)(uintptr_t)*varMaterialTechniqueSetPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varMaterialTechniqueSetPtr == (MaterialTechniqueSet *)-1 || value == -2 )
         {
             *varMaterialTechniqueSetPtr = (MaterialTechniqueSet *)AllocLoad_FxElemVisStateSample();
@@ -2451,7 +2449,7 @@ void __cdecl Load_MaterialTechniqueSetPtr(bool atStreamStart)
 
 void __cdecl Load_Material(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterial, sizeof(Material));
+    DB_LoadStream(atStreamStart, varMaterial, DbLayoutOf<Material>::size32);
     DB_PushStreamPos(4u);
     varMaterialInfo = &varMaterial->info;
     Load_MaterialInfo(0);
@@ -2505,11 +2503,11 @@ void __cdecl Load_MaterialHandle(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialHandle, 4);
+    DB_LoadStream(atStreamStart, varMaterialHandle, 4);
     DB_PushStreamPos(0);
     if ( *varMaterialHandle )
     {
-        value = (unsigned int)*varMaterialHandle;
+        value = (unsigned int)(uintptr_t)*varMaterialHandle; // the follow / insert marker survives in the low 32 bits
         if ( *varMaterialHandle == (Material *)-1 || value == -2 )
         {
             *varMaterialHandle = (Material *)AllocLoad_FxElemVisStateSample();
@@ -2538,7 +2536,7 @@ void __cdecl Load_MaterialHandleArray(bool atStreamStart, int count)
     Material **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialHandle, 4 * count);
+    DB_LoadStream(atStreamStart, varMaterialHandle, 4 * count);
     var = varMaterialHandle;
     for ( i = 0; i < count; ++i )
     {
@@ -2631,14 +2629,14 @@ void __cdecl Mark_MaterialHandleArray(int count)
 
 void __cdecl Load_GfxLightImage(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightImage, 8);
+    DB_LoadStream(atStreamStart, varGfxLightImage, 8);
     varGfxImagePtr = &varGfxLightImage->image;
     Load_GfxImagePtr(0);
 }
 
 void __cdecl Load_GfxLightDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightDef, 16);
+    DB_LoadStream(atStreamStart, varGfxLightDef, 16);
     DB_PushStreamPos(4u);
     varXString = &varGfxLightDef->name;
     Load_XString(0);
@@ -2652,11 +2650,11 @@ void __cdecl Load_GfxLightDefPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightDefPtr, 4);
+    DB_LoadStream(atStreamStart, varGfxLightDefPtr, 4);
     DB_PushStreamPos(0);
     if ( *varGfxLightDefPtr )
     {
-        value = (unsigned int)*varGfxLightDefPtr;
+        value = (unsigned int)(uintptr_t)*varGfxLightDefPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGfxLightDefPtr == (GfxLightDef *)-1 || value == -2 )
         {
             *varGfxLightDefPtr = (GfxLightDef *)AllocLoad_FxElemVisStateSample();
@@ -2680,7 +2678,7 @@ void __cdecl Load_GfxLightDefPtr(bool atStreamStart)
 
 void __cdecl Load_GfxLight(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varGfxLight->type, 368);
+    DB_LoadStream(atStreamStart, varGfxLight, 368);
     varGfxLightDefPtr = &varGfxLight->def;
     Load_GfxLightDefPtr(0);
 }
@@ -2715,7 +2713,7 @@ void __cdecl Mark_GfxLight()
 
 void __cdecl Load_GfxSurface(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxSurface, 80);
+    DB_LoadStream(atStreamStart, varGfxSurface, 80);
     varMaterialHandle = &varGfxSurface->material;
     Load_MaterialHandle(0);
 }
@@ -2725,7 +2723,7 @@ void __cdecl Load_GfxSurfaceArray(bool atStreamStart, int count)
     GfxSurface *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxSurface, 80 * count);
+    DB_LoadStream(atStreamStart, varGfxSurface, 80 * count);
     var = varGfxSurface;
     for ( i = 0; i < count; ++i )
     {
@@ -2737,7 +2735,7 @@ void __cdecl Load_GfxSurfaceArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxLightmapArray(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightmapArray, 12);
+    DB_LoadStream(atStreamStart, varGfxLightmapArray, 12);
     varGfxImagePtr = &varGfxLightmapArray->primary;
     Load_GfxImagePtr(0);
     varGfxImagePtr = &varGfxLightmapArray->secondary;
@@ -2751,7 +2749,7 @@ void __cdecl Load_GfxLightmapArrayArray(bool atStreamStart, int count)
     GfxLightmapArray *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightmapArray, 12 * count);
+    DB_LoadStream(atStreamStart, varGfxLightmapArray, 12 * count);
     var = varGfxLightmapArray;
     for ( i = 0; i < count; ++i )
     {
@@ -2807,7 +2805,7 @@ void __cdecl Mark_GfxLightmapArrayArray(int count)
 
 void __cdecl Load_PhysPreset(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysPreset, 84);
+    DB_LoadStream(atStreamStart, varPhysPreset, 84);
     DB_PushStreamPos(4u);
     varXString = &varPhysPreset->name;
     Load_XString(0);
@@ -2821,11 +2819,11 @@ void __cdecl Load_PhysPresetPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysPresetPtr, 4);
+    DB_LoadStream(atStreamStart, varPhysPresetPtr, 4);
     DB_PushStreamPos(0);
     if ( *varPhysPresetPtr )
     {
-        value = (unsigned int)*varPhysPresetPtr;
+        value = (unsigned int)(uintptr_t)*varPhysPresetPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varPhysPresetPtr == (PhysPreset *)-1 || value == -2 )
         {
             *varPhysPresetPtr = (PhysPreset *)AllocLoad_FxElemVisStateSample();
@@ -2858,7 +2856,7 @@ void __cdecl Mark_PhysPresetPtr()
 
 void __cdecl Load_PhysConstraint(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysConstraint, 168);
+    DB_LoadStream(atStreamStart, varPhysConstraint, 168);
     varScriptString = &varPhysConstraint->targetname;
     Load_ScriptString(0);
     varScriptString = &varPhysConstraint->target_ent1;
@@ -2878,7 +2876,7 @@ void __cdecl Load_PhysConstraintArray(bool atStreamStart, int count)
     PhysConstraint *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysConstraint, 168 * count);
+    DB_LoadStream(atStreamStart, varPhysConstraint, 168 * count);
     var = varPhysConstraint;
     for ( i = 0; i < count; ++i )
     {
@@ -2890,7 +2888,7 @@ void __cdecl Load_PhysConstraintArray(bool atStreamStart, int count)
 
 void __cdecl Load_PhysConstraints(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysConstraints, 2696);
+    DB_LoadStream(atStreamStart, varPhysConstraints, 2696);
     DB_PushStreamPos(4u);
     varXString = &varPhysConstraints->name;
     Load_XString(0);
@@ -2904,11 +2902,11 @@ void __cdecl Load_PhysConstraintsPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysConstraintsPtr, 4);
+    DB_LoadStream(atStreamStart, varPhysConstraintsPtr, 4);
     DB_PushStreamPos(0);
     if ( *varPhysConstraintsPtr )
     {
-        value = (unsigned int)*varPhysConstraintsPtr;
+        value = (unsigned int)(uintptr_t)*varPhysConstraintsPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varPhysConstraintsPtr == (PhysConstraints *)-1 || value == -2 )
         {
             *varPhysConstraintsPtr = (PhysConstraints *)AllocLoad_FxElemVisStateSample();
@@ -2974,17 +2972,17 @@ void __cdecl Mark_PhysConstraintsPtr()
 
 void __cdecl Load_cplane_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcplane_t, 20);
+    DB_LoadStream(atStreamStart, varcplane_t, 20);
 }
 
 void __cdecl Load_cplane_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcplane_t, 20 * count);
+    DB_LoadStream(atStreamStart, varcplane_t, 20 * count);
 }
 
 void __cdecl Load_cbrushside_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcbrushside_t, 12);
+    DB_LoadStream(atStreamStart, varcbrushside_t, 12);
     if ( varcbrushside_t->plane )
     {
         if ( varcbrushside_t->plane == (cplane_s *)-1 )
@@ -3005,7 +3003,7 @@ void __cdecl Load_cbrushside_tArray(bool atStreamStart, int count)
     cbrushside_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcbrushside_t, 12 * count);
+    DB_LoadStream(atStreamStart, varcbrushside_t, 12 * count);
     var = varcbrushside_t;
     for ( i = 0; i < count; ++i )
     {
@@ -3017,12 +3015,12 @@ void __cdecl Load_cbrushside_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_XModelCollTriArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelCollTri, 48 * count);
+    DB_LoadStream(atStreamStart, varXModelCollTri, 48 * count);
 }
 
 void __cdecl Load_XModelCollSurf(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelCollSurf, 44);
+    DB_LoadStream(atStreamStart, varXModelCollSurf, 44);
     if ( varXModelCollSurf->collTris )
     {
         varXModelCollSurf->collTris = (XModelCollTri_s *)AllocLoad_FxElemVisStateSample();
@@ -3036,7 +3034,7 @@ void __cdecl Load_XModelCollSurfArray(bool atStreamStart, int count)
     XModelCollSurf_s *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelCollSurf, 44 * count);
+    DB_LoadStream(atStreamStart, varXModelCollSurf, 44 * count);
     var = varXModelCollSurf;
     for ( i = 0; i < count; ++i )
     {
@@ -3048,12 +3046,12 @@ void __cdecl Load_XModelCollSurfArray(bool atStreamStart, int count)
 
 void __cdecl Load_XModelHighMipBoundsArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelHighMipBounds, 16 * count);
+    DB_LoadStream(atStreamStart, varXModelHighMipBounds, 16 * count);
 }
 
 void __cdecl Load_XModelStreamInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelStreamInfo, 4);
+    DB_LoadStream(atStreamStart, varXModelStreamInfo, 4);
     if ( varXModelStreamInfo->highMipBounds )
     {
         varXModelStreamInfo->highMipBounds = (XModelHighMipBounds *)AllocLoad_FxElemVisStateSample();
@@ -3064,7 +3062,7 @@ void __cdecl Load_XModelStreamInfo(bool atStreamStart)
 
 void __cdecl Load_BrushWrapper(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varBrushWrapper, 96);
+    DB_LoadStream(atStreamStart, varBrushWrapper, 96);
     if ( varBrushWrapper->sides )
     {
         varBrushWrapper->sides = (cbrushside_t *)AllocLoad_FxElemVisStateSample();
@@ -3101,7 +3099,7 @@ void __cdecl Load_BrushWrapper(bool atStreamStart)
 
 void __cdecl Load_PhysGeomInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysGeomInfo, 68);
+    DB_LoadStream(atStreamStart, varPhysGeomInfo, 68);
     if ( varPhysGeomInfo->brush )
     {
         if ( varPhysGeomInfo->brush == (BrushWrapper *)-1 )
@@ -3122,7 +3120,7 @@ void __cdecl Load_PhysGeomInfoArray(bool atStreamStart, int count)
     PhysGeomInfo *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysGeomInfo, 68 * count);
+    DB_LoadStream(atStreamStart, varPhysGeomInfo, 68 * count);
     var = varPhysGeomInfo;
     for ( i = 0; i < count; ++i )
     {
@@ -3134,7 +3132,7 @@ void __cdecl Load_PhysGeomInfoArray(bool atStreamStart, int count)
 
 void __cdecl Load_PhysGeomList(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPhysGeomList, 12);
+    DB_LoadStream(atStreamStart, varPhysGeomList, 12);
     if ( varPhysGeomList->geoms )
     {
         varPhysGeomList->geoms = (PhysGeomInfo *)AllocLoad_GfxPackedVertex0();
@@ -3145,7 +3143,7 @@ void __cdecl Load_PhysGeomList(bool atStreamStart)
 
 void __cdecl Load_Collmap(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varCollmap, 4);
+    DB_LoadStream(atStreamStart, varCollmap, 4);
     if ( varCollmap->geomList )
     {
         varCollmap->geomList = (PhysGeomList *)AllocLoad_FxElemVisStateSample();
@@ -3159,7 +3157,7 @@ void __cdecl Load_CollmapArray(bool atStreamStart, int count)
     Collmap *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varCollmap, 4 * count);
+    DB_LoadStream(atStreamStart, varCollmap, 4 * count);
     var = varCollmap;
     for ( i = 0; i < count; ++i )
     {
@@ -3171,7 +3169,7 @@ void __cdecl Load_CollmapArray(bool atStreamStart, int count)
 
 void __cdecl Load_XModel(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned char *)varXModel, 252);
+    DB_LoadStream(atStreamStart, varXModel, 252);
     DB_PushStreamPos(4u);
     varXString = &varXModel->name;
     Load_XString(0);
@@ -3303,11 +3301,11 @@ void __cdecl Load_XModelPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPtr, 4);
+    DB_LoadStream(atStreamStart, varXModelPtr, 4);
     DB_PushStreamPos(0);
     if ( *varXModelPtr )
     {
-        value = (unsigned int)*varXModelPtr;
+        value = (unsigned int)(uintptr_t)*varXModelPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varXModelPtr == (XModel *)-1 || value == -2 )
         {
             *varXModelPtr = (XModel *)AllocLoad_FxElemVisStateSample();
@@ -3336,7 +3334,7 @@ void __cdecl Load_XModelPtrArray(bool atStreamStart, int count)
     XModel **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPtr, 4 * count);
+    DB_LoadStream(atStreamStart, varXModelPtr, 4 * count);
     var = varXModelPtr;
     for ( i = 0; i < count; ++i )
     {
@@ -3348,7 +3346,7 @@ void __cdecl Load_XModelPtrArray(bool atStreamStart, int count)
 
 void __cdecl Load_XModelPiece(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPiece, 16);
+    DB_LoadStream(atStreamStart, varXModelPiece, 16);
     varXModelPtr = &varXModelPiece->model;
     Load_XModelPtr(0);
 }
@@ -3358,7 +3356,7 @@ void __cdecl Load_XModelPieceArray(bool atStreamStart, int count)
     XModelPiece *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPiece, 16 * count);
+    DB_LoadStream(atStreamStart, varXModelPiece, 16 * count);
     var = varXModelPiece;
     for ( i = 0; i < count; ++i )
     {
@@ -3370,7 +3368,7 @@ void __cdecl Load_XModelPieceArray(bool atStreamStart, int count)
 
 void __cdecl Load_XModelPieces(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPieces, 12);
+    DB_LoadStream(atStreamStart, varXModelPieces, 12);
     varXString = &varXModelPieces->name;
     Load_XString(0);
     if ( varXModelPieces->pieces )
@@ -3383,7 +3381,7 @@ void __cdecl Load_XModelPieces(bool atStreamStart)
 
 void __cdecl Load_XModelPiecesPtr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXModelPiecesPtr, 4);
+    DB_LoadStream(atStreamStart, varXModelPiecesPtr, 4);
     if ( *varXModelPiecesPtr )
     {
         if ( *varXModelPiecesPtr == (XModelPieces *)-1 )
@@ -3481,12 +3479,12 @@ void __cdecl Mark_XModelPiecesPtr()
 
 void __cdecl Load_pathlink_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathlink_t, 12 * count);
+    DB_LoadStream(atStreamStart, varpathlink_t, 12 * count);
 }
 
 void __cdecl Load_pathnode_constant_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_constant_t, 68);
+    DB_LoadStream(atStreamStart, varpathnode_constant_t, 68);
     varScriptString = &varpathnode_constant_t->targetname;
     Load_ScriptString(0);
     varScriptString = &varpathnode_constant_t->script_linkName;
@@ -3507,7 +3505,7 @@ void __cdecl Load_pathnode_constant_t(bool atStreamStart)
 
 void __cdecl Load_pathnode_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_t, 128);
+    DB_LoadStream(atStreamStart, varpathnode_t, 128);
     varpathnode_constant_t = &varpathnode_t->constant;
     Load_pathnode_constant_t(0);
 }
@@ -3517,7 +3515,7 @@ void __cdecl Load_pathnode_tArray(bool atStreamStart, int count)
     pathnode_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_t, count << 7);
+    DB_LoadStream(atStreamStart, varpathnode_t, count << 7);
     var = varpathnode_t;
     for ( i = 0; i < count; ++i )
     {
@@ -3529,12 +3527,12 @@ void __cdecl Load_pathnode_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_pathbasenode_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathbasenode_t, 16 * count);
+    DB_LoadStream(atStreamStart, varpathbasenode_t, 16 * count);
 }
 
 void __cdecl Load_pathnode_tree_nodes_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_tree_nodes_t, 8);
+    DB_LoadStream(atStreamStart, varpathnode_tree_nodes_t, 8);
     if ( varpathnode_tree_nodes_t->nodes )
     {
         varpathnode_tree_nodes_t->nodes = (unsigned __int16 *)AllocLoad_XBlendInfo();
@@ -3545,7 +3543,7 @@ void __cdecl Load_pathnode_tree_nodes_t(bool atStreamStart)
 
 void __cdecl Load_pathnode_tree_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_tree_ptr, 4);
+    DB_LoadStream(atStreamStart, varpathnode_tree_ptr, 4);
     if ( *varpathnode_tree_ptr )
     {
         if ( *varpathnode_tree_ptr == (pathnode_tree_t *)-1 )
@@ -3566,7 +3564,7 @@ void __cdecl Load_pathnode_tree_ptrArray(bool atStreamStart, int count)
     pathnode_tree_t **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_tree_ptr, 4 * count);
+    DB_LoadStream(atStreamStart, varpathnode_tree_ptr, 4 * count);
     var = varpathnode_tree_ptr;
     for ( i = 0; i < count; ++i )
     {
@@ -3592,7 +3590,7 @@ void __cdecl Load_pathnode_tree_info_t(bool atStreamStart)
 
 void __cdecl Load_pathnode_tree_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_tree_t, 16);
+    DB_LoadStream(atStreamStart, varpathnode_tree_t, 16);
     varpathnode_tree_info_t = &varpathnode_tree_t->u;
     Load_pathnode_tree_info_t(0);
 }
@@ -3602,7 +3600,7 @@ void __cdecl Load_pathnode_tree_tArray(bool atStreamStart, int count)
     pathnode_tree_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varpathnode_tree_t, 16 * count);
+    DB_LoadStream(atStreamStart, varpathnode_tree_t, 16 * count);
     var = varpathnode_tree_t;
     for ( i = 0; i < count; ++i )
     {
@@ -3648,7 +3646,7 @@ void __cdecl Mark_pathnode_tArray(int count)
 
 void __cdecl Load_PathData(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varPathData, 40);
+    DB_LoadStream(atStreamStart, varPathData, 40);
     if ( varPathData->nodes )
     {
         varPathData->nodes = (pathnode_t *)AllocLoad_FxElemVisStateSample();
@@ -3691,7 +3689,7 @@ void __cdecl Load_PathData(bool atStreamStart)
 
 void __cdecl Load_GameWorldSp(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGameWorldSp, 44);
+    DB_LoadStream(atStreamStart, varGameWorldSp, 44);
     DB_PushStreamPos(4u);
     varXString = &varGameWorldSp->name;
     Load_XString(0);
@@ -3702,7 +3700,7 @@ void __cdecl Load_GameWorldSp(bool atStreamStart)
 
 void __cdecl Load_GameWorldMp(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGameWorldMp, 44);
+    DB_LoadStream(atStreamStart, varGameWorldMp, 44);
     DB_PushStreamPos(4u);
     varXString = &varGameWorldMp->name;
     Load_XString(0);
@@ -3716,11 +3714,11 @@ void __cdecl Load_GameWorldSpPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGameWorldSpPtr, 4);
+    DB_LoadStream(atStreamStart, varGameWorldSpPtr, 4);
     DB_PushStreamPos(0);
     if ( *varGameWorldSpPtr )
     {
-        value = (unsigned int)*varGameWorldSpPtr;
+        value = (unsigned int)(uintptr_t)*varGameWorldSpPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGameWorldSpPtr == (GameWorldSp *)-1 || value == -2 )
         {
             *varGameWorldSpPtr = (GameWorldSp *)AllocLoad_FxElemVisStateSample();
@@ -3747,11 +3745,11 @@ void __cdecl Load_GameWorldMpPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGameWorldMpPtr, 4);
+    DB_LoadStream(atStreamStart, varGameWorldMpPtr, 4);
     DB_PushStreamPos(0);
     if ( *varGameWorldMpPtr )
     {
-        value = (unsigned int)*varGameWorldMpPtr;
+        value = (unsigned int)(uintptr_t)*varGameWorldMpPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGameWorldMpPtr == (GameWorldMp *)-1 || value == -2 )
         {
             *varGameWorldMpPtr = (GameWorldMp *)AllocLoad_FxElemVisStateSample();
@@ -3819,11 +3817,11 @@ void __cdecl Load_FxEffectDefHandle(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxEffectDefHandle, 4);
+    DB_LoadStream(atStreamStart, varFxEffectDefHandle, 4);
     DB_PushStreamPos(0);
     if ( *varFxEffectDefHandle )
     {
-        value = (unsigned int)*varFxEffectDefHandle;
+        value = (unsigned int)(uintptr_t)*varFxEffectDefHandle; // the follow / insert marker survives in the low 32 bits
         if ( *varFxEffectDefHandle == (const FxEffectDef *)-1 || value == -2 )
         {
             *varFxEffectDefHandle = (const FxEffectDef *)AllocLoad_FxElemVisStateSample();
@@ -3850,7 +3848,7 @@ void __cdecl Load_FxEffectDefHandleArray(bool atStreamStart, int count)
     const FxEffectDef **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxEffectDefHandle, 4 * count);
+    DB_LoadStream(atStreamStart, varFxEffectDefHandle, 4 * count);
     var = varFxEffectDefHandle;
     for ( i = 0; i < count; ++i )
     {
@@ -3869,7 +3867,7 @@ void __cdecl Load_FxEffectDefRef(bool atStreamStart)
 
 void __cdecl Load_FxElemMarkVisuals(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemMarkVisuals, 8);
+    DB_LoadStream(atStreamStart, varFxElemMarkVisuals, 8);
     varMaterialHandle = (Material **)varFxElemMarkVisuals;
     Load_MaterialHandleArray(0, 2);
 }
@@ -3879,7 +3877,7 @@ void __cdecl Load_FxElemMarkVisualsArray(bool atStreamStart, int count)
     FxElemMarkVisuals *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemMarkVisuals, 8 * count);
+    DB_LoadStream(atStreamStart, varFxElemMarkVisuals, 8 * count);
     var = varFxElemMarkVisuals;
     for ( i = 0; i < count; ++i )
     {
@@ -3920,7 +3918,7 @@ void __cdecl Load_FxElemVisualsArray(bool atStreamStart, int count)
     FxElemVisuals *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemVisuals, 4 * count);
+    DB_LoadStream(atStreamStart, varFxElemVisuals, 4 * count);
     var = varFxElemVisuals;
     for ( i = 0; i < count; ++i )
     {
@@ -3932,19 +3930,19 @@ void __cdecl Load_FxElemVisualsArray(bool atStreamStart, int count)
 
 void __cdecl Load_FxElemSpawnSound(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemSpawnSound, 4);
+    DB_LoadStream(atStreamStart, varFxElemSpawnSound, 4);
     varXString = &varFxElemSpawnSound->spawnSound;
     Load_XString(0);
 }
 
 void __cdecl Load_FxElemVisStateSampleArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, varFxElemVisStateSample->base.color, 48 * count);
+    DB_LoadStream(atStreamStart, varFxElemVisStateSample, 48 * count);
 }
 
 void __cdecl Load_FxElemVelStateSampleArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemVelStateSample, 96 * count);
+    DB_LoadStream(atStreamStart, varFxElemVelStateSample, 96 * count);
 }
 
 void __cdecl Load_FxElemDefVisuals(bool atStreamStart)
@@ -3976,12 +3974,12 @@ void __cdecl Load_FxElemDefVisuals(bool atStreamStart)
 
 void __cdecl Load_FxTrailVertexArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxTrailVertex, 20 * count);
+    DB_LoadStream(atStreamStart, varFxTrailVertex, 20 * count);
 }
 
 void __cdecl Load_FxTrailDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxTrailDef, 28);
+    DB_LoadStream(atStreamStart, varFxTrailDef, 28);
     if ( varFxTrailDef->vertsEA )
     {
         varFxTrailDef->vertsEA = (FxTrailVertex *)AllocLoad_FxElemVisStateSample();
@@ -3998,7 +3996,7 @@ void __cdecl Load_FxTrailDef(bool atStreamStart)
 
 void __cdecl Load_FxElemDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemDef, 292);
+    DB_LoadStream(atStreamStart, varFxElemDef, 292);
     if ( varFxElemDef->velSamples )
     {
         varFxElemDef->velSamples = (const FxElemVelStateSample *)AllocLoad_FxElemVisStateSample();
@@ -4036,7 +4034,7 @@ void __cdecl Load_FxElemDefArray(bool atStreamStart, int count)
     FxElemDef *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxElemDef, 292 * count);
+    DB_LoadStream(atStreamStart, varFxElemDef, 292 * count);
     var = varFxElemDef;
     for ( i = 0; i < count; ++i )
     {
@@ -4048,7 +4046,7 @@ void __cdecl Load_FxElemDefArray(bool atStreamStart, int count)
 
 void __cdecl Load_FxEffectDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxEffectDef, 60);
+    DB_LoadStream(atStreamStart, varFxEffectDef, 60);
     DB_PushStreamPos(4u);
     varXString = &varFxEffectDef->name;
     Load_XString(0);
@@ -4195,7 +4193,7 @@ void __cdecl Mark_FxEffectDef()
 
 void __cdecl Load_DynEntityDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityDef, 84);
+    DB_LoadStream(atStreamStart, varDynEntityDef, 84);
     varXModelPtr = &varDynEntityDef->xModel;
     Load_XModelPtr(0);
     varXModelPtr = &varDynEntityDef->destroyedxModel;
@@ -4217,7 +4215,7 @@ void __cdecl Load_DynEntityDefArray(bool atStreamStart, int count)
     DynEntityDef *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityDef, 84 * count);
+    DB_LoadStream(atStreamStart, varDynEntityDef, 84 * count);
     var = varDynEntityDef;
     for ( i = 0; i < count; ++i )
     {
@@ -4229,22 +4227,22 @@ void __cdecl Load_DynEntityDefArray(bool atStreamStart, int count)
 
 void __cdecl Load_DynEntityPoseArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityPose, 32 * count);
+    DB_LoadStream(atStreamStart, varDynEntityPose, 32 * count);
 }
 
 void __cdecl Load_DynEntityCollArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityColl, 32 * count);
+    DB_LoadStream(atStreamStart, varDynEntityColl, 32 * count);
 }
 
 void __cdecl Load_DynEntityClientArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityClient, 20 * count);
+    DB_LoadStream(atStreamStart, varDynEntityClient, 20 * count);
 }
 
 void __cdecl Load_DynEntityServerArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDynEntityServer, 8 * count);
+    DB_LoadStream(atStreamStart, varDynEntityServer, 8 * count);
 }
 
 void __cdecl Mark_DynEntityDef()
@@ -4281,7 +4279,7 @@ void __cdecl Mark_DynEntityDefArray(int count)
 
 void __cdecl Load_MapEnts(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMapEnts, 12);
+    DB_LoadStream(atStreamStart, varMapEnts, 12);
     DB_PushStreamPos(4u);
     varXString = &varMapEnts->name;
     Load_XString(0);
@@ -4299,11 +4297,11 @@ void __cdecl Load_MapEntsPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMapEntsPtr, 4);
+    DB_LoadStream(atStreamStart, varMapEntsPtr, 4);
     DB_PushStreamPos(0);
     if ( *varMapEntsPtr )
     {
-        value = (unsigned int)*varMapEntsPtr;
+        value = (unsigned int)(uintptr_t)*varMapEntsPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varMapEntsPtr == (MapEnts *)-1 || value == -2 )
         {
             *varMapEntsPtr = (MapEnts *)AllocLoad_FxElemVisStateSample();
@@ -4336,7 +4334,7 @@ void __cdecl Mark_MapEntsPtr()
 
 void __cdecl Load_cStaticModel_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcStaticModel_t, 80);
+    DB_LoadStream(atStreamStart, varcStaticModel_t, 80);
     varXModelPtr = &varcStaticModel_t->xmodel;
     Load_XModelPtr(0);
 }
@@ -4346,7 +4344,7 @@ void __cdecl Load_cStaticModel_tArray(bool atStreamStart, int count)
     cStaticModel_s *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcStaticModel_t, 80 * count);
+    DB_LoadStream(atStreamStart, varcStaticModel_t, 80 * count);
     var = varcStaticModel_t;
     for ( i = 0; i < count; ++i )
     {
@@ -4358,7 +4356,7 @@ void __cdecl Load_cStaticModel_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_cNode_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcNode_t, 8);
+    DB_LoadStream(atStreamStart, varcNode_t, 8);
     if ( varcNode_t->plane )
     {
         if ( varcNode_t->plane == (cplane_s *)-1 )
@@ -4379,7 +4377,7 @@ void __cdecl Load_cNode_tArray(bool atStreamStart, int count)
     cNode_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcNode_t, 8 * count);
+    DB_LoadStream(atStreamStart, varcNode_t, 8 * count);
     var = varcNode_t;
     for ( i = 0; i < count; ++i )
     {
@@ -4391,12 +4389,12 @@ void __cdecl Load_cNode_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_cLeaf_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcLeaf_t, 44 * count);
+    DB_LoadStream(atStreamStart, varcLeaf_t, 44 * count);
 }
 
 void __cdecl Load_cLeafBrushNodeLeaf_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcLeafBrushNodeLeaf_t, 4);
+    DB_LoadStream(atStreamStart, varcLeafBrushNodeLeaf_t, 4);
     if ( varcLeafBrushNodeLeaf_t->brushes )
     {
         if ( varcLeafBrushNodeLeaf_t->brushes == (unsigned __int16 *)-1 )
@@ -4414,7 +4412,7 @@ void __cdecl Load_cLeafBrushNodeLeaf_t(bool atStreamStart)
 
 void __cdecl Load_cLeafBrushNodeChildren_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcLeafBrushNodeChildren_t, 12);
+    DB_LoadStream(atStreamStart, varcLeafBrushNodeChildren_t, 12);
 }
 
 void __cdecl Load_cLeafBrushNodeData_t(bool atStreamStart)
@@ -4430,13 +4428,15 @@ void __cdecl Load_cLeafBrushNodeData_t(bool atStreamStart)
     else
     {
         varcLeafBrushNodeLeaf_t = &varcLeafBrushNodeData_t->leaf;
+        // leaf arm: on 64-bit the pointer overlaps children.range, which the expander copied over its high half
+        DB_RewidenPointer(&varcLeafBrushNodeLeaf_t->brushes);
         Load_cLeafBrushNodeLeaf_t(atStreamStart);
     }
 }
 
 void __cdecl Load_cLeafBrushNode_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varcLeafBrushNode_t->axis, 20);
+    DB_LoadStream(atStreamStart, varcLeafBrushNode_t, 20);
     varcLeafBrushNodeData_t = &varcLeafBrushNode_t->data;
     Load_cLeafBrushNodeData_t(0);
 }
@@ -4446,7 +4446,7 @@ void __cdecl Load_cLeafBrushNode_tArray(bool atStreamStart, int count)
     cLeafBrushNode_s *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, &varcLeafBrushNode_t->axis, 20 * count);
+    DB_LoadStream(atStreamStart, varcLeafBrushNode_t, 20 * count);
     var = varcLeafBrushNode_t;
     for ( i = 0; i < count; ++i )
     {
@@ -4458,17 +4458,17 @@ void __cdecl Load_cLeafBrushNode_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_CollisionBorder(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varCollisionBorder, 28);
+    DB_LoadStream(atStreamStart, varCollisionBorder, 28);
 }
 
 void __cdecl Load_CollisionBorderArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varCollisionBorder, 28 * count);
+    DB_LoadStream(atStreamStart, varCollisionBorder, 28 * count);
 }
 
 void __cdecl Load_CollisionPartition(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varCollisionPartition->triCount, 20);
+    DB_LoadStream(atStreamStart, varCollisionPartition, 20);
     if ( varCollisionPartition->borders )
     {
         if ( varCollisionPartition->borders == (CollisionBorder *)-1 )
@@ -4489,7 +4489,7 @@ void __cdecl Load_CollisionPartitionArray(bool atStreamStart, int count)
     CollisionPartition *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, &varCollisionPartition->triCount, 20 * count);
+    DB_LoadStream(atStreamStart, varCollisionPartition, 20 * count);
     var = varCollisionPartition;
     for ( i = 0; i < count; ++i )
     {
@@ -4506,17 +4506,17 @@ cbrush_t *__cdecl AllocLoad_GfxPackedVertex0()
 
 void __cdecl Load_CollisionAabbTreeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varCollisionAabbTree, 32 * count);
+    DB_LoadStream(atStreamStart, varCollisionAabbTree, 32 * count);
 }
 
 void __cdecl Load_cmodel_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcmodel_t, 72 * count);
+    DB_LoadStream(atStreamStart, varcmodel_t, 72 * count);
 }
 
 void __cdecl Load_cbrush_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcbrush_t, 96);
+    DB_LoadStream(atStreamStart, varcbrush_t, 96);
     if ( varcbrush_t->sides )
     {
         if ( varcbrush_t->sides == (cbrushside_t *)-1 )
@@ -4550,7 +4550,7 @@ void __cdecl Load_cbrush_tArray(bool atStreamStart, int count)
     cbrush_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varcbrush_t, 96 * count);
+    DB_LoadStream(atStreamStart, varcbrush_t, 96 * count);
     var = varcbrush_t;
     for ( i = 0; i < count; ++i )
     {
@@ -4562,17 +4562,17 @@ void __cdecl Load_cbrush_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_LeafBrushArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varLeafBrush, 2 * count);
+    DB_LoadStream(atStreamStart, varLeafBrush, 2 * count);
 }
 
 void __cdecl Load_rope_tArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varrope_t, 3188 * count);
+    DB_LoadStream(atStreamStart, varrope_t, 3188 * count);
 }
 
 void __cdecl Load_clipMap_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varclipMap_t, 332);
+    DB_LoadStream(atStreamStart, varclipMap_t, 332);
     DB_PushStreamPos(4u);
     varXString = &varclipMap_t->name;
     Load_XString(0);
@@ -4832,11 +4832,11 @@ void __cdecl Load_clipMap_ptr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varclipMap_ptr, 4);
+    DB_LoadStream(atStreamStart, varclipMap_ptr, 4);
     DB_PushStreamPos(0);
     if ( *varclipMap_ptr )
     {
-        value = (unsigned int)*varclipMap_ptr;
+        value = (unsigned int)(uintptr_t)*varclipMap_ptr; // the follow / insert marker survives in the low 32 bits
         if ( *varclipMap_ptr == (clipMap_t *)-1 || value == -2 )
         {
             *varclipMap_ptr = (clipMap_t *)AllocLoad_FxElemVisStateSample();
@@ -4916,7 +4916,7 @@ void __cdecl Mark_clipMap_ptr()
 
 void __cdecl Load_ComPrimaryLight(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, &varComPrimaryLight->type, 220);
+    DB_LoadStream(atStreamStart, varComPrimaryLight, 220);
     varXString = &varComPrimaryLight->defName;
     Load_XString(0);
 }
@@ -4926,7 +4926,7 @@ void __cdecl Load_ComPrimaryLightArray(bool atStreamStart, int count)
     ComPrimaryLight *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, &varComPrimaryLight->type, 220 * count);
+    DB_LoadStream(atStreamStart, varComPrimaryLight, 220 * count);
     var = varComPrimaryLight;
     for ( i = 0; i < count; ++i )
     {
@@ -4938,17 +4938,17 @@ void __cdecl Load_ComPrimaryLightArray(bool atStreamStart, int count)
 
 void __cdecl Load_ComWaterCellArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varComWaterCell, 8 * count);
+    DB_LoadStream(atStreamStart, varComWaterCell, 8 * count);
 }
 
 void __cdecl Load_ComBurnableSampleArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, &varComBurnableSample->state, count);
+    DB_LoadStream(atStreamStart, varComBurnableSample, count);
 }
 
 void __cdecl Load_ComBurnableCell(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varComBurnableCell, 12);
+    DB_LoadStream(atStreamStart, varComBurnableCell, 12);
     if ( varComBurnableCell->data )
     {
         varComBurnableCell->data = (ComBurnableSample*)AllocLoad_raw_byte();
@@ -4962,7 +4962,7 @@ void __cdecl Load_ComBurnableCellArray(bool atStreamStart, int count)
     ComBurnableCell *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varComBurnableCell, 12 * count);
+    DB_LoadStream(atStreamStart, varComBurnableCell, 12 * count);
     var = varComBurnableCell;
     for ( i = 0; i < count; ++i )
     {
@@ -4974,7 +4974,7 @@ void __cdecl Load_ComBurnableCellArray(bool atStreamStart, int count)
 
 void __cdecl Load_ComWorld(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varComWorld, 64);
+    DB_LoadStream(atStreamStart, varComWorld, 64);
     DB_PushStreamPos(4u);
     varXString = &varComWorld->name;
     Load_XString(0);
@@ -5004,11 +5004,11 @@ void __cdecl Load_ComWorldPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varComWorldPtr, 4);
+    DB_LoadStream(atStreamStart, varComWorldPtr, 4);
     DB_PushStreamPos(0);
     if ( *varComWorldPtr )
     {
-        value = (unsigned int)*varComWorldPtr;
+        value = (unsigned int)(uintptr_t)*varComWorldPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varComWorldPtr == (ComWorld *)-1 || value == -2 )
         {
             *varComWorldPtr = (ComWorld *)AllocLoad_FxElemVisStateSample();
@@ -5053,6 +5053,9 @@ void __cdecl Load_operandInternalDataUnion(bool atStreamStart)
         }
         else if ( varOperand->dataType == VAL_STRING )
         {
+            // The record expander copied the union's 4 disk bytes into its low half (the int/float arms); the string arm is a
+            // pointer, widened here from the fastfile value (0, a follow marker or a block offset) before Load_XString tests it.
+            DB_RewidenPointer(varoperandInternalDataUnion);
             varXString = (const char **)varoperandInternalDataUnion;
             Load_XString(atStreamStart);
         }
@@ -5066,7 +5069,7 @@ void __cdecl Load_operandInternalDataUnion(bool atStreamStart)
 
 void __cdecl Load_Operand(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varOperand, 8);
+    DB_LoadStream(atStreamStart, varOperand, 8);
     varoperandInternalDataUnion = &varOperand->internals;
     Load_operandInternalDataUnion(0);
 }
@@ -5090,7 +5093,7 @@ void __cdecl Load_expressionRpnDataUnion(bool atStreamStart)
 
 void __cdecl Load_expressionRpn(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varexpressionRpn, 12);
+    DB_LoadStream(atStreamStart, varexpressionRpn, 12);
     varexpressionRpnDataUnion = &varexpressionRpn->data;
     Load_expressionRpnDataUnion(0);
 }
@@ -5100,7 +5103,7 @@ void __cdecl Load_expressionRpnArray(bool atStreamStart, int count)
     expressionRpn *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varexpressionRpn, 12 * count);
+    DB_LoadStream(atStreamStart, varexpressionRpn, 12 * count);
     var = varexpressionRpn;
     for ( i = 0; i < count; ++i )
     {
@@ -5112,7 +5115,7 @@ void __cdecl Load_expressionRpnArray(bool atStreamStart, int count)
 
 void __cdecl Load_ExpressionStatement(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varExpressionStatement, 16);
+    DB_LoadStream(atStreamStart, varExpressionStatement, 16);
     varXString = (const char **)&varExpressionStatement->filename;
     Load_XString(0);
     if ( varExpressionStatement->rpn )
@@ -5132,7 +5135,7 @@ void __cdecl Load_ExpressionStatement(bool atStreamStart)
 
 void __cdecl Load_ScriptCondition(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varScriptCondition, 16);
+    DB_LoadStream(atStreamStart, varScriptCondition, 16);
     if ( varScriptCondition->next )
     {
         varScriptCondition->next = (ScriptCondition *)AllocLoad_FxElemVisStateSample();
@@ -5143,14 +5146,14 @@ void __cdecl Load_ScriptCondition(bool atStreamStart)
 
 void __cdecl Load_ScriptConditionNext(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varScriptConditionNext, 16);
+    DB_LoadStream(atStreamStart, varScriptConditionNext, 16);
     varScriptCondition = varScriptConditionNext;
     Load_ScriptCondition(0);
 }
 
 void __cdecl Load_GenericEventScript(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGenericEventScript, 44);
+    DB_LoadStream(atStreamStart, varGenericEventScript, 44);
     if ( varGenericEventScript->prerequisites )
     {
         varGenericEventScript->prerequisites = (ScriptCondition *)AllocLoad_FxElemVisStateSample();
@@ -5171,14 +5174,14 @@ void __cdecl Load_GenericEventScript(bool atStreamStart)
 
 void __cdecl Load_GenericEventScriptNext(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGenericEventScriptNext, 44);
+    DB_LoadStream(atStreamStart, varGenericEventScriptNext, 44);
     varGenericEventScript = varGenericEventScriptNext;
     Load_GenericEventScript(0);
 }
 
 void __cdecl Load_GenericEventHandler(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGenericEventHandler, 12);
+    DB_LoadStream(atStreamStart, varGenericEventHandler, 12);
     varXString = &varGenericEventHandler->name;
     Load_XString(0);
     if ( varGenericEventHandler->eventScript )
@@ -5197,14 +5200,14 @@ void __cdecl Load_GenericEventHandler(bool atStreamStart)
 
 void __cdecl Load_GenericEventHandlerNext(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGenericEventHandlerNext, 12);
+    DB_LoadStream(atStreamStart, varGenericEventHandlerNext, 12);
     varGenericEventHandler = varGenericEventHandlerNext;
     Load_GenericEventHandler(0);
 }
 
 void __cdecl Load_ItemKeyHandler(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varItemKeyHandler, 12);
+    DB_LoadStream(atStreamStart, varItemKeyHandler, 12);
     if ( varItemKeyHandler->keyScript )
     {
         varItemKeyHandler->keyScript = (GenericEventScript *)AllocLoad_FxElemVisStateSample();
@@ -5221,19 +5224,19 @@ void __cdecl Load_ItemKeyHandler(bool atStreamStart)
 
 void __cdecl Load_ItemKeyHandlerNext(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varItemKeyHandlerNext, 12);
+    DB_LoadStream(atStreamStart, varItemKeyHandlerNext, 12);
     varItemKeyHandler = varItemKeyHandlerNext;
     Load_ItemKeyHandler(0);
 }
 
 void __cdecl Load_editFieldDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vareditFieldDef_t, 36);
+    DB_LoadStream(atStreamStart, vareditFieldDef_t, 36);
 }
 
 void __cdecl Load_editFieldDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vareditFieldDef_ptr, 4);
+    DB_LoadStream(atStreamStart, vareditFieldDef_ptr, 4);
     if ( *vareditFieldDef_ptr )
     {
         *vareditFieldDef_ptr = (editFieldDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5244,7 +5247,7 @@ void __cdecl Load_editFieldDef_ptr(bool atStreamStart)
 
 void __cdecl Load_multiDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varmultiDef_t, 396);
+    DB_LoadStream(atStreamStart, varmultiDef_t, 396);
     varXString = (const char **)varmultiDef_t;
     Load_XStringArray(0, 32);
     varXString = varmultiDef_t->dvarStr;
@@ -5253,7 +5256,7 @@ void __cdecl Load_multiDef_t(bool atStreamStart)
 
 void __cdecl Load_multiDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varmultiDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varmultiDef_ptr, 4);
     if ( *varmultiDef_ptr )
     {
         *varmultiDef_ptr = (multiDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5264,14 +5267,14 @@ void __cdecl Load_multiDef_ptr(bool atStreamStart)
 
 void __cdecl Load_enumDvarDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varenumDvarDef_t, 4);
+    DB_LoadStream(atStreamStart, varenumDvarDef_t, 4);
     varXString = &varenumDvarDef_t->enumDvarName;
     Load_XString(0);
 }
 
 void __cdecl Load_enumDvarDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varenumDvarDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varenumDvarDef_ptr, 4);
     if ( *varenumDvarDef_ptr )
     {
         *varenumDvarDef_ptr = (enumDvarDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5282,7 +5285,7 @@ void __cdecl Load_enumDvarDef_ptr(bool atStreamStart)
 
 void __cdecl Load_MenuCell(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuCell, 12);
+    DB_LoadStream(atStreamStart, varMenuCell, 12);
     if ( varMenuCell->stringValue )
     {
         varMenuCell->stringValue = (char *)AllocLoad_raw_byte();
@@ -5296,7 +5299,7 @@ void __cdecl Load_MenuCellArray(bool atStreamStart, int count)
     MenuCell *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuCell, 12 * count);
+    DB_LoadStream(atStreamStart, varMenuCell, 12 * count);
     var = varMenuCell;
     for ( i = 0; i < count; ++i )
     {
@@ -5308,7 +5311,7 @@ void __cdecl Load_MenuCellArray(bool atStreamStart, int count)
 
 void __cdecl Load_MenuRow(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuRow, 24);
+    DB_LoadStream(atStreamStart, varMenuRow, 24);
     if ( varMenuRow->cells )
     {
         varMenuRow->cells = (MenuCell *)AllocLoad_FxElemVisStateSample();
@@ -5334,7 +5337,7 @@ void __cdecl Load_MenuRowArray(bool atStreamStart, int count)
     MenuRow *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuRow, 24 * count);
+    DB_LoadStream(atStreamStart, varMenuRow, 24 * count);
     var = varMenuRow;
     for ( i = 0; i < count; ++i )
     {
@@ -5346,7 +5349,7 @@ void __cdecl Load_MenuRowArray(bool atStreamStart, int count)
 
 void __cdecl Load_animParamsDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varanimParamsDef_t, 108);
+    DB_LoadStream(atStreamStart, varanimParamsDef_t, 108);
     varXString = &varanimParamsDef_t->name;
     Load_XString(0);
     if ( varanimParamsDef_t->onEvent )
@@ -5359,7 +5362,7 @@ void __cdecl Load_animParamsDef_t(bool atStreamStart)
 
 void __cdecl Load_windowDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varwindowDef_t, 164);
+    DB_LoadStream(atStreamStart, varwindowDef_t, 164);
     varXString = &varwindowDef_t->name;
     Load_XString(0);
     varXString = &varwindowDef_t->group;
@@ -5370,14 +5373,14 @@ void __cdecl Load_windowDef_t(bool atStreamStart)
 
 void __cdecl Load_Window(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varWindow, 164);
+    DB_LoadStream(atStreamStart, varWindow, 164);
     varwindowDef_t = varWindow;
     Load_windowDef_t(0);
 }
 
 void __cdecl Load_animParamsDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varanimParamsDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varanimParamsDef_ptr, 4);
     if ( *varanimParamsDef_ptr )
     {
         *varanimParamsDef_ptr = (animParamsDef_t *)AllocLoad_FxElemVisStateSample();
@@ -5391,7 +5394,7 @@ void __cdecl Load_animParamsDef_ptrArray(bool atStreamStart, int count)
     animParamsDef_t **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varanimParamsDef_ptr, 4 * count);
+    DB_LoadStream(atStreamStart, varanimParamsDef_ptr, 4 * count);
     var = varanimParamsDef_ptr;
     for ( i = 0; i < count; ++i )
     {
@@ -5403,14 +5406,14 @@ void __cdecl Load_animParamsDef_ptrArray(bool atStreamStart, int count)
 
 void __cdecl Load_imageDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varimageDef_t, 16);
+    DB_LoadStream(atStreamStart, varimageDef_t, 16);
     varExpressionStatement = &varimageDef_t->materialExp;
     Load_ExpressionStatement(0);
 }
 
 void __cdecl Load_imageDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varimageDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varimageDef_ptr, 4);
     if ( *varimageDef_ptr )
     {
         *varimageDef_ptr = (imageDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5421,14 +5424,14 @@ void __cdecl Load_imageDef_ptr(bool atStreamStart)
 
 void __cdecl Load_ownerDrawDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varownerDrawDef_t, 16);
+    DB_LoadStream(atStreamStart, varownerDrawDef_t, 16);
     varExpressionStatement = &varownerDrawDef_t->dataExp;
     Load_ExpressionStatement(0);
 }
 
 void __cdecl Load_ownerDrawDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varownerDrawDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varownerDrawDef_ptr, 4);
     if ( *varownerDrawDef_ptr )
     {
         *varownerDrawDef_ptr = (ownerDrawDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5439,7 +5442,7 @@ void __cdecl Load_ownerDrawDef_ptr(bool atStreamStart)
 
 void __cdecl Load_listBoxDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varlistBoxDef_t, 668);
+    DB_LoadStream(atStreamStart, varlistBoxDef_t, 668);
     varMaterialHandle = &varlistBoxDef_t->selectIcon;
     Load_MaterialHandle(0);
     varMaterialHandle = &varlistBoxDef_t->backgroundItemListbox;
@@ -5456,7 +5459,7 @@ void __cdecl Load_listBoxDef_t(bool atStreamStart)
 
 void __cdecl Load_listBoxDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varlistBoxDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varlistBoxDef_ptr, 4);
     if ( *varlistBoxDef_ptr )
     {
         *varlistBoxDef_ptr = (listBoxDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5499,7 +5502,7 @@ void __cdecl Load_focusDefData_t(bool atStreamStart)
 
 void __cdecl Load_focusItemDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varfocusItemDef_t, 24);
+    DB_LoadStream(atStreamStart, varfocusItemDef_t, 24);
     varXString = &varfocusItemDef_t->mouseEnterText;
     Load_XString(0);
     varXString = &varfocusItemDef_t->mouseExitText;
@@ -5520,7 +5523,7 @@ void __cdecl Load_focusItemDef_t(bool atStreamStart)
 
 void __cdecl Load_focusItemDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varfocusItemDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varfocusItemDef_ptr, 4);
     if ( *varfocusItemDef_ptr )
     {
         *varfocusItemDef_ptr = (focusItemDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5531,12 +5534,12 @@ void __cdecl Load_focusItemDef_ptr(bool atStreamStart)
 
 void __cdecl Load_gameMsgDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vargameMsgDef_t, 8);
+    DB_LoadStream(atStreamStart, vargameMsgDef_t, 8);
 }
 
 void __cdecl Load_gameMsgDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vargameMsgDef_ptr, 4);
+    DB_LoadStream(atStreamStart, vargameMsgDef_ptr, 4);
     if ( *vargameMsgDef_ptr )
     {
         *vargameMsgDef_ptr = (gameMsgDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5576,14 +5579,14 @@ void __cdecl Load_textDefData_t(bool atStreamStart)
 
 void __cdecl Load_textExp_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vartextExp_t, 16);
+    DB_LoadStream(atStreamStart, vartextExp_t, 16);
     varExpressionStatement = &vartextExp_t->textExp;
     Load_ExpressionStatement(0);
 }
 
 void __cdecl Load_textDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vartextDef_t, 68);
+    DB_LoadStream(atStreamStart, vartextDef_t, 68);
     varXString = &vartextDef_t->text;
     Load_XString(0);
     if ( vartextDef_t->textExpData )
@@ -5598,7 +5601,7 @@ void __cdecl Load_textDef_t(bool atStreamStart)
 
 void __cdecl Load_textDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)vartextDef_ptr, 4);
+    DB_LoadStream(atStreamStart, vartextDef_ptr, 4);
     if ( *vartextDef_ptr )
     {
         *vartextDef_ptr = (textDef_s *)AllocLoad_FxElemVisStateSample();
@@ -5609,7 +5612,7 @@ void __cdecl Load_textDef_ptr(bool atStreamStart)
 
 void __cdecl Load_rectData_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varrectData_t, 64);
+    DB_LoadStream(atStreamStart, varrectData_t, 64);
     varExpressionStatement = &varrectData_t->rectXExp;
     Load_ExpressionStatement(0);
     varExpressionStatement = &varrectData_t->rectYExp;
@@ -5662,7 +5665,7 @@ void __cdecl Load_itemDefData_t(bool atStreamStart)
 
 void __cdecl Load_UIAnimInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varUIAnimInfo, 236);
+    DB_LoadStream(atStreamStart, varUIAnimInfo, 236);
     if ( varUIAnimInfo->animStates )
     {
         varUIAnimInfo->animStates = (animParamsDef_t **)AllocLoad_FxElemVisStateSample();
@@ -5673,7 +5676,7 @@ void __cdecl Load_UIAnimInfo(bool atStreamStart)
 
 void __cdecl Load_itemDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varitemDef_t, 272);
+    DB_LoadStream(atStreamStart, varitemDef_t, 272);
     varWindow = &varitemDef_t->window;
     Load_Window(0);
     varXString = &varitemDef_t->dvar;
@@ -5715,7 +5718,7 @@ menuDef_t *__cdecl AllocLoad_itemDef_t()
 
 void __cdecl Load_itemDef_ptr(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varitemDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varitemDef_ptr, 4);
     if ( *varitemDef_ptr )
     {
         *varitemDef_ptr = (itemDef_s *)AllocLoad_itemDef_t();
@@ -5729,7 +5732,7 @@ void __cdecl Load_itemDef_ptrArray(bool atStreamStart, int count)
     itemDef_s **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varitemDef_ptr, 4 * count);
+    DB_LoadStream(atStreamStart, varitemDef_ptr, 4 * count);
     var = varitemDef_ptr;
     for ( i = 0; i < count; ++i )
     {
@@ -5741,7 +5744,7 @@ void __cdecl Load_itemDef_ptrArray(bool atStreamStart, int count)
 
 void __cdecl Load_menuDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varmenuDef_t, 400);
+    DB_LoadStream(atStreamStart, varmenuDef_t, 400);
     DB_PushStreamPos(4u);
     varWindow = &varmenuDef_t->window;
     Load_Window(0);
@@ -5783,11 +5786,11 @@ void __cdecl Load_menuDef_ptr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varmenuDef_ptr, 4);
+    DB_LoadStream(atStreamStart, varmenuDef_ptr, 4);
     DB_PushStreamPos(0);
     if ( *varmenuDef_ptr )
     {
-        value = (unsigned int)*varmenuDef_ptr;
+        value = (unsigned int)(uintptr_t)*varmenuDef_ptr; // the follow / insert marker survives in the low 32 bits
         if ( *varmenuDef_ptr == (menuDef_t *)-1 || value == -2 )
         {
             *varmenuDef_ptr = AllocLoad_itemDef_t();
@@ -5814,7 +5817,7 @@ void __cdecl Load_menuDef_ptrArray(bool atStreamStart, int count)
     menuDef_t **var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varmenuDef_ptr, 4 * count);
+    DB_LoadStream(atStreamStart, varmenuDef_ptr, 4 * count);
     var = varmenuDef_ptr;
     for ( i = 0; i < count; ++i )
     {
@@ -5826,7 +5829,7 @@ void __cdecl Load_menuDef_ptrArray(bool atStreamStart, int count)
 
 void __cdecl Load_MenuList(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuList, 12);
+    DB_LoadStream(atStreamStart, varMenuList, 12);
     DB_PushStreamPos(4u);
     varXString = &varMenuList->name;
     Load_XString(0);
@@ -5844,11 +5847,11 @@ void __cdecl Load_MenuListPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMenuListPtr, 4);
+    DB_LoadStream(atStreamStart, varMenuListPtr, 4);
     DB_PushStreamPos(0);
     if ( *varMenuListPtr )
     {
-        value = (unsigned int)*varMenuListPtr;
+        value = (unsigned int)(uintptr_t)*varMenuListPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varMenuListPtr == (MenuList *)-1 || value == -2 )
         {
             *varMenuListPtr = (MenuList *)AllocLoad_FxElemVisStateSample();
@@ -6081,7 +6084,7 @@ void __cdecl Mark_MenuListPtr()
 
 void __cdecl Load_LocalizeEntry(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varLocalizeEntry, 8);
+    DB_LoadStream(atStreamStart, varLocalizeEntry, 8);
     DB_PushStreamPos(4u);
     varXString = &varLocalizeEntry->value;
     Load_XString(0);
@@ -6095,11 +6098,11 @@ void __cdecl Load_LocalizeEntryPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varLocalizeEntryPtr, 4);
+    DB_LoadStream(atStreamStart, varLocalizeEntryPtr, 4);
     DB_PushStreamPos(0);
     if ( *varLocalizeEntryPtr )
     {
-        value = (unsigned int)*varLocalizeEntryPtr;
+        value = (unsigned int)(uintptr_t)*varLocalizeEntryPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varLocalizeEntryPtr == (LocalizeEntry *)-1 || value == -2 )
         {
             *varLocalizeEntryPtr = (LocalizeEntry *)AllocLoad_FxElemVisStateSample();
@@ -6132,7 +6135,7 @@ void __cdecl Mark_LocalizeEntryPtr()
 
 void __cdecl Load_FxImpactEntry(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxImpactEntry, 140);
+    DB_LoadStream(atStreamStart, varFxImpactEntry, 140);
     varFxEffectDefHandle = (const FxEffectDef **)varFxImpactEntry;
     Load_FxEffectDefHandleArray(0, 31);
     varFxEffectDefHandle = varFxImpactEntry->flesh;
@@ -6144,7 +6147,7 @@ void __cdecl Load_FxImpactEntryArray(bool atStreamStart, int count)
     FxImpactEntry *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxImpactEntry, 140 * count);
+    DB_LoadStream(atStreamStart, varFxImpactEntry, 140 * count);
     var = varFxImpactEntry;
     for ( i = 0; i < count; ++i )
     {
@@ -6156,7 +6159,7 @@ void __cdecl Load_FxImpactEntryArray(bool atStreamStart, int count)
 
 void __cdecl Load_FxImpactTable(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxImpactTable, 8);
+    DB_LoadStream(atStreamStart, varFxImpactTable, 8);
     DB_PushStreamPos(4u);
     varXString = &varFxImpactTable->name;
     Load_XString(0);
@@ -6174,11 +6177,11 @@ void __cdecl Load_FxImpactTablePtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFxImpactTablePtr, 4);
+    DB_LoadStream(atStreamStart, varFxImpactTablePtr, 4);
     DB_PushStreamPos(0);
     if ( *varFxImpactTablePtr )
     {
-        value = (unsigned int)*varFxImpactTablePtr;
+        value = (unsigned int)(uintptr_t)*varFxImpactTablePtr; // the follow / insert marker survives in the low 32 bits
         if ( *varFxImpactTablePtr == (FxImpactTable *)-1 || value == -2 )
         {
             *varFxImpactTablePtr = (FxImpactTable *)AllocLoad_FxElemVisStateSample();
@@ -6243,7 +6246,7 @@ void __cdecl Mark_FxImpactTablePtr()
 
 void __cdecl Load_DestructibleStage(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructibleStage, 48);
+    DB_LoadStream(atStreamStart, varDestructibleStage, 48);
     varScriptString = &varDestructibleStage->showBone;
     Load_ScriptString(0);
     varFxEffectDefHandle = &varDestructibleStage->breakEffect;
@@ -6265,7 +6268,7 @@ void __cdecl Load_DestructibleStageArray(bool atStreamStart, int count)
     DestructibleStage *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructibleStage, 48 * count);
+    DB_LoadStream(atStreamStart, varDestructibleStage, 48 * count);
     var = varDestructibleStage;
     for ( i = 0; i < count; ++i )
     {
@@ -6277,7 +6280,7 @@ void __cdecl Load_DestructibleStageArray(bool atStreamStart, int count)
 
 void __cdecl Load_DestructiblePiece(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructiblePiece, 312);
+    DB_LoadStream(atStreamStart, varDestructiblePiece, 312);
     varDestructibleStage = (DestructibleStage *)varDestructiblePiece;
     Load_DestructibleStageArray(0, 5);
     varPhysConstraintsPtr = &varDestructiblePiece->physConstraints;
@@ -6297,7 +6300,7 @@ void __cdecl Load_DestructiblePieceArray(bool atStreamStart, int count)
     DestructiblePiece *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructiblePiece, 312 * count);
+    DB_LoadStream(atStreamStart, varDestructiblePiece, 312 * count);
     var = varDestructiblePiece;
     for ( i = 0; i < count; ++i )
     {
@@ -6309,7 +6312,7 @@ void __cdecl Load_DestructiblePieceArray(bool atStreamStart, int count)
 
 void __cdecl Load_DestructibleDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructibleDef, 24);
+    DB_LoadStream(atStreamStart, varDestructibleDef, 24);
     DB_PushStreamPos(4u);
     varXString = &varDestructibleDef->name;
     Load_XString(0);
@@ -6331,11 +6334,11 @@ void __cdecl Load_DestructibleDefPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varDestructibleDefPtr, 4);
+    DB_LoadStream(atStreamStart, varDestructibleDefPtr, 4);
     DB_PushStreamPos(0);
     if ( *varDestructibleDefPtr )
     {
-        value = (unsigned int)*varDestructibleDefPtr;
+        value = (unsigned int)(uintptr_t)*varDestructibleDefPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varDestructibleDefPtr == (DestructibleDef *)-1 || value == -2 )
         {
             *varDestructibleDefPtr = (DestructibleDef *)AllocLoad_FxElemVisStateSample();
@@ -6434,7 +6437,7 @@ void __cdecl Mark_DestructibleDefPtr()
 
 void __cdecl Load_flameTable(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varflameTable, 476);
+    DB_LoadStream(atStreamStart, varflameTable, 476);
     varXString = &varflameTable->name;
     Load_XString(0);
     varMaterialHandle = &varflameTable->fire;
@@ -6468,24 +6471,32 @@ XAsset *__cdecl AllocLoad_FxElemVisStateSample()
     return (XAsset *)DB_AllocStreamPos(3);
 }
 
+static constexpr int weaponModelCount = 16;
+
+static void Load_WeaponModels(XModel **&models)
+{
+    if (!models)
+        return;
+    if (models == (XModel **)-1)
+    {
+        models = (XModel **)AllocLoad_FxElemVisStateSample();
+        varXModelPtr = models;
+        Load_XModelPtrArray(1, weaponModelCount);
+        return;
+    }
+    static XModel *emptyModels[weaponModelCount] = {};
+    const unsigned int offset = (unsigned int)(uintptr_t)models;
+    models = static_cast<XModel **>(DB_ZoneOffsetToPointerArray(offset, weaponModelCount, emptyModels));
+    if (!models)
+        Com_Error(ERR_DROP, "invalid weapon model array at fastfile offset 0x%08x", offset);
+}
+
 void __cdecl Load_WeaponDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varWeaponDef, 2056);
+    DB_LoadStream(atStreamStart, varWeaponDef, 2056);
     varXString = &varWeaponDef->szOverlayName;
     Load_XString(0);
-    if ( varWeaponDef->gunXModel )
-    {
-        if ( varWeaponDef->gunXModel == (XModel **)-1 )
-        {
-            varWeaponDef->gunXModel = (XModel **)AllocLoad_FxElemVisStateSample();
-            varXModelPtr = varWeaponDef->gunXModel;
-            Load_XModelPtrArray(1, 16);
-        }
-        else
-        {
-            DB_ConvertOffsetToPointer((unsigned int *)&varWeaponDef->gunXModel);
-        }
-    }
+    Load_WeaponModels(varWeaponDef->gunXModel);
     varXModelPtr = &varWeaponDef->handXModel;
     Load_XModelPtr(0);
     varXString = &varWeaponDef->szModeName;
@@ -6677,19 +6688,7 @@ void __cdecl Load_WeaponDef(bool atStreamStart)
     Load_MaterialHandle(0);
     varMaterialHandle = &varWeaponDef->reticleSide;
     Load_MaterialHandle(0);
-    if ( varWeaponDef->worldModel )
-    {
-        if ( varWeaponDef->worldModel == (XModel **)-1 )
-        {
-            varWeaponDef->worldModel = (XModel **)AllocLoad_FxElemVisStateSample();
-            varXModelPtr = varWeaponDef->worldModel;
-            Load_XModelPtrArray(1, 16);
-        }
-        else
-        {
-            DB_ConvertOffsetToPointer((unsigned int *)&varWeaponDef->worldModel);
-        }
-    }
+    Load_WeaponModels(varWeaponDef->worldModel);
     varXModelPtr = &varWeaponDef->worldClipModel;
     Load_XModelPtr(0);
     varXModelPtr = &varWeaponDef->rocketModel;
@@ -6901,7 +6900,7 @@ void __cdecl Load_WeaponDef(bool atStreamStart)
 
 void __cdecl Load_WeaponVariantDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varWeaponVariantDef, 228);
+    DB_LoadStream(atStreamStart, varWeaponVariantDef, 228);
     DB_PushStreamPos(4u);
     varXString = &varWeaponVariantDef->szInternalName;
     Load_XString(0);
@@ -6966,11 +6965,11 @@ void __cdecl Load_WeaponVariantDefPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varWeaponVariantDefPtr, 4);
+    DB_LoadStream(atStreamStart, varWeaponVariantDefPtr, 4);
     DB_PushStreamPos(0);
     if ( *varWeaponVariantDefPtr )
     {
-        value = (unsigned int)*varWeaponVariantDefPtr;
+        value = (unsigned int)(uintptr_t)*varWeaponVariantDefPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varWeaponVariantDefPtr == (WeaponVariantDef *)-1 || value == -2 )
         {
             *varWeaponVariantDefPtr = (WeaponVariantDef *)AllocLoad_FxElemVisStateSample();
@@ -7017,7 +7016,7 @@ void __cdecl Mark_WeaponDef()
     if ( varWeaponDef->gunXModel )
     {
         varXModelPtr = varWeaponDef->gunXModel;
-        Mark_XModelPtrArray(16);
+        Mark_XModelPtrArray(weaponModelCount);
     }
     varXModelPtr = &varWeaponDef->handXModel;
     Mark_XModelPtr();
@@ -7050,7 +7049,7 @@ void __cdecl Mark_WeaponDef()
     if ( varWeaponDef->worldModel )
     {
         varXModelPtr = varWeaponDef->worldModel;
-        Mark_XModelPtrArray(16);
+        Mark_XModelPtrArray(weaponModelCount);
     }
     varXModelPtr = &varWeaponDef->worldClipModel;
     Mark_XModelPtr();
@@ -7136,7 +7135,7 @@ void __cdecl Mark_WeaponVariantDefPtr()
 
 void __cdecl Load_EmblemIcon(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemIcon, 40);
+    DB_LoadStream(atStreamStart, varEmblemIcon, 40);
     varGfxImagePtr = &varEmblemIcon->image;
     Load_GfxImagePtr(0);
     varXString = &varEmblemIcon->description;
@@ -7148,7 +7147,7 @@ void __cdecl Load_EmblemIconArray(bool atStreamStart, int count)
     EmblemIcon *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemIcon, 40 * count);
+    DB_LoadStream(atStreamStart, varEmblemIcon, 40 * count);
     var = varEmblemIcon;
     for ( i = 0; i < count; ++i )
     {
@@ -7160,7 +7159,7 @@ void __cdecl Load_EmblemIconArray(bool atStreamStart, int count)
 
 void __cdecl Load_EmblemBackground(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemBackground, 24);
+    DB_LoadStream(atStreamStart, varEmblemBackground, 24);
     varMaterialHandle = &varEmblemBackground->material;
     Load_MaterialHandle(0);
     varXString = &varEmblemBackground->description;
@@ -7172,7 +7171,7 @@ void __cdecl Load_EmblemBackgroundArray(bool atStreamStart, int count)
     EmblemBackground *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemBackground, 24 * count);
+    DB_LoadStream(atStreamStart, varEmblemBackground, 24 * count);
     var = varEmblemBackground;
     for ( i = 0; i < count; ++i )
     {
@@ -7184,12 +7183,12 @@ void __cdecl Load_EmblemBackgroundArray(bool atStreamStart, int count)
 
 void __cdecl Load_EmblemLayerArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemLayer, 12 * count);
+    DB_LoadStream(atStreamStart, varEmblemLayer, 12 * count);
 }
 
 void __cdecl Load_EmblemCategory(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemCategory, 8);
+    DB_LoadStream(atStreamStart, varEmblemCategory, 8);
     varXString = &varEmblemCategory->name;
     Load_XString(0);
     varXString = &varEmblemCategory->description;
@@ -7201,7 +7200,7 @@ void __cdecl Load_EmblemCategoryArray(bool atStreamStart, int count)
     EmblemCategory *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemCategory, 8 * count);
+    DB_LoadStream(atStreamStart, varEmblemCategory, 8 * count);
     var = varEmblemCategory;
     for ( i = 0; i < count; ++i )
     {
@@ -7213,7 +7212,7 @@ void __cdecl Load_EmblemCategoryArray(bool atStreamStart, int count)
 
 void __cdecl Load_EmblemSet(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemSet, 44);
+    DB_LoadStream(atStreamStart, varEmblemSet, 44);
     DB_PushStreamPos(4u);
     if ( varEmblemSet->layers )
     {
@@ -7253,11 +7252,11 @@ void __cdecl Load_EmblemSetPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varEmblemSetPtr, 4);
+    DB_LoadStream(atStreamStart, varEmblemSetPtr, 4);
     DB_PushStreamPos(0);
     if ( *varEmblemSetPtr )
     {
-        value = (unsigned int)*varEmblemSetPtr;
+        value = (unsigned int)(uintptr_t)*varEmblemSetPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varEmblemSetPtr == (EmblemSet *)-1 || value == -2 )
         {
             *varEmblemSetPtr = (EmblemSet *)AllocLoad_FxElemVisStateSample();
@@ -7345,7 +7344,7 @@ void __cdecl Mark_EmblemSetPtr()
 
 void __cdecl Load_RawFile(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varRawFile, 12);
+    DB_LoadStream(atStreamStart, varRawFile, 12);
     DB_PushStreamPos(4u);
     varXString = &varRawFile->name;
     Load_XString(0);
@@ -7363,11 +7362,11 @@ void __cdecl Load_RawFilePtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varRawFilePtr, 4);
+    DB_LoadStream(atStreamStart, varRawFilePtr, 4);
     DB_PushStreamPos(0);
     if ( *varRawFilePtr )
     {
-        value = (unsigned int)*varRawFilePtr;
+        value = (unsigned int)(uintptr_t)*varRawFilePtr; // the follow / insert marker survives in the low 32 bits
         if ( *varRawFilePtr == (RawFile *)-1 || value == -2 )
         {
             *varRawFilePtr = (RawFile *)AllocLoad_FxElemVisStateSample();
@@ -7400,7 +7399,7 @@ void __cdecl Mark_RawFilePtr()
 
 void __cdecl Load_XGlobals(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXGlobals, 40);
+    DB_LoadStream(atStreamStart, varXGlobals, 40);
     DB_PushStreamPos(4u);
     varXString = &varXGlobals->name;
     Load_XString(0);
@@ -7412,11 +7411,11 @@ void __cdecl Load_XGlobalsPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXGlobalsPtr, 4);
+    DB_LoadStream(atStreamStart, varXGlobalsPtr, 4);
     DB_PushStreamPos(0);
     if ( *varXGlobalsPtr )
     {
-        value = (unsigned int)*varXGlobalsPtr;
+        value = (unsigned int)(uintptr_t)*varXGlobalsPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varXGlobalsPtr == (XGlobals *)-1 || value == -2 )
         {
             *varXGlobalsPtr = (XGlobals *)AllocLoad_FxElemVisStateSample();
@@ -7449,7 +7448,7 @@ void __cdecl Mark_XGlobalsPtr()
 
 void __cdecl Load_StringTableCell(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStringTableCell, 8);
+    DB_LoadStream(atStreamStart, varStringTableCell, 8);
     varXString = &varStringTableCell->string;
     Load_XString(0);
 }
@@ -7459,7 +7458,7 @@ void __cdecl Load_StringTableCellArray(bool atStreamStart, int count)
     StringTableCell *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStringTableCell, 8 * count);
+    DB_LoadStream(atStreamStart, varStringTableCell, 8 * count);
     var = varStringTableCell;
     for ( i = 0; i < count; ++i )
     {
@@ -7471,7 +7470,7 @@ void __cdecl Load_StringTableCellArray(bool atStreamStart, int count)
 
 void __cdecl Load_StringTable(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStringTable, sizeof(StringTable));
+    DB_LoadStream(atStreamStart, varStringTable, DbLayoutOf<StringTable>::size32);
     DB_PushStreamPos(4u);
     varXString = &varStringTable->name;
     Load_XString(0);
@@ -7495,11 +7494,11 @@ void __cdecl Load_StringTablePtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStringTablePtr, 4);
+    DB_LoadStream(atStreamStart, varStringTablePtr, 4);
     DB_PushStreamPos(0);
     if ( *varStringTablePtr )
     {
-        value = (unsigned int)*varStringTablePtr;
+        value = (unsigned int)(uintptr_t)*varStringTablePtr; // the follow / insert marker survives in the low 32 bits
         if ( *varStringTablePtr == (StringTable *)-1 || value == -2 )
         {
             *varStringTablePtr = (StringTable *)AllocLoad_FxElemVisStateSample();
@@ -7532,7 +7531,7 @@ void __cdecl Mark_StringTablePtr()
 
 void __cdecl Load_ddlMemberDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlMemberDef_t, 48);
+    DB_LoadStream(atStreamStart, varddlMemberDef_t, 48);
     varXString = &varddlMemberDef_t->name;
     Load_XString(0);
 }
@@ -7542,7 +7541,7 @@ void __cdecl Load_ddlMemberDef_tArray(bool atStreamStart, int count)
     ddlMemberDef_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlMemberDef_t, 48 * count);
+    DB_LoadStream(atStreamStart, varddlMemberDef_t, 48 * count);
     var = varddlMemberDef_t;
     for ( i = 0; i < count; ++i )
     {
@@ -7554,7 +7553,7 @@ void __cdecl Load_ddlMemberDef_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_ddlStructDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlStructDef_t, 16);
+    DB_LoadStream(atStreamStart, varddlStructDef_t, 16);
     varXString = &varddlStructDef_t->name;
     Load_XString(0);
     if ( varddlStructDef_t->members )
@@ -7570,7 +7569,7 @@ void __cdecl Load_ddlStructDef_tArray(bool atStreamStart, int count)
     ddlStructDef_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlStructDef_t, 16 * count);
+    DB_LoadStream(atStreamStart, varddlStructDef_t, 16 * count);
     var = varddlStructDef_t;
     for ( i = 0; i < count; ++i )
     {
@@ -7582,7 +7581,7 @@ void __cdecl Load_ddlStructDef_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_ddlEnumDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlEnumDef_t, 12);
+    DB_LoadStream(atStreamStart, varddlEnumDef_t, 12);
     varXString = &varddlEnumDef_t->name;
     Load_XString(0);
     if ( varddlEnumDef_t->members )
@@ -7598,7 +7597,7 @@ void __cdecl Load_ddlEnumDef_tArray(bool atStreamStart, int count)
     ddlEnumDef_t *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlEnumDef_t, 12 * count);
+    DB_LoadStream(atStreamStart, varddlEnumDef_t, 12 * count);
     var = varddlEnumDef_t;
     for ( i = 0; i < count; ++i )
     {
@@ -7610,7 +7609,7 @@ void __cdecl Load_ddlEnumDef_tArray(bool atStreamStart, int count)
 
 void __cdecl Load_ddlDef_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlDef_t, 28);
+    DB_LoadStream(atStreamStart, varddlDef_t, 28);
     if ( varddlDef_t->structList )
     {
         varddlDef_t->structList = (ddlStructDef_t *)AllocLoad_FxElemVisStateSample();
@@ -7633,14 +7632,14 @@ void __cdecl Load_ddlDef_t(bool atStreamStart)
 
 void __cdecl Load_ddlDefNext(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlDefNext, 28);
+    DB_LoadStream(atStreamStart, varddlDefNext, 28);
     varddlDef_t = varddlDefNext;
     Load_ddlDef_t(0);
 }
 
 void __cdecl Load_ddlRoot_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlRoot_t, 8);
+    DB_LoadStream(atStreamStart, varddlRoot_t, 8);
     DB_PushStreamPos(4u);
     varXString = &varddlRoot_t->name;
     Load_XString(0);
@@ -7658,11 +7657,11 @@ void __cdecl Load_ddlRoot_ptr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varddlRoot_ptr, 4);
+    DB_LoadStream(atStreamStart, varddlRoot_ptr, 4);
     DB_PushStreamPos(0);
     if ( *varddlRoot_ptr )
     {
-        value = (unsigned int)*varddlRoot_ptr;
+        value = (unsigned int)(uintptr_t)*varddlRoot_ptr; // the follow / insert marker survives in the low 32 bits
         if ( *varddlRoot_ptr == (ddlRoot_t *)-1 || value == -2 )
         {
             *varddlRoot_ptr = (ddlRoot_t *)AllocLoad_FxElemVisStateSample();
@@ -7695,7 +7694,7 @@ void __cdecl Mark_ddlRoot_ptr()
 
 void __cdecl Load_GfxStaticModelDrawInst(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxStaticModelDrawInst, 76);
+    DB_LoadStream(atStreamStart, varGfxStaticModelDrawInst, 76);
     varXModelPtr = &varGfxStaticModelDrawInst->model;
     Load_XModelPtr(0);
 }
@@ -7705,7 +7704,7 @@ void __cdecl Load_GfxStaticModelDrawInstArray(bool atStreamStart, int count)
     GfxStaticModelDrawInst *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxStaticModelDrawInst, 76 * count);
+    DB_LoadStream(atStreamStart, varGfxStaticModelDrawInst, 76 * count);
     var = varGfxStaticModelDrawInst;
     for ( i = 0; i < count; ++i )
     {
@@ -7717,7 +7716,7 @@ void __cdecl Load_GfxStaticModelDrawInstArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxStaticModelInstArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxStaticModelInst, 40 * count);
+    DB_LoadStream(atStreamStart, varGfxStaticModelInst, 40 * count);
 }
 
 void __cdecl Mark_GfxStaticModelDrawInst()
@@ -7742,7 +7741,7 @@ void __cdecl Mark_GfxStaticModelDrawInstArray(int count)
 
 void __cdecl Load_sunflare_t(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varsunflare_t, 96);
+    DB_LoadStream(atStreamStart, varsunflare_t, 96);
     varMaterialHandle = &varsunflare_t->spriteMaterial;
     Load_MaterialHandle(0);
     varMaterialHandle = &varsunflare_t->flareMaterial;
@@ -7759,12 +7758,12 @@ void __cdecl Mark_sunflare_t()
 
 void __cdecl Load_GfxReflectionProbeVolumeDataArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxReflectionProbeVolumeData, 96 * count);
+    DB_LoadStream(atStreamStart, varGfxReflectionProbeVolumeData, 96 * count);
 }
 
 void __cdecl Load_GfxReflectionProbe(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxReflectionProbe, 24);
+    DB_LoadStream(atStreamStart, varGfxReflectionProbe, 24);
     varGfxImagePtr = &varGfxReflectionProbe->reflectionImage;
     Load_GfxImagePtr(0);
     if ( varGfxReflectionProbe->probeVolumes )
@@ -7780,7 +7779,7 @@ void __cdecl Load_GfxReflectionProbeArray(bool atStreamStart, int count)
     GfxReflectionProbe *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxReflectionProbe, 24 * count);
+    DB_LoadStream(atStreamStart, varGfxReflectionProbe, 24 * count);
     var = varGfxReflectionProbe;
     for ( i = 0; i < count; ++i )
     {
@@ -7812,17 +7811,17 @@ void __cdecl Mark_GfxReflectionProbeArray(int count)
 
 void __cdecl Load_OccluderArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varOccluder, 68 * count);
+    DB_LoadStream(atStreamStart, varOccluder, 68 * count);
 }
 
 void __cdecl Load_StaticModelIndexArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varStaticModelIndex, 2 * count);
+    DB_LoadStream(atStreamStart, varStaticModelIndex, 2 * count);
 }
 
 void __cdecl Load_GfxAabbTree(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxAabbTree, 40);
+    DB_LoadStream(atStreamStart, varGfxAabbTree, 40);
     if ( varGfxAabbTree->smodelIndexes )
     {
         if ( varGfxAabbTree->smodelIndexes == (unsigned __int16 *)-1 )
@@ -7843,19 +7842,27 @@ void __cdecl Load_GfxAabbTreeArray(bool atStreamStart, int count)
     GfxAabbTree *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxAabbTree, 40 * count);
+    DB_LoadStream(atStreamStart, varGfxAabbTree, 40 * count);
     var = varGfxAabbTree;
     for ( i = 0; i < count; ++i )
     {
         varGfxAabbTree = var;
         Load_GfxAabbTree(0);
+        // childrenOffset is a byte distance from this node to its children, which sit later in the same array. On disk the
+        // nodes are 40 bytes apart; the expanded array has sizeof(GfxAabbTree) between them, so the distance is rescaled.
+        if ( var->childCount )
+        {
+            if ( var->childrenOffset % 40 != 0 )
+                Com_Error(ERR_DROP, "Bad GfxAabbTree child offset %i", var->childrenOffset);
+            var->childrenOffset = (int)(var->childrenOffset / 40 * (int)sizeof(GfxAabbTree));
+        }
         ++var;
     }
 }
 
 void __cdecl Load_GfxCell(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxCell, 56);
+    DB_LoadStream(atStreamStart, varGfxCell, 56);
     if ( varGfxCell->aabbTree )
     {
         varGfxCell->aabbTree = (GfxAabbTree *)AllocLoad_FxElemVisStateSample();
@@ -7887,7 +7894,7 @@ void __cdecl Load_GfxCellArray(bool atStreamStart, int count)
     GfxCell *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxCell, 56 * count);
+    DB_LoadStream(atStreamStart, varGfxCell, 56 * count);
     var = varGfxCell;
     for ( i = 0; i < count; ++i )
     {
@@ -7899,7 +7906,7 @@ void __cdecl Load_GfxCellArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxPortal(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxPortal, 68);
+    DB_LoadStream(atStreamStart, varGfxPortal, 68);
     if ( varGfxPortal->cell )
     {
         if ( varGfxPortal->cell == (GfxCell *)-1 )
@@ -7926,7 +7933,7 @@ void __cdecl Load_GfxPortalArray(bool atStreamStart, int count)
     GfxPortal *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxPortal, 68 * count);
+    DB_LoadStream(atStreamStart, varGfxPortal, 68 * count);
     var = varGfxPortal;
     for ( i = 0; i < count; ++i )
     {
@@ -7938,22 +7945,22 @@ void __cdecl Load_GfxPortalArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxCullGroupArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxCullGroup, 32 * count);
+    DB_LoadStream(atStreamStart, varGfxCullGroup, 32 * count);
 }
 
 void __cdecl Load_GfxLightGridEntryArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightGridEntry, 4 * count);
+    DB_LoadStream(atStreamStart, varGfxLightGridEntry, 4 * count);
 }
 
 void __cdecl Load_GfxCompressedLightGridColorsArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxCompressedLightGridColors, 168 * count);
+    DB_LoadStream(atStreamStart, varGfxCompressedLightGridColors, 168 * count);
 }
 
 void __cdecl Load_MaterialMemory(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialMemory, 8);
+    DB_LoadStream(atStreamStart, varMaterialMemory, 8);
     varMaterialHandle = &varMaterialMemory->material;
     Load_MaterialHandle(0);
 }
@@ -7963,7 +7970,7 @@ void __cdecl Load_MaterialMemoryArray(bool atStreamStart, int count)
     MaterialMemory *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varMaterialMemory, 8 * count);
+    DB_LoadStream(atStreamStart, varMaterialMemory, 8 * count);
     var = varMaterialMemory;
     for ( i = 0; i < count; ++i )
     {
@@ -7975,7 +7982,7 @@ void __cdecl Load_MaterialMemoryArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxWorldVertexData(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldVertexData, 8);
+    DB_LoadStream(atStreamStart, varGfxWorldVertexData, 8);
     if ( varGfxWorldVertexData->vertices )
     {
         varGfxWorldVertexData->vertices = (GfxWorldVertex *)AllocLoad_FxElemVisStateSample();
@@ -7992,7 +7999,7 @@ void __cdecl Load_GfxWorldVertexData(bool atStreamStart)
 
 void __cdecl Load_GfxWorldVertexLayerData(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldVertexLayerData, 8);
+    DB_LoadStream(atStreamStart, varGfxWorldVertexLayerData, 8);
     if ( varGfxWorldVertexLayerData->data )
     {
         varGfxWorldVertexLayerData->data = (unsigned __int8 *)AllocLoad_raw_byte();
@@ -8014,7 +8021,7 @@ void __cdecl Load_aligned_byte_pointerArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxLightGrid(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightGrid, 56);
+    DB_LoadStream(atStreamStart, varGfxLightGrid, 56);
     if ( varGfxLightGrid->rowDataStart )
     {
         varGfxLightGrid->rowDataStart = (unsigned __int16 *)AllocLoad_XBlendInfo();
@@ -8045,12 +8052,12 @@ void __cdecl Load_GfxLightGrid(bool atStreamStart)
 
 void __cdecl Load_GfxStreamingAabbTreeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxStreamingAabbTree, 32 * count);
+    DB_LoadStream(atStreamStart, varGfxStreamingAabbTree, 32 * count);
 }
 
 void __cdecl Load_GfxWorldStreamInfo(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldStreamInfo, 16);
+    DB_LoadStream(atStreamStart, varGfxWorldStreamInfo, 16);
     if ( varGfxWorldStreamInfo->aabbTrees )
     {
         varGfxWorldStreamInfo->aabbTrees = (GfxStreamingAabbTree *)AllocLoad_FxElemVisStateSample();
@@ -8067,22 +8074,22 @@ void __cdecl Load_GfxWorldStreamInfo(bool atStreamStart)
 
 void __cdecl Load_GfxSceneDynModelArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxSceneDynModel, 6 * count);
+    DB_LoadStream(atStreamStart, varGfxSceneDynModel, 6 * count);
 }
 
 void __cdecl Load_GfxSceneDynBrushArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxSceneDynBrush, 4 * count);
+    DB_LoadStream(atStreamStart, varGfxSceneDynBrush, 4 * count);
 }
 
 void __cdecl Load_GfxDrawSurfArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxDrawSurf, 8 * count);
+    DB_LoadStream(atStreamStart, varGfxDrawSurf, 8 * count);
 }
 
 void __cdecl Load_GfxShadowGeometry(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxShadowGeometry, 12);
+    DB_LoadStream(atStreamStart, varGfxShadowGeometry, 12);
     if ( varGfxShadowGeometry->sortedSurfIndex )
     {
         varGfxShadowGeometry->sortedSurfIndex = (unsigned __int16 *)AllocLoad_XBlendInfo();
@@ -8102,7 +8109,7 @@ void __cdecl Load_GfxShadowGeometryArray(bool atStreamStart, int count)
     GfxShadowGeometry *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxShadowGeometry, 12 * count);
+    DB_LoadStream(atStreamStart, varGfxShadowGeometry, 12 * count);
     var = varGfxShadowGeometry;
     for ( i = 0; i < count; ++i )
     {
@@ -8114,7 +8121,7 @@ void __cdecl Load_GfxShadowGeometryArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxWaterBuffer(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWaterBuffer, 8);
+    DB_LoadStream(atStreamStart, varGfxWaterBuffer, 8);
     if ( varGfxWaterBuffer->buffer )
     {
         varGfxWaterBuffer->buffer = (float (*)[4])AllocLoad_FxElemVisStateSample();
@@ -8128,7 +8135,7 @@ void __cdecl Load_GfxWaterBufferArray(bool atStreamStart, int count)
     GfxWaterBuffer *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWaterBuffer, 8 * count);
+    DB_LoadStream(atStreamStart, varGfxWaterBuffer, 8 * count);
     var = varGfxWaterBuffer;
     for ( i = 0; i < count; ++i )
     {
@@ -8140,42 +8147,42 @@ void __cdecl Load_GfxWaterBufferArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxWorldLodChainArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldLodChain, 24 * count);
+    DB_LoadStream(atStreamStart, varGfxWorldLodChain, 24 * count);
 }
 
 void __cdecl Load_GfxWorldLodInfoArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldLodInfo, 12 * count);
+    DB_LoadStream(atStreamStart, varGfxWorldLodInfo, 12 * count);
 }
 
 void __cdecl Load_GfxLightCoronaArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightCorona, 32 * count);
+    DB_LoadStream(atStreamStart, varGfxLightCorona, 32 * count);
 }
 
 void __cdecl Load_GfxShadowMapVolumeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxShadowMapVolume, 16 * count);
+    DB_LoadStream(atStreamStart, varGfxShadowMapVolume, 16 * count);
 }
 
 void __cdecl Load_GfxExposureVolumeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxExposureVolume, 24 * count);
+    DB_LoadStream(atStreamStart, varGfxExposureVolume, 24 * count);
 }
 
 void __cdecl Load_GfxVolumePlaneArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxVolumePlane, 16 * count);
+    DB_LoadStream(atStreamStart, varGfxVolumePlane, 16 * count);
 }
 
 void __cdecl Load_GfxLightRegionAxisArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightRegionAxis, 20 * count);
+    DB_LoadStream(atStreamStart, varGfxLightRegionAxis, 20 * count);
 }
 
 void __cdecl Load_GfxLightRegionHull(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightRegionHull, 80);
+    DB_LoadStream(atStreamStart, varGfxLightRegionHull, 80);
     if ( varGfxLightRegionHull->axis )
     {
         varGfxLightRegionHull->axis = (GfxLightRegionAxis *)AllocLoad_FxElemVisStateSample();
@@ -8189,7 +8196,7 @@ void __cdecl Load_GfxLightRegionHullArray(bool atStreamStart, int count)
     GfxLightRegionHull *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightRegionHull, 80 * count);
+    DB_LoadStream(atStreamStart, varGfxLightRegionHull, 80 * count);
     var = varGfxLightRegionHull;
     for ( i = 0; i < count; ++i )
     {
@@ -8201,7 +8208,7 @@ void __cdecl Load_GfxLightRegionHullArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxLightRegion(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightRegion, 8);
+    DB_LoadStream(atStreamStart, varGfxLightRegion, 8);
     if ( varGfxLightRegion->hulls )
     {
         varGfxLightRegion->hulls = (GfxLightRegionHull *)AllocLoad_FxElemVisStateSample();
@@ -8215,7 +8222,7 @@ void __cdecl Load_GfxLightRegionArray(bool atStreamStart, int count)
     GfxLightRegion *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxLightRegion, 8 * count);
+    DB_LoadStream(atStreamStart, varGfxLightRegion, 8 * count);
     var = varGfxLightRegion;
     for ( i = 0; i < count; ++i )
     {
@@ -8227,7 +8234,7 @@ void __cdecl Load_GfxLightRegionArray(bool atStreamStart, int count)
 
 void __cdecl Load_GfxWorldDpvsDynamic(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldDpvsDynamic, 48);
+    DB_LoadStream(atStreamStart, varGfxWorldDpvsDynamic, 48);
     DB_PushStreamPos(1u);
     if ( varGfxWorldDpvsDynamic->dynEntCellBits[0] )
     {
@@ -8296,7 +8303,7 @@ void __cdecl Load_GfxWorldDpvsDynamic(bool atStreamStart)
 
 void __cdecl Load_GfxWorldDpvsStatic(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldDpvsStatic, 112);
+    DB_LoadStream(atStreamStart, varGfxWorldDpvsStatic, 112);
     DB_PushStreamPos(1u);
     if ( varGfxWorldDpvsStatic->smodelVisData[0] )
     {
@@ -8383,7 +8390,7 @@ void __cdecl Load_GfxWorldDpvsStatic(bool atStreamStart)
     }
     if ( varGfxWorldDpvsStatic->surfaces )
     {
-        varGfxWorldDpvsStatic->surfaces = (GfxSurface *)AllocLoad_GfxPackedVertex0();
+        varGfxWorldDpvsStatic->surfaces = (GfxSurface *)AllocLoad_GfxPackedVertex0(); // audit:align-ok DB_AllocStreamPos(15) is 16-byte aligned
         varGfxSurface = varGfxWorldDpvsStatic->surfaces;
         Load_GfxSurfaceArray(1, varGfxWorld->surfaceCount);
     }
@@ -8419,7 +8426,7 @@ void __cdecl Load_GfxWorldDpvsStatic(bool atStreamStart)
 
 void __cdecl Load_GfxWorldDpvsPlanes(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldDpvsPlanes, 16);
+    DB_LoadStream(atStreamStart, varGfxWorldDpvsPlanes, 16);
     if ( varGfxWorldDpvsPlanes->planes )
     {
         if ( varGfxWorldDpvsPlanes->planes == (cplane_s *)-1 )
@@ -8451,22 +8458,22 @@ void __cdecl Load_GfxWorldDpvsPlanes(bool atStreamStart)
 
 void __cdecl Load_GfxOutdoorBoundsArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxOutdoorBounds, 24 * count);
+    DB_LoadStream(atStreamStart, varGfxOutdoorBounds, 24 * count);
 }
 
 void __cdecl Load_GfxHeroLightArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, &varGfxHeroLight->type, 56 * count);
+    DB_LoadStream(atStreamStart, varGfxHeroLight, 56 * count);
 }
 
 void __cdecl Load_GfxHeroLightTreeArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxHeroLightTree, 24 * count);
+    DB_LoadStream(atStreamStart, varGfxHeroLightTree, 24 * count);
 }
 
 void __cdecl Load_GfxWorldDraw(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldDraw, 192);
+    DB_LoadStream(atStreamStart, varGfxWorldDraw, 192);
     if ( varGfxWorldDraw->reflectionProbes )
     {
         varGfxWorldDraw->reflectionProbes = (GfxReflectionProbe *)AllocLoad_FxElemVisStateSample();
@@ -8527,7 +8534,7 @@ void __cdecl Load_GfxWorldDraw(bool atStreamStart)
 
 void __cdecl Load_GfxWorld(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorld, 1084);
+    DB_LoadStream(atStreamStart, varGfxWorld, 1084);
     DB_PushStreamPos(4u);
     varXString = &varGfxWorld->name;
     Load_XString(0);
@@ -8549,7 +8556,7 @@ void __cdecl Load_GfxWorld(bool atStreamStart)
     {
         if ( varGfxWorld->sunLight == (GfxLight *)-1 )
         {
-            varGfxWorld->sunLight = (GfxLight *)AllocLoad_GfxPackedVertex0();
+            varGfxWorld->sunLight = (GfxLight *)AllocLoad_GfxPackedVertex0(); // audit:align-ok DB_AllocStreamPos(15) is 16-byte aligned
             varGfxLight = varGfxWorld->sunLight;
             Load_GfxLight(1);
         }
@@ -8752,11 +8759,11 @@ void __cdecl Load_GfxWorldPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGfxWorldPtr, 4);
+    DB_LoadStream(atStreamStart, varGfxWorldPtr, 4);
     DB_PushStreamPos(0);
     if ( *varGfxWorldPtr )
     {
-        value = (unsigned int)*varGfxWorldPtr;
+        value = (unsigned int)(uintptr_t)*varGfxWorldPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGfxWorldPtr == (GfxWorld *)-1 || value == -2 )
         {
             *varGfxWorldPtr = (GfxWorld *)AllocLoad_FxElemVisStateSample();
@@ -8870,12 +8877,12 @@ void __cdecl Mark_GfxWorldPtr()
 
 void __cdecl Load_GlyphArray(bool atStreamStart, int count)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlyph, sizeof(Glyph) * count);
+    DB_LoadStream(atStreamStart, varGlyph, DbLayoutOf<Glyph>::size32 * count);
 }
 
 void __cdecl Load_Font(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFont, sizeof(Font_s));
+    DB_LoadStream(atStreamStart, varFont, DbLayoutOf<Font_s>::size32);
     DB_PushStreamPos(4u);
     varXString = &varFont->fontName;
     Load_XString(0);
@@ -8904,11 +8911,11 @@ void __cdecl Load_FontHandle(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varFontHandle, 4);
+    DB_LoadStream(atStreamStart, varFontHandle, 4);
     DB_PushStreamPos(0);
     if ( *varFontHandle )
     {
-        value = (unsigned int)*varFontHandle;
+        value = (unsigned int)(uintptr_t)*varFontHandle; // the follow / insert marker survives in the low 32 bits
         if ( *varFontHandle == (Font_s *)-1 || value == -2 )
         {
             *varFontHandle = (Font_s *)AllocLoad_FxElemVisStateSample();
@@ -8950,7 +8957,7 @@ void __cdecl Mark_FontHandle()
 
 void __cdecl Load_GlassDef(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlassDef, 60);
+    DB_LoadStream(atStreamStart, varGlassDef, 60);
     varXString = &varGlassDef->name;
     Load_XString(0);
     varMaterialHandle = &varGlassDef->pristineMaterial;
@@ -8973,7 +8980,7 @@ void __cdecl Load_GlassDef(bool atStreamStart)
 
 void __cdecl Load_Glass(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlass, 124);
+    DB_LoadStream(atStreamStart, varGlass, 124);
     if ( varGlass->glassDef )
     {
         if ( varGlass->glassDef == (GlassDef *)-1 )
@@ -9000,7 +9007,7 @@ void __cdecl Load_GlassArray(bool atStreamStart, int count)
     Glass *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlass, 124 * count);
+    DB_LoadStream(atStreamStart, varGlass, 124 * count);
     var = varGlass;
     for ( i = 0; i < count; ++i )
     {
@@ -9012,7 +9019,7 @@ void __cdecl Load_GlassArray(bool atStreamStart, int count)
 
 void __cdecl Load_Glasses(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlasses, 56);
+    DB_LoadStream(atStreamStart, varGlasses, 56);
     DB_PushStreamPos(4u);
     varXString = &varGlasses->name;
     Load_XString(0);
@@ -9030,11 +9037,11 @@ void __cdecl Load_GlassesPtr(bool atStreamStart)
     const void **inserted; // [esp+0h] [ebp-Ch]
     unsigned int value; // [esp+4h] [ebp-8h]
 
-    Load_Stream(atStreamStart, (unsigned __int8 *)varGlassesPtr, 4);
+    DB_LoadStream(atStreamStart, varGlassesPtr, 4);
     DB_PushStreamPos(0);
     if ( *varGlassesPtr )
     {
-        value = (unsigned int)*varGlassesPtr;
+        value = (unsigned int)(uintptr_t)*varGlassesPtr; // the follow / insert marker survives in the low 32 bits
         if ( *varGlassesPtr == (Glasses *)-1 || value == -2 )
         {
             *varGlassesPtr = (Glasses *)AllocLoad_FxElemVisStateSample();
@@ -9250,7 +9257,7 @@ void __cdecl Load_XAssetHeader(bool atStreamStart)
 
 void __cdecl Load_XAsset(bool atStreamStart)
 {
-    Load_Stream(atStreamStart, (unsigned __int8 *)varXAsset, 8);
+    DB_LoadStream(atStreamStart, varXAsset, 8);
     varXAssetHeader = &varXAsset->header;
     Load_XAssetHeader(0);
 }

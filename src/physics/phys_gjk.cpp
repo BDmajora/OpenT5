@@ -9,13 +9,8 @@
 // (Honestly it should probably be turned on for the entire project)
 // `mp_array`, I was having endless (endless, and not sometimes!) gjk warnings about max iterations. This seems to have fixed it.
 // Could also be fixed with more iterations, but that's a hack.
-#if !defined(_M_IX86_FP) || _M_IX86_FP != 0
-// to turn on x87: Edit the vcxproj 
-// <ClCompile Include="src\physics\phys_gjk.cpp">
-// <EnableEnhancedInstructionSet Condition = "'$(Platform)'=='Win32'" > NoExtensions< / EnableEnhancedInstructionSet>
-// < / ClCompile>
-#error "phys_gjk.cpp expects x87 floats"
-#endif
+// The exe built this file with x87 floats; every target now uses SSE2 / NEON double precision, so the GJK
+// tolerances have to hold without 80-bit intermediates (docs/PORTING_ROADMAP.md, risks).
 
 const float SEP_CONV_THRESH = 0.001f;
 const float CONV_THRESH = 0.001f;

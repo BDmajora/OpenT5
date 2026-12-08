@@ -1086,7 +1086,7 @@ int __cdecl VEH_CorrectAllSolid(gentity_s *ent, trace_t *trace)
             point[1] = phys->origin[1];
             point[2] = phys->origin[2] - 1.0;
             G_TraceCapsule(trace, phys->origin, phys->mins, phys->maxs, point, ent->s.number, ent->clipmask, &context);
-            memcpy(&s_phys, trace, 0x38u);
+            memcpy(&s_phys.groundTrace, trace, sizeof(s_phys.groundTrace));
             Vec3Lerp(phys->origin, point, trace->fraction, phys->origin);
             return 1;
         }
@@ -2938,22 +2938,9 @@ void __cdecl G_SpawnVehicle(gentity_s *ent, char *typeName, int load)
     }
     memset((unsigned __int8 *)veh, 0, sizeof(scr_vehicle_s));
 
-    //if ( (_S2_6 & 1) == 0 )
-    //{
-    //    _S2_6 |= 1u;
-    //    colgeom_visitor_t::colgeom_visitor_t(&dummy_0);
-    //    dummy_0.__vftable = (colgeom_visitor_inlined_t<200>_vtbl *)&colgeom_visitor_inlined_t<200>::`vftable';
-    //    colgeom_visitor_inlined_t<500>::reset(&dummy_0);
-    //    atexit(G_SpawnVehicle_::_16_::_dynamic_atexit_destructor_for__dummy__);
-    //}
-
-    static colgeom_visitor_inlined_t<200> dummy_0;
-
-    //veh->vehicle_cache.proximity_data.__vftable = dummy_0.__vftable;
-    veh->vehicle_cache.proximity_data = dummy_0;
-
-    //colgeom_visitor_inlined_t<500>::reset(&veh->vehicle_cache.proximity_data);
-    veh->vehicle_cache.proximity_data.reset();
+    // Clear the cache as before and reconstruct its polymorphic visitor.
+    // Assignment from another visitor does not restore the vtable.
+    new (&veh->vehicle_cache.proximity_data) colgeom_visitor_inlined_t<200>();
     for ( i = 0; i < 6; ++i )
     {
         veh->vehicle_cache.hit_indices[i] = -1;
@@ -5125,8 +5112,8 @@ void __cdecl VEH_UpdateNitrousPosition(gentity_s *pSelf)
     nitrousVeh = veh->nitrousVehicle;
     memset(zero, 0, sizeof(zero));
     Sys_EnterCriticalSection(CRITSECT_PHYSICS);
-    Phys_ObjGetPosition((int)nitrousVeh->m_phys_user_data, absPos, absAxis);
-    Phys_ObjGetVelocities((int)nitrousVeh->m_phys_user_data, tvel, avel);
+    Phys_ObjGetPosition(Phys_GetObjectId(nitrousVeh->m_phys_user_data), absPos, absAxis);
+    Phys_ObjGetVelocities(Phys_GetObjectId(nitrousVeh->m_phys_user_data), tvel, avel);
     notifyFlags = nitrousVeh->m_server_notify_flags;
     nitrousVeh->m_server_notify_flags = 0;
     intensity = nitrousVeh->m_collision_intensity;
@@ -6567,7 +6554,7 @@ void __cdecl VEH_GroundTrace(gentity_s *ent)
     point[1] = phys->origin[1];
     point[2] = phys->origin[2] - 0.25;
     G_TraceCapsule(&trace, start, phys->mins, phys->maxs, point, ent->s.number, ent->clipmask, &context);
-    memcpy(&s_phys, &trace, 0x38u);
+    memcpy(&s_phys.groundTrace, &trace, sizeof(s_phys.groundTrace));
     s_phys.hasGround = 0;
     s_phys.onGround = 0;
     if ( (!trace.allsolid || VEH_CorrectAllSolid(ent, &trace))
@@ -6690,21 +6677,7 @@ void __cdecl VEH_UpdateAvoidance(gentity_s *ent)
 
 void NitrousVehicle::update_script_target(float *goal_position)
 {
-    NitrousVehicleController *p_mVehicleController; // eax
-    unsigned int v4[3]; // [esp-Ch] [ebp-2Ch] BYREF
-    NitrousVehicle *v5; // [esp+10h] [ebp-10h]
-    //int v6; // [esp+14h] [ebp-Ch]
-    //void *v7; // [esp+18h] [ebp-8h]
-    //void *retaddr; // [esp+20h] [ebp+0h]
-    //
-    //v6 = a2;
-    //v7 = retaddr;
-    v5 = this;
-    Phys_Vec3ToNitrousVec(goal_position, (phys_vec3 *)v4);
-    p_mVehicleController = &v5->mVehicleController;
-    LODWORD(v5->mVehicleController.m_script_goal_position.x) = v4[0];
-    LODWORD(p_mVehicleController->m_script_goal_position.y) = v4[1];
-    LODWORD(p_mVehicleController->m_script_goal_position.z) = v4[2];
+    Phys_Vec3ToNitrousVec(goal_position, &mVehicleController.m_script_goal_position);
 }
 
 void __cdecl GetClosestPointOnSegment(float *pt1, float *pt2, float *testPt, float *out)
@@ -6872,7 +6845,7 @@ void    VEH_UpdatePath(gentity_s *ent)
                 Scr_Notify(ent, scr_const.reached_node, 1u);
             }
         }
-        memcpy(veh, &nextVpp, 0xDCu);
+        memcpy(&veh->pathPos, &nextVpp, sizeof(veh->pathPos));
         if (veh->manualTime > 0.0)
         {
             if (veh->manualTime >= 1.0
@@ -6887,7 +6860,7 @@ void    VEH_UpdatePath(gentity_s *ent)
             }
             G_VehUpdatePathPos(&nextVpp, -1);
         }
-        if (*(_BYTE *)g_vehicleDrawPath->current.integer && *(_BYTE *)g_vehicleDrawPath->current.integer == 49)
+        if (*g_vehicleDrawPath->current.string && *g_vehicleDrawPath->current.string == 49)
             VP_DrawPath(&nextVpp);
         if (veh->pathPos.endOfPath && (veh->flags & 0x100) == 0)
             veh->speed = 0.0f;
@@ -10036,7 +10009,6 @@ void __cdecl CMD_VEH_GetGunnerTargetVec(scr_entref_t entref)
 
 void __cdecl CMD_VEH_SetGunnerTargetEnt(scr_entref_t entref)
 {
-    int targetOrigin; // edx
     int number; // [esp+0h] [ebp-28h]
     float *v3; // [esp+8h] [ebp-20h]
     scr_vehicle_s *veh; // [esp+Ch] [ebp-1Ch]
@@ -10068,15 +10040,12 @@ void __cdecl CMD_VEH_SetGunnerTargetEnt(scr_entref_t entref)
     v3[1] = targetOffset[1];
     v3[2] = targetOffset[2];
     veh->gunnerTargets[gunnerIndex].targetOrigin[0] = 0.0f;
-    targetOrigin = (int)veh->gunnerTargets[gunnerIndex].targetOrigin;
-    *(unsigned int *)(targetOrigin + 4) = 0;
-    *(unsigned int *)(targetOrigin + 8) = 0;
+    veh->gunnerTargets[gunnerIndex].targetOrigin[1] = 0.0f;
+    veh->gunnerTargets[gunnerIndex].targetOrigin[2] = 0.0f;
 }
 
 void __cdecl CMD_VEH_ClearGunnerTarget(scr_entref_t entref)
 {
-    unsigned int *targetOrigin; // [esp+0h] [ebp-14h]
-    unsigned int *targetOffset; // [esp+4h] [ebp-10h]
     scr_vehicle_s *veh; // [esp+8h] [ebp-Ch]
     unsigned int gunnerIndex; // [esp+Ch] [ebp-8h]
 
@@ -10088,14 +10057,8 @@ void __cdecl CMD_VEH_ClearGunnerTarget(scr_entref_t entref)
         Scr_Error("Invalid gunner index set in ClearGunnerTarget", 0);
     veh->gunnerTargets[gunnerIndex].valid = 0;
     veh->gunnerTargets[gunnerIndex].targetEnt = 1023;
-    targetOffset = (unsigned int *)veh->gunnerTargets[gunnerIndex].targetOffset;
-    *targetOffset = 0;
-    targetOffset[1] = 0;
-    targetOffset[2] = 0;
-    targetOrigin = (unsigned int *)veh->gunnerTargets[gunnerIndex].targetOrigin;
-    *targetOrigin = 0;
-    targetOrigin[1] = 0;
-    targetOrigin[2] = 0;
+    memset(veh->gunnerTargets[gunnerIndex].targetOffset, 0, sizeof(veh->gunnerTargets[gunnerIndex].targetOffset));
+    memset(veh->gunnerTargets[gunnerIndex].targetOrigin, 0, sizeof(veh->gunnerTargets[gunnerIndex].targetOrigin));
 }
 
 void __cdecl CMD_VEH_SetGunnerTurretOnTargetRange(scr_entref_t entref)

@@ -463,7 +463,7 @@ void __fastcall Actor_UpdateSight(actor_s *self)
             }
         }
         if ( iCheckCount > 1 )
-            qsort(check, iCheckCount, 8u, (int (__cdecl *)(const void *, const void *))compare_sentient_sort);
+            qsort(check, iCheckCount, sizeof(*(check)), compare_sentient_sort);
     }
     {
         PROF_SCOPED("sight 2");
@@ -477,9 +477,12 @@ void __fastcall Actor_UpdateSight(actor_s *self)
     }
 }
 
-int __cdecl compare_sentient_sort(unsigned int *pe1, unsigned int *pe2)
+int __cdecl compare_sentient_sort(const void *a, const void *b)
 {
-    return pe2[1] - pe1[1];
+    // Highest metric first. The original subtracted the float bit patterns, which orders non-negative floats the same way.
+    const float m1 = static_cast<const sentient_sort_t *>(a)->fMetric;
+    const float m2 = static_cast<const sentient_sort_t *>(b)->fMetric;
+    return (m2 > m1) - (m2 < m1);
 }
 
 void __fastcall Actor_UpdateLastKnownPos(actor_s *self, sentient_s *other)

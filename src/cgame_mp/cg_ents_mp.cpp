@@ -1,6 +1,7 @@
 #include "cg_ents_mp.h"
 #include <game_sp/g_sp_levelstart.h>
 #include <qcommon/cm_mapkit.h>
+#include <qcommon/script_mover_scale.h>
 #include "cg_main_mp.h"
 #include <xanim/dobj_utils.h>
 #include <clientscript/scr_const.h>
@@ -128,11 +129,11 @@ void __cdecl CG_Player_PreControllers(DObj *obj, centity_s *cent)
         BG_Player_DoControllersSetup(&cent->nextState, ci, cgameGlob->frametime);
         for ( i = 0; i < 6; ++i )
             DObjGetBoneIndex(obj, *controller_names[i], &cent->pose.player.tag[i], -1);
-        cent->pose.fx.triggerTime = (int)&ci->control;
+        cent->pose.player.control = &ci->control;
     }
     else
     {
-        cent->pose.fx.triggerTime = 0;
+        cent->pose.player.control = nullptr;
     }
 }
 
@@ -145,7 +146,7 @@ void __cdecl CG_mg42_OverheatUpdate(int localClientNum, const DObj *obj, centity
 
     if ( cent->nextState.lerp.u.turret.overheating )
     {
-        if ( ((*((unsigned int *)cent + 201) >> 10) & 1) == 0 )
+        if ( ((cent->flagBits >> 10) & 1) == 0 )
         {
             weapDef = BG_GetWeaponDef(cent->nextState.weapon);
             overheatSoundAlias = (char *)weapDef->overheatSound;
@@ -159,12 +160,12 @@ void __cdecl CG_mg42_OverheatUpdate(int localClientNum, const DObj *obj, centity
             CG_PlaySound(localClientNum, cent->nextState.number, cent->pose.origin, 0, 0, 1.0, AliasId);
             if ( overheatEffect )
                 CG_PlayBoltedEffect(localClientNum, overheatEffect, cent->nextState.number, scr_const.tag_flash);
-            *((unsigned int *)cent + 201) |= 0x400u;
+            cent->flagBits |= 0x400u;
         }
     }
     else
     {
-        *((unsigned int *)cent + 201) &= ~0x400u;
+        cent->flagBits &= ~0x400u;
     }
 }
 
@@ -210,7 +211,7 @@ void __cdecl CG_mg42_PreControllers(DObj *obj, centity_s *cent)
     }
     if ( cent->pose.turret.playerUsing )
     {
-        cent->pose.fx.triggerTime = (int)cgameGlob->predictedPlayerState.viewangles;
+        cent->pose.turret.viewAngles = cgameGlob->predictedPlayerState.viewangles;
         cent->pose.cullIn = 0;
         cent->pose.turret.barrelPitch = 0.0f;
     }
@@ -1006,12 +1007,12 @@ void __cdecl MatrixNegateXY(const float (*in)[3], float (*out)[3])
     ((*out)[0]) = -((*in)[0]);
     ((*out)[1]) = -((*in)[1]);
     ((*out)[2]) = -((*in)[2]);
-    ((*out)[3]) = -((*in)[3]);
-    ((*out)[4]) = -((*in)[4]);
-    ((*out)[5]) = -((*in)[5]);
-    (*out)[6] = (*in)[6];
-    (*out)[7] = (*in)[7];
-    (*out)[8] = (*in)[8];
+    (out[1][0]) = -(in[1][0]);
+    (out[1][1]) = -(in[1][1]);
+    (out[1][2]) = -(in[1][2]);
+    out[2][0] = in[2][0];
+    out[2][1] = in[2][1];
+    out[2][2] = in[2][2];
 }
 
 void __cdecl MatrixSwapXYNegateX(const float (*in)[3], float (*out)[3])
@@ -1025,43 +1026,43 @@ void __cdecl MatrixSwapXYNegateX(const float (*in)[3], float (*out)[3])
     x = (*in)[0];
     x_4 = (*in)[1];
     x_8 = (*in)[2];
-    y_4 = (*in)[4];
-    y_8 = (*in)[5];
-    ((*out)[0]) = -((*in)[3]);
+    y_4 = in[1][1];
+    y_8 = in[1][2];
+    ((*out)[0]) = -(in[1][0]);
     ((*out)[1]) = -(y_4);
     ((*out)[2]) = -(y_8);
-    (*out)[3] = x;
-    (*out)[4] = x_4;
-    (*out)[5] = x_8;
-    (*out)[6] = (*in)[6];
-    (*out)[7] = (*in)[7];
-    (*out)[8] = (*in)[8];
+    out[1][0] = x;
+    out[1][1] = x_4;
+    out[1][2] = x_8;
+    out[2][0] = in[2][0];
+    out[2][1] = in[2][1];
+    out[2][2] = in[2][2];
 }
 
 void __cdecl CG_DoFootsteps(int localClientNum, centity_s *cent)
 {
-    if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+    if ( ((cent->flagBits >> 1) & 1) != 0 )
     {
         CG_GetLocalClientGlobals(localClientNum);
-        if ( ((*((unsigned int *)cent + 201) >> 11) & 1) != 0 )
+        if ( ((cent->flagBits >> 11) & 1) != 0 )
         {
             CG_DoFootStep(localClientNum, cent, FOOTSTEP_FRONTLEFT);
-            *((unsigned int *)cent + 201) &= ~0x800u;
+            cent->flagBits &= ~0x800u;
         }
-        if ( ((*((unsigned int *)cent + 201) >> 12) & 1) != 0 )
+        if ( ((cent->flagBits >> 12) & 1) != 0 )
         {
             CG_DoFootStep(localClientNum, cent, FOOTSTEP_FRONTRIGHT);
-            *((unsigned int *)cent + 201) &= ~0x1000u;
+            cent->flagBits &= ~0x1000u;
         }
-        if ( ((*((unsigned int *)cent + 201) >> 13) & 1) != 0 )
+        if ( ((cent->flagBits >> 13) & 1) != 0 )
         {
             CG_DoFootStep(localClientNum, cent, FOOTSTEP_REARLEFT);
-            *((unsigned int *)cent + 201) &= ~0x2000u;
+            cent->flagBits &= ~0x2000u;
         }
-        if ( ((*((unsigned int *)cent + 201) >> 14) & 1) != 0 )
+        if ( ((cent->flagBits >> 14) & 1) != 0 )
         {
             CG_DoFootStep(localClientNum, cent, FOOTSTEP_REARRIGHT);
-            *((unsigned int *)cent + 201) &= ~0x4000u;
+            cent->flagBits &= ~0x4000u;
         }
     }
 }
@@ -1224,11 +1225,11 @@ void __cdecl CG_ProcessClientNote(
                     if ( note->GetNotifyStringName()[9] == 70
                         || note->GetNotifyStringName()[9] == 102 )
                     {
-                        *((unsigned int *)cent + 201) |= 0x800u;
+                        cent->flagBits |= 0x800u;
                     }
                     else
                     {
-                        *((unsigned int *)cent + 201) |= 0x2000u;
+                        cent->flagBits |= 0x2000u;
                     }
                 }
                 else if ( note->GetNotifyStringName()[8] == 82
@@ -1237,23 +1238,23 @@ void __cdecl CG_ProcessClientNote(
                     if ( note->GetNotifyStringName()[9] == 70
                         || note->GetNotifyStringName()[9] == 102 )
                     {
-                        *((unsigned int *)cent + 201) |= 0x1000u;
+                        cent->flagBits |= 0x1000u;
                     }
                     else
                     {
-                        *((unsigned int *)cent + 201) |= 0x4000u;
+                        cent->flagBits |= 0x4000u;
                     }
                 }
                 else if ( note->GetNotifyStringName()[8] == 70
                              || note->GetNotifyStringName()[8] == 102 )
                 {
-                    *((unsigned int *)cent + 201) |= 0x800u;
-                    *((unsigned int *)cent + 201) |= 0x1000u;
+                    cent->flagBits |= 0x800u;
+                    cent->flagBits |= 0x1000u;
                 }
                 else
                 {
-                    *((unsigned int *)cent + 201) |= 0x2000u;
-                    *((unsigned int *)cent + 201) |= 0x4000u;
+                    cent->flagBits |= 0x2000u;
+                    cent->flagBits |= 0x4000u;
                 }
             }
         }
@@ -1715,7 +1716,7 @@ void __cdecl CG_ProcessFakeEntity(int localClientNum, fake_centity_s *fakeEnt)
         switch ( cent->nextState.eType )
         {
             case 0:
-                if ( ((*((unsigned int *)cent + 201) >> 15) & 1) != 0 )
+                if ( ((cent->flagBits >> 15) & 1) != 0 )
                 {
                     if ( !cent->pose.player.tag[0] )
                     {
@@ -1728,7 +1729,7 @@ void __cdecl CG_ProcessFakeEntity(int localClientNum, fake_centity_s *fakeEnt)
                         color[1] = 1.0f;
                         color[2] = 0.0f;
                         color[3] = 1.0f;
-                        if ( (*((unsigned int *)cent + 201) & 0x10000) != 0 )
+                        if ( (cent->flagBits & 0x10000) != 0 )
                         {
                             up[0] = 0.0f;
                             up[1] = 0.0f;
@@ -1860,7 +1861,7 @@ $LN21_3:
                 {
                     CG_LinkEntity(localClientNum, cent->nextState.number);
                 }
-                if ( ((*((unsigned int *)cent + 201) >> 18) & 1) != 0 )
+                if ( ((cent->flagBits >> 18) & 1) != 0 )
                     CG_CompassUpdateVehicleInfo(localClientNum, cent->nextState.number);
                 CG_ScriptMover(localClientNum, cent);
                 break;
@@ -1869,7 +1870,7 @@ $LN21_3:
         }
         if ( CG_EntityNeedsScriptThread(localClientNum, cent) )
         {
-            *((unsigned int *)cent + 201) |= 0x100u;
+            cent->flagBits |= 0x100u;
             Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
             t = CScr_ExecEntThread(cent, cg_scr_data.entityspawned, 1u);
             Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
@@ -1975,6 +1976,10 @@ void __cdecl CG_ScriptMover(int localClientNum, centity_s *cent)
             if ( (cent->nextState.lerp.eFlags2 & 0x4000000) != 0 )
                 renderFxFlags |= 0x200000u;
             burnFraction = CG_ScriptMover_GetBurnFraction(localClientNum, cent);
+            const auto encodedScale = zombiemode && zombiemode->current.enabled ? s1->lerp.u.scriptMover.scale : 0;
+            // The static model path applies the scale to the model transform and its bounds.
+            const float scale = encodedScale && !(renderFxFlags & 4) && !DObjGetTree(obj) && DObjGetNumModels(obj) == 1
+                ? DecodeScriptMoverScale(static_cast<uint16_t>(encodedScale)) : 1.0f;
             R_AddDObjToScene(
                 obj,
                 &cent->pose,
@@ -1990,7 +1995,7 @@ void __cdecl CG_ScriptMover(int localClientNum, centity_s *cent)
                 0,
                 0,
                 0.0,
-                1.0);
+                scale);
         }
     }
 }
@@ -2077,6 +2082,15 @@ void __cdecl CG_PrimaryLight(int localClientNum, centity_s *cent)
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     light = &cgameGlob->refdef.primaryLights[cent->nextState.index.brushmodel];
     refLight = Com_GetPrimaryLight(cent->nextState.index.brushmodel);
+    // Lights a client script made (CSC fake entities: _lights.csc flicker, power-off and fade loops) are in no
+    // snapshot, so CG_TransitionSnapshot never moves their nextState into currentState. Interpolating anyway blended
+    // the map's original values into each script value by frameInterpolation, which restarts at every snapshot: lamps
+    // switched off by script faded from full to dark every 50 ms and jumped back (a 20 Hz blink on every map before the
+    // power is on). The script owns these values and sets them at its own rate, so they take effect as set.
+    if ( EntNum_IsCsc(cent->nextState.number) )
+        memcpy(&cent->currentState.u, &cent->nextState.lerp.u, sizeof(cent->currentState.u));
+    // frameInterpolation is not clamped above 1 (see the note below); a light never extrapolates past its next state
+    const float lerpFraction = cgameGlob->frameInterpolation < 1.0f ? cgameGlob->frameInterpolation : 1.0f;
     Byte4UnpackRgba((const unsigned __int8 *)&cent->currentState.u, oldColor);
     Byte4UnpackRgba((const unsigned __int8 *)&cent->nextState.lerp.u, newColor);
     v6 = cent->currentState.u.turret.gunAngles[1];
@@ -2087,7 +2101,7 @@ void __cdecl CG_PrimaryLight(int localClientNum, centity_s *cent)
     newColor[0] = v5 * newColor[0];
     newColor[1] = v5 * newColor[1];
     newColor[2] = v5 * newColor[2];
-    Vec3Lerp(oldColor, newColor, cgameGlob->frameInterpolation, light->color);
+    Vec3Lerp(oldColor, newColor, lerpFraction, light->color);
     light->diffuseColor[0] = light->color[0];
     light->diffuseColor[1] = light->color[1];
     light->diffuseColor[2] = light->color[2];
@@ -2103,9 +2117,9 @@ void __cdecl CG_PrimaryLight(int localClientNum, centity_s *cent)
         (light->dir[0]) = -(light->dir[0]);
         (light->dir[1]) = -(light->dir[1]);
         (light->dir[2]) = -(light->dir[2]);
-        SpotLightViewMatrix(light->dir, light->angles[2], light->viewMatrix.m);
         if ( refLight->rotationLimit > -1.0 )
             CG_ClampPrimaryLightDir(light, refLight);
+        SpotLightViewMatrix(light->dir, light->angles[2], light->viewMatrix.m);
     }
     if ( refLight->translationLimit > 0.0 )
     {
@@ -2113,18 +2127,18 @@ void __cdecl CG_PrimaryLight(int localClientNum, centity_s *cent)
         CG_ClampPrimaryLightOrigin(light, refLight);
     }
     light->radius = (float)((float)(cent->nextState.lerp.u.turret.gunAngles[2] - cent->currentState.u.turret.gunAngles[2])
-                                                * cgameGlob->frameInterpolation)
+                                                * lerpFraction)
                                 + cent->currentState.u.turret.gunAngles[2];
     light->cosHalfFovOuter = (float)((float)(cent->nextState.lerp.u.primaryLight.cosHalfFovOuter
                                                                                  - cent->currentState.u.primaryLight.cosHalfFovOuter)
-                                                                 * cgameGlob->frameInterpolation)
+                                                                 * lerpFraction)
                                                  + cent->currentState.u.primaryLight.cosHalfFovOuter;
     light->cosHalfFovInner = (float)((float)(cent->nextState.lerp.u.turret.heatVal - cent->currentState.u.turret.heatVal)
-                                                                 * cgameGlob->frameInterpolation)
+                                                                 * lerpFraction)
                                                  + cent->currentState.u.turret.heatVal;
     light->exponent = (int)(float)((float)(cent->nextState.lerp.u.primaryLight.colorAndExp[3]
                                                                              - cent->currentState.u.primaryLight.colorAndExp[3])
-                                                             * cgameGlob->frameInterpolation)
+                                                             * lerpFraction)
                                     + cent->currentState.u.primaryLight.colorAndExp[3];
     // zombies: SP CG_PrimaryLight (0x00775F40) stores the lerped pair unchecked. frameInterpolation is only clamped
     // below 0 (SP CG_SetFrameInterpolation 0x00556480, same as here) and is not recomputed when a snapshot transition
@@ -2222,6 +2236,16 @@ void __cdecl CG_ClampPrimaryLightDir(GfxLight *light, const ComPrimaryLight *ref
                              + (float)(light->dir[2] * refLight->dir[2]);
     if ( cosTurnAngle < refLight->rotationLimit )
     {
+        if ( 1.0f - cosTurnAngle * cosTurnAngle <= 1.0e-6f )
+        {
+            float side[3];
+            PerpendicularVector(refLight->dir, side);
+            const float sideScale = sqrtf(1.0f - refLight->rotationLimit * refLight->rotationLimit);
+            light->dir[0] = refLight->rotationLimit * refLight->dir[0] + sideScale * side[0];
+            light->dir[1] = refLight->rotationLimit * refLight->dir[1] + sideScale * side[1];
+            light->dir[2] = refLight->rotationLimit * refLight->dir[2] + sideScale * side[2];
+            return;
+        }
         perpendicular_4 = (float)(COERCE_FLOAT(-(cosTurnAngle)) * refLight->dir[1]) + light->dir[1];
         perpendicular_8 = (float)(COERCE_FLOAT(-(cosTurnAngle)) * refLight->dir[2]) + light->dir[2];
         perpScale = sqrtf(
@@ -2317,12 +2341,12 @@ void __cdecl UpdatePacketEnt(int localClientNum, int entnum, int timeNow, int *p
     eType = cent->nextState.eType;
     if ( eType < 0x15 )
     {
-        *((unsigned int *)cent + 201) |= (unsigned int)0x800000;
+        cent->flagBits |= (unsigned int)0x800000;
         if ( contextKey )
-            v5 = *((_DWORD *)cent + 201) | 0x1000000;
+            v5 = cent->flagBits | 0x1000000;
         else
-            v5 = *((unsigned int *)cent + 201) & 0xFEFFFFFF;
-        *((unsigned int *)cent + 201) = v5;
+            v5 = cent->flagBits & 0xFEFFFFFF;
+        cent->flagBits = v5;
         if ( eType < 8 || eType > 9 )
         {
             if ( CG_ShouldDelayEntityPacketPostPS(localClientNum, cent) )
@@ -2430,8 +2454,8 @@ bool __cdecl EntPacketUpdateNeedsDelayed(int localClientNum, centity_s *cent, bo
     if ( !centParent )
         return 0;
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-    v4 = ((*((unsigned int *)centParent + 201) >> 23) & 1) != 0
-        && contextKey == ((*((unsigned int *)centParent + 201) & 0x1000000) != 0);
+    v4 = ((centParent->flagBits >> 23) & 1) != 0
+        && contextKey == ((centParent->flagBits & 0x1000000) != 0);
     return !v4 && centParent->nextState.number != cgameGlob->predictedPlayerState.clientNum;
 }
 
@@ -2773,7 +2797,7 @@ bool __cdecl ShouldUpdateNitrousVehicleFromNetwork(const cg_s *cgameGlob)
 
 void __cdecl CG_CreateRagdollObject(int localClientNum, centity_s *cent)
 {
-    const RagdollBody *RagdollForDObj; // eax
+    int ragdollHandle;
     cg_s *cgameGlob; // [esp+4h] [ebp-8h]
     bool shareRagdoll; // [esp+Ah] [ebp-2h]
     bool reset; // [esp+Bh] [ebp-1h]
@@ -2783,7 +2807,7 @@ void __cdecl CG_CreateRagdollObject(int localClientNum, centity_s *cent)
     if ( cent->nextState.eType == 2 && cent->nextState.clientNum == cgameGlob->clientNum && cgameGlob->inKillCam )
     {
         shareRagdoll = 0;
-        RagdollForDObj = Ragdoll_CreateRagdollForDObj(
+        ragdollHandle = Ragdoll_CreateRagdollForDObj(
                                              localClientNum,
                                              0,
                                              cent->nextState.number,
@@ -2793,7 +2817,7 @@ void __cdecl CG_CreateRagdollObject(int localClientNum, centity_s *cent)
     else
     {
         shareRagdoll = 1;
-        RagdollForDObj = Ragdoll_CreateRagdollForDObj(
+        ragdollHandle = Ragdoll_CreateRagdollForDObj(
                                              localClientNum,
                                              0,
                                              cent->nextState.number,
@@ -2801,14 +2825,14 @@ void __cdecl CG_CreateRagdollObject(int localClientNum, centity_s *cent)
                                              1);
     }
     if ( shareRagdoll )
-        cent->pose.ragdollHandle = (int)RagdollForDObj;
+        cent->pose.ragdollHandle = ragdollHandle;
     else
-        cent->pose.killcamRagdollHandle = (int)RagdollForDObj;
+        cent->pose.killcamRagdollHandle = ragdollHandle;
     cent->pose.isRagdoll = 1;
     // zombies: SP CG_CreateRagdollObject (SP 0x0046ada4..0x0046ae1c) hands the entity's SetPhysicsGravity slot to the new
     // ragdoll body (moon: zombies killed in low gravity).
     if ( zombiemode && zombiemode->current.enabled )
-        CG_SP_ApplyPhysicsGravity(cent, (int)RagdollForDObj);
+        CG_SP_ApplyPhysicsGravity(cent, ragdollHandle);
 }
 
 void __cdecl CG_CalcEntityLerpPositions(int localClientNum, centity_s *cent)
@@ -3308,7 +3332,7 @@ void __cdecl CG_CalcEntityRagdollPositions(int localClientNum, centity_s *cent)
     {
         __debugbreak();
     }
-    if ( ((*((unsigned int *)cent + 201) >> 21) & 1) != 0 )
+    if ( ((cent->flagBits >> 21) & 1) != 0 )
     {
         if ( cent->pose.ragdollHandle )
         {
@@ -3408,7 +3432,7 @@ DObj *__cdecl CG_PreProcess_GetDObj(int localClientNum, int entIndex, int entTyp
     // es.animtreeIndex (CG_GetAnimations 0x007766e0), a changed index rebuilds the DObj (CG_CheckDObjInfoMatches
     // 0x0055c240 compares it), the client tree survives a rebuild that keeps the anims, and a new tree replays the
     // entity's buffered anim commands (0x004b8d80). KB keeps MP's path for every other entity.
-    const bool spAnimMover = zombiemode && zombiemode->current.enabled && entType == ET_SCRIPTMOVER
+    const bool spAnimMover = Com_IsSPLevel() && entType == ET_SCRIPTMOVER
         && !EntNum_IsCsc(entIndex); // mod (L49): was entIndex < MAX_GENTITIES; networked 1537+
     XAnimTree_s *keptTree = 0;
     bool newTree = false;
@@ -3603,7 +3627,7 @@ XAnim_s *__cdecl CG_GetAnimations(int localClientNum, int entIndex, int entType)
         cent = CG_GetEntity(localClientNum, entIndex);
         return CG_GetMG42Anims(cent);
     }
-    else if ( entType == ET_SCRIPTMOVER && zombiemode && zombiemode->current.enabled )
+    else if ( entType == ET_SCRIPTMOVER && Com_IsSPLevel() )
     {
         // zombies: SP CG_GetAnimations (0x007766e0) for a script model: the anims of es.animtreeIndex, from the
         // server's anim tree list while sv_running (Scr_GetAnims 0x00519160), else the client's (0x00583c90).
@@ -3617,8 +3641,8 @@ XAnim_s *__cdecl CG_GetAnimations(int localClientNum, int entIndex, int entType)
     }
     else if ( entType == 17 || entType == 19 )
     {
-        // zombies: actors are SP zombies; same tree as CG_LoadAnimTreeInstances (MEASURED choice, see there)
-        if ( zombiemode && zombiemode->current.enabled )
+        // Match the actor tree selected by CG_LoadAnimTreeInstances.
+        if ( Com_IsSPLevel() )
             return G_SP_GetActorAnims();
         return Dog_GetAnims();
     }
@@ -3829,20 +3853,15 @@ void __cdecl CG_ClearUnion(int localClientNum, centity_s *cent)
         case 0xBu:
         case 0x11u:
         case 0x13u:
-            *(_QWORD *)&cent->pose.player.control = 0;
-            *(_QWORD *)cent->pose.general.mins = 0;
-            *(_QWORD *)&cent->pose.general.mins[2] = 0;
-            *(_QWORD *)&cent->pose.general.maxs[1] = 0;
+            cent->pose.general = {};
             break;
         case 1u:
-            *(_QWORD *)&cent->pose.player.control = 0;
-            *(_QWORD *)cent->pose.general.mins = 0;
-            *(_QWORD *)&cent->pose.general.mins[2] = 0;
+            cent->pose.player = {};
             break;
         case 8u:
         case 9u:
             FX_ThroughWithEffect(localClientNum, cent->pose.fx.effect, 1);
-            *(_QWORD *)&cent->pose.player.control = 0;
+            cent->pose.fx = {};
             break;
         case 0xCu:
         case 0xEu:
@@ -4033,7 +4052,7 @@ void __cdecl CG_ProcessEntity(int localClientNum, centity_s *cent)
     if ( !(cent->nextState.eType == ET_MISSILE && zombiemode && zombiemode->current.enabled)
         && CG_EntityNeedsScriptThread(localClientNum, cent) )
     {
-        *((unsigned int *)cent + 201) |= 0x100u;
+        cent->flagBits |= 0x100u;
         Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
         t = CScr_ExecEntThread(cent, cg_scr_data.entityspawned, 1u);
         Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
@@ -4068,7 +4087,7 @@ void __cdecl CG_Item(int localClientNum, centity_s *cent)
             weapVariantDef = BG_GetWeaponVariantDef(weapIdx);
             weapDef = BG_GetWeaponDef(weapIdx);
             if ( weapDef->bUseDroppedModelAsStowed
-                && *((unsigned int *)weapDef->worldModel + 1)
+                && weapDef->worldModel[1]
                 && weapDef->weapClass != WEAPCLASS_GRENADE
                 && weapDef->weapClass != WEAPCLASS_KILLSTREAK_ALT_STORED_WEAPON )
             {
@@ -4186,7 +4205,7 @@ void __cdecl CG_mg42(int localClientNum, centity_s *cent)
             clTeam = client->team;
             team = (team_t)(cent->nextState.faction.iHeadIconTeam & 3);
             isOwner = cgameGlob->clientNum == (int)cent->nextState.faction.iHeadIconTeam >> 2;
-            if ( !*((unsigned int *)weapDef->worldModel + 1)
+            if ( !weapDef->worldModel[1]
                 || (ps->perks[1] & 0x800) == 0
                 || (cent->nextState.lerp.u.turret.flags & 8) != 0
                 || clTeam == team && (clTeam || isOwner) )
@@ -4289,7 +4308,7 @@ void __cdecl CG_Missile(int localClientNum, centity_s *cent)
             // returned early (the explosive bolt's PlayFXOnTag found no DObj).
             if ( zombiemode && zombiemode->current.enabled && CG_EntityNeedsScriptThread(localClientNum, cent) )
             {
-                *((unsigned int *)cent + 201) |= 0x100u;
+                cent->flagBits |= 0x100u;
                 Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
                 const unsigned short thread = CScr_ExecEntThread(cent, cg_scr_data.entityspawned, 1u);
                 Scr_FreeThread(thread, SCRIPTINSTANCE_CLIENT);
@@ -4338,7 +4357,7 @@ void __cdecl CG_Missile(int localClientNum, centity_s *cent)
                                 weapDef->projectileModel,
                                 0);
             cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-            if ( ((*((unsigned int *)cent + 201) >> 4) & 1) != 0 )
+            if ( ((cent->flagBits >> 4) & 1) != 0 )
             {
                 if ( cent->lastTrailTime > cgameGlob->time )
                 {
@@ -4366,7 +4385,7 @@ void __cdecl CG_Missile(int localClientNum, centity_s *cent)
             }
             else
             {
-                *((unsigned int *)cent + 201) |= 0x10u;
+                cent->flagBits |= 0x10u;
                 cent->fxTrailHandle = 0;
                 cent->fxProjExplosion = 0;
                 if ( weapDef->projTrailEffect )
@@ -4461,7 +4480,7 @@ bool __cdecl IsWeaponRetrieveable(
 
     if ( !weapDef->bRetrievable )
         return 0;
-    if ( !*((unsigned int *)weapDef->worldModel + 2) )
+    if ( !weapDef->worldModel[2] )
         return 0;
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     ps = CG_GetPredictedPlayerState(localClientNum);
@@ -4598,27 +4617,10 @@ void __cdecl CG_ClientFlagCallback(int localClientNum, centity_s *cent)
 
     if ( !G_ExitAfterToolComplete() )
     {
-        if ( !cg_scr_data.clientFlagCB
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_ents_mp.cpp",
-                        3540,
-                        0,
-                        "%s\n\t(cg_scr_data.clientFlagCB) = %p",
-                        "(cg_scr_data.clientFlagCB != 0)",
-                        0) )
+        if (!cg_scr_data.clientFlagCB)
         {
-            __debugbreak();
-        }
-        if ( !cg_scr_data.clientFlagAsValCB
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_ents_mp.cpp",
-                        3541,
-                        0,
-                        "%s\n\t(cg_scr_data.clientFlagAsValCB) = %p",
-                        "(cg_scr_data.clientFlagAsValCB != 0)",
-                        0) )
-        {
-            __debugbreak();
+            cent->flagBits &= ~0x400000u;
+            return;
         }
         for ( flagNum = 0; flagNum < 16; ++flagNum )
         {
@@ -4632,7 +4634,7 @@ void __cdecl CG_ClientFlagCallback(int localClientNum, centity_s *cent)
                 Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
             }
         }
-        *((unsigned int *)cent + 201) &= ~0x400000u;
+        cent->flagBits &= ~0x400000u;
     }
 }
 
@@ -4855,7 +4857,7 @@ void __cdecl CG_ClientFlagSet(centity_s *cent, unsigned int flagNum)
     }
     cent->flagIndex |= 1 << flagNum;
     cent->flagState |= 1 << flagNum;
-    *((unsigned int *)cent + 201) |= 0x400000u;
+    cent->flagBits |= 0x400000u;
 }
 
 void __cdecl CG_ClientFlagClear(centity_s *cent, unsigned int flagNum)
@@ -4884,7 +4886,7 @@ void __cdecl CG_ClientFlagClear(centity_s *cent, unsigned int flagNum)
     }
     cent->flagIndex |= 1 << flagNum;
     cent->flagState &= ~(unsigned __int16)(1 << flagNum);
-    *((unsigned int *)cent + 201) |= 0x400000u;
+    cent->flagBits |= 0x400000u;
 }
 
 bool __cdecl CG_ClientFlagIsActive(const centity_s *cent, unsigned int flagNum)

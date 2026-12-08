@@ -127,11 +127,12 @@ struct __declspec(align(4)) LerpBone // sizeof=0x8
     // padding byte
 };
 
-struct Joint // sizeof=0x8
-{                                       // XREF: RagdollBody/r
-                                        // Ragdoll_DebugRender/r
-    int joint;
-    int joint2;                         // XREF: Ragdoll_DebugRender+10/w
+struct rigid_body_constraint_ragdoll;
+
+struct Joint
+{
+    rigid_body_constraint_ragdoll *joint;
+    rigid_body_constraint_ragdoll *joint2;
 };
 
 struct RagdollBody // sizeof=0xA28
@@ -187,7 +188,7 @@ bool __cdecl Ragdoll_BodyPoseValid(RagdollBody *body);
 void __cdecl Ragdoll_GetRootOrigin(int ragdollHandle, float *origin);
 int __cdecl Ragdoll_CountPhysicsBodies();
 bool __cdecl Ragdoll_BodyHasPhysics(RagdollBody *body);
-const RagdollBody *__cdecl Ragdoll_CreateRagdollForDObj(
+int __cdecl Ragdoll_CreateRagdollForDObj(
                 int localClientNum,
                 int ragdollDef,
                 int dobj,
@@ -205,10 +206,7 @@ void __cdecl Ragdoll_Register();
 void __cdecl Ragdoll_Init();
 void __cdecl Ragdoll_Shutdown();
 
-inline RagdollBody *__cdecl Ragdoll_HandleBody(int handle)
-{
-    return (RagdollBody *)handle;
-}
+RagdollBody *__cdecl Ragdoll_HandleBody(int handle);
 
 extern const dvar_t *ragdoll_enable;
 extern const dvar_t *ragdoll_debug;

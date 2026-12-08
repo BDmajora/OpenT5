@@ -454,7 +454,7 @@ struct __declspec(align(4)) bdAddr
 };
 
 
-static_assert(sizeof(bdAddr) == 8, "bdAddr size mismatch");
+LAYOUT32_ASSERT(sizeof(bdAddr) == 8, "bdAddr size mismatch");
 
 //struct __declspec(align(4)) bdCommonAddr : bdReferencable // sizeof=0x28
 //{

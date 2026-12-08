@@ -711,11 +711,11 @@ void __cdecl FX_AnglesToOrientedAxis(float *anglesInRad, const orientation_t *or
     localDir[0] = (float)((float)(sr * v9) * cy) - (float)(cr * sy);
     localDir[1] = (float)((float)(sr * v9) * sy) + (float)(cr * cy);
     localDir[2] = sr * cp;
-    FX_OrientationDirToWorldDir(orient, localDir, &(*axisOut)[3]);
+    FX_OrientationDirToWorldDir(orient, localDir, &axisOut[1][0]);
     localDir[0] = (float)((float)(cr * v9) * cy) + (float)(sr * sy);
     localDir[1] = (float)((float)(cr * v9) * sy) - (float)(sr * cy);
     localDir[2] = cr * cp;
-    FX_OrientationDirToWorldDir(orient, localDir, &(*axisOut)[6]);
+    FX_OrientationDirToWorldDir(orient, localDir, &axisOut[2][0]);
 }
 
 void __cdecl FX_GetElemAxis(

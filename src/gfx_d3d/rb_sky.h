@@ -13,7 +13,7 @@ struct SunFlareDynamic // sizeof=0x2C
     bool error;
     bool sunQueryIssued[2];             // XREF: RB_AllocSunSpriteQueries(void)+59/w
     // padding byte
-    IDirect3DQuery9 *sunQuery[2];       // XREF: RB_CalcSunSpriteSamples(void):loc_B0161A/r
+    GfxQueryObj *sunQuery[2];       // XREF: RB_CalcSunSpriteSamples(void):loc_B0161A/r
                                         // RB_AllocSunSpriteQueries(void)+49/w ...
     int hitNum;
 };

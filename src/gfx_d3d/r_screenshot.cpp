@@ -7,7 +7,7 @@
 #include "r_dvars.h"
 #include "rb_logfile.h"
 #include "r_utils.h"
-#include <d3dx9.h>
+#include <gfx_d3d/r_device.h>
 #include <universal/com_files.h>
 #include <qcommon/cmd.h>
 #include "rb_resource.h"
@@ -15,6 +15,8 @@
 #include "r_state.h"
 #include "rb_backend.h"
 #include <win32/win_main.h>
+#include <climits>
+#include <vector>
 
 const float cubemapShotAxis[7][3][3] =
 {
@@ -239,351 +241,106 @@ void __cdecl R_UpsamplePixelData(
     }
 }
 
+// The last frame's back buffer: tightly packed B, G, R, A rows from the top.
+struct BackbufferCapture
+{
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<unsigned char> pixels;
+};
+
+// Runs on the render thread. The game's own back buffer is read, never the screen.
+static void R_CaptureBackbuffer(void *data)
+{
+    auto &capture = *static_cast<BackbufferCapture *>(data);
+    uint32_t width = 0;
+    uint32_t height = 0;
+    Gfx_GetBackbufferSize(&width, &height);
+    GfxSurfaceObj *readback = Gfx_CreateReadbackSurface(width, height, GFX_FORMAT_A8R8G8B8);
+    uint32_t pitch = 0;
+    const unsigned char *bits = nullptr;
+    if ( readback && Gfx_ReadSurface(Gfx_Backbuffer(), readback) )
+        bits = static_cast<const unsigned char *>(Gfx_LockSurface(readback, &pitch));
+    if ( bits )
+    {
+        capture.width = width;
+        capture.height = height;
+        capture.pixels.resize(static_cast<size_t>(width) * height * 4);
+        for ( uint32_t row = 0; row < height; ++row )
+            memcpy(&capture.pixels[static_cast<size_t>(row) * width * 4], bits + static_cast<size_t>(row) * pitch,
+                   static_cast<size_t>(width) * 4);
+    }
+    Gfx_Release(readback);
+}
+
+static bool R_ReadBackbuffer(BackbufferCapture &capture)
+{
+    if ( Sys_IsRenderThread() )
+    {
+        R_CaptureBackbuffer(&capture);
+    }
+    else
+    {
+        RB_Resource_CallbackParam(R_CaptureBackbuffer, &capture);
+        RB_Resource_Flush();
+    }
+    return !capture.pixels.empty();
+}
+
+// A rectangle of the last frame as 3 (B, G, R) or 4 (B, G, R, A) bytes per pixel.
 char __cdecl R_GetFrontBufferData(int x, int y, int width, int height, int bytesPerPixel, unsigned __int8 *buffer)
 {
-    const char *v7; // eax
-    const char *v8; // eax
-    HRESULT v9; // [esp-4h] [ebp-7Ch]
-    HRESULT v10; // [esp-4h] [ebp-7Ch]
-    IDirect3DSurface9 *v11; // [esp+0h] [ebp-78h]
-    IDirect3DSurface9 *var; // [esp+4h] [ebp-74h]
-    IDirect3DSurface9 *varCopy; // [esp+8h] [ebp-70h]
-    tagMONITORINFO monitorInfo; // [esp+Ch] [ebp-6Ch] BYREF
-    HRESULT hr; // [esp+34h] [ebp-44h]
-    _D3DLOCKED_RECT lockedRect; // [esp+38h] [ebp-40h] BYREF
-    unsigned __int8 *dstPixel; // [esp+40h] [ebp-38h]
-    const unsigned __int8 *srcPixel; // [esp+44h] [ebp-34h]
-    HMONITOR__ *monitor; // [esp+48h] [ebp-30h]
-    int surfHeight; // [esp+4Ch] [ebp-2Ch]
-    tagRECT sourceRect; // [esp+50h] [ebp-28h] BYREF
-    int surfWidth; // [esp+60h] [ebp-18h]
-    int row; // [esp+64h] [ebp-14h]
-    tagPOINT pt; // [esp+68h] [ebp-10h] BYREF
-    IDirect3DSurface9 *surface; // [esp+70h] [ebp-8h] BYREF
-    int col; // [esp+74h] [ebp-4h]
-
-    surface = 0;
-    if ( Sys_IsHeadlessClient() )
+    iassert(bytesPerPixel == 3 || bytesPerPixel == 4);
+    if (!buffer || (bytesPerPixel != 3 && bytesPerPixel != 4) || x < 0 || y < 0 || width <= 0 || height <= 0)
+        return 0;
+    BackbufferCapture capture;
+    if ( !R_ReadBackbuffer(capture) || static_cast<uint64_t>(x) + width > capture.width
+        || static_cast<uint64_t>(y) + height > capture.height )
     {
-        // zombies: the front buffer is the screen, i.e. the user's desktop; a headless client never reads it
-        Com_PrintError(8, "ERROR: bo1_headless_client: no front buffer reads (use screenshot / screenshotJpeg)\n");
+        Com_PrintError(8, "ERROR: cannot take screenshot: couldn't read the back buffer\n");
         return 0;
     }
-    pt.x = x;
-    pt.y = y;
-    if ( vidConfig.isFullscreen )
+    for ( int row = 0; row < height; ++row )
     {
-        surfWidth = vidConfig.displayWidth;
-        surfHeight = vidConfig.displayHeight;
+        const unsigned char *src = &capture.pixels[(static_cast<size_t>(y + row) * capture.width + x) * 4];
+        unsigned char *dst = &buffer[static_cast<size_t>(row) * width * bytesPerPixel];
+        for ( int col = 0; col < width; ++col, src += 4, dst += bytesPerPixel )
+            memcpy(dst, src, bytesPerPixel);
     }
-    else
-    {
-        monitor = MonitorFromWindow(dx.windows[0].hwnd, 2u); // zombies: KB read the HWND from .swapChain
-        monitorInfo.cbSize = 40;
-        if ( !GetMonitorInfoA(monitor, &monitorInfo) )
-        {
-            Com_PrintError(8, "ERROR: cannot take screenshot: couldn't get screen dimensions\n");
-            return 0;
-        }
-        ClientToScreen(dx.windows[0].hwnd, &pt);
-        if ( pt.x < monitorInfo.rcMonitor.left
-            || pt.y < monitorInfo.rcMonitor.top
-            || width + pt.x > monitorInfo.rcMonitor.right
-            || height + pt.y > monitorInfo.rcMonitor.bottom )
-        {
-            Com_PrintError(8, "ERROR: cannot take screenshot: game window is partially off-screen\n");
-            return 0;
-        }
-        surfWidth = monitorInfo.rcMonitor.right - monitorInfo.rcMonitor.left;
-        surfHeight = monitorInfo.rcMonitor.bottom - monitorInfo.rcMonitor.top;
-        pt.x -= monitorInfo.rcMonitor.left;
-        pt.y -= monitorInfo.rcMonitor.top;
-    }
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, int, int, int, IDirect3DSurface9 **, unsigned int))dx.device->CreateOffscreenPlainSurface)(
-    //             dx.device,
-    //             dx.device,
-    //             surfWidth,
-    //             surfHeight,
-    //             21,
-    //             3,
-    //             &surface,
-    //             0);
-    hr = dx.device->CreateOffscreenPlainSurface(surfWidth, surfHeight, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &surface, NULL);
-    if ( hr < 0 )
-        goto LABEL_12;
-    hr = dx.windows[0].swapChain->GetFrontBufferData(surface); // zombies: KB called through .width (one field off)
-    if ( hr < 0 )
-    {
-        do
-        {
-            if ( r_logFile )
-            {
-                if ( r_logFile->current.integer )
-                    RB_LogPrint("surface->Release()\n");
-            }
-            varCopy = surface;
-            surface = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                varCopy,
-                "surface",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp",
-                383);
-        }
-        while ( alwaysfails );
-LABEL_12:
-        v9 = hr;
-        v7 = R_ErrorDescription(hr);
-        Com_PrintError(8, "ERROR: cannot take screenshot: couldn't create the off-screen surface: %s (0x%08x)\n", v7, v9);
-        return 0;
-    }
-    sourceRect.left = pt.x;
-    sourceRect.right = width + pt.x;
-    sourceRect.top = pt.y;
-    sourceRect.bottom = height + pt.y;
-    hr = surface->LockRect(&lockedRect, &sourceRect, 16u);
-    if ( hr >= 0 )
-    {
-        srcPixel = (const unsigned __int8 *)lockedRect.pBits;
-        dstPixel = buffer;
-        if ( bytesPerPixel == 3 )
-        {
-            for ( row = 0; row < height; ++row )
-            {
-                for ( col = 0; col < width; ++col )
-                {
-                    *dstPixel = *srcPixel;
-                    dstPixel[1] = srcPixel[1];
-                    dstPixel[2] = srcPixel[2];
-                    dstPixel += 3;
-                    srcPixel += 4;
-                }
-                srcPixel += lockedRect.Pitch - 4 * width;
-            }
-        }
-        else if ( lockedRect.Pitch == 4 * width )
-        {
-            Com_Memcpy(dstPixel, srcPixel, 4 * height * width);
-        }
-        else
-        {
-            for ( row = 0; row < height; ++row )
-            {
-                Com_Memcpy(dstPixel, srcPixel, 4 * width);
-                dstPixel += 4 * width;
-                srcPixel += lockedRect.Pitch;
-            }
-        }
-        surface->UnlockRect();
-        do
-        {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("surface->Release()\n");
-            v11 = surface;
-            surface = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                v11,
-                "surface",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp",
-                444);
-        }
-        while ( alwaysfails );
-        return 1;
-    }
-    else
-    {
-        do
-        {
-            if ( r_logFile && r_logFile->current.integer )
-                RB_LogPrint("surface->Release()\n");
-            var = surface;
-            surface = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                var,
-                "surface",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp",
-                395);
-        }
-        while ( alwaysfails );
-        v10 = hr;
-        v8 = R_ErrorDescription(hr);
-        Com_PrintError(8, "ERROR: cannot take screenshot: LockRect failed: %s (0x%08x)\n", v8, v10);
-        return 0;
-    }
-}
-
-void __cdecl R_TakeScreenshotJpgCallback(char *param)
-{
-    R_TakeScreenshot(param, D3DXIFF_JPG);
-}
-
-// zombies: headless client screenshot - the game's own back buffer, never the screen (GetFrontBufferData copies the
-// monitor, which shows the user's desktop). The swap chain is D3DSWAPEFFECT_COPY in that mode (r_init.cpp), so the
-// back buffer still holds the last presented frame when this runs on the resource queue.
-static char R_TakeHeadlessClientScreenshot(char *filename, int format)
-{
-    IDirect3DSurface9 *backBuffer = NULL;
-    IDirect3DSurface9 *copy = NULL;
-    D3DSURFACE_DESC desc;
-    char ospath[260];
-    const char *step;
-    HRESULT hr;
-
-    memset(&desc, 0, sizeof(desc));
-    ospath[0] = 0;
-    step = "GetBackBuffer";
-    hr = dx.windows[0].swapChain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);
-    if ( hr >= 0 )
-    {
-        step = "GetDesc";
-        hr = backBuffer->GetDesc(&desc);
-    }
-    if ( hr >= 0 )
-    {
-        step = "CreateOffscreenPlainSurface";
-        hr = dx.device->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &copy, NULL);
-    }
-    if ( hr >= 0 )
-    {
-        step = "GetRenderTargetData";
-        hr = dx.device->GetRenderTargetData(backBuffer, copy);
-    }
-    if ( hr >= 0 )
-    {
-        step = "D3DXSaveSurfaceToFile";
-        FS_BuildOSPath(fs_gamedir, 0, filename, ospath);
-        if ( !FS_CreatePath(ospath) )
-            hr = D3DXSaveSurfaceToFileA(ospath, (D3DXIMAGE_FILEFORMAT)format, copy, 0, 0);
-    }
-    if ( copy )
-        copy->Release();
-    if ( backBuffer )
-        backBuffer->Release();
-    if ( hr < 0 )
-    {
-        Com_PrintError(8, "ERROR: bo1_headless_client: back buffer screenshot failed at %s: %s (0x%08x); back buffer %ux%u format %d multisample %d; path '%s'\n",
-            step, R_ErrorDescription(hr), hr, desc.Width, desc.Height, desc.Format, desc.MultiSampleType, ospath);
-        return 0;
-    }
-    Com_Printf(8, "bo1_headless_client: back buffer %ux%u saved to %s\n", desc.Width, desc.Height, ospath);
     return 1;
 }
 
-char __cdecl R_TakeScreenshot(char *filename, int format)
+char __cdecl R_TakeScreenshot(char *filename, GfxScreenshotType type)
 {
-    const char *v3; // eax
-    HRESULT v4; // [esp-4h] [ebp-170h]
-    IDirect3DSurface9 *var; // [esp+0h] [ebp-16Ch]
-    IDirect3DSurface9 *varCopy; // [esp+4h] [ebp-168h]
-    tagMONITORINFO monitorInfo; // [esp+8h] [ebp-164h] BYREF
-    HRESULT hr; // [esp+30h] [ebp-13Ch]
-    int width; // [esp+34h] [ebp-138h]
-    int height; // [esp+38h] [ebp-134h]
-    char ospath[260]; // [esp+3Ch] [ebp-130h] BYREF
-    HMONITOR__ *monitor; // [esp+144h] [ebp-28h]
-    int surfHeight; // [esp+148h] [ebp-24h]
-    tagRECT sourceRect; // [esp+14Ch] [ebp-20h] BYREF
-    int surfWidth; // [esp+15Ch] [ebp-10h]
-    tagPOINT pt; // [esp+160h] [ebp-Ch] BYREF
-    IDirect3DSurface9 *surface; // [esp+168h] [ebp-4h] BYREF
-
-    if ( Sys_IsHeadlessClient() )
-        return R_TakeHeadlessClientScreenshot(filename, format);
-    surface = 0;
-    width = vidConfig.displayWidth;
-    height = vidConfig.displayHeight;
-    pt.x = 0;
-    pt.y = 0;
-    if ( vidConfig.isFullscreen )
+    BackbufferCapture capture;
+    const bool jpeg = type == R_SCREENSHOT_JPG;
+    if ( !R_ReadBackbuffer(capture) || capture.width > UINT16_MAX || capture.height > UINT16_MAX
+        || static_cast<uint64_t>(capture.width) * capture.height * 3 > INT_MAX - 18 )
     {
-        surfWidth = vidConfig.displayWidth;
-        surfHeight = vidConfig.displayHeight;
-    }
-    else
-    {
-        monitor = MonitorFromWindow(dx.windows[0].hwnd, 2u); // zombies: KB read the HWND from .swapChain
-        monitorInfo.cbSize = 40;
-        if ( !GetMonitorInfoA(monitor, &monitorInfo) )
-        {
-            Com_PrintError(8, "ERROR: cannot take screenshot: couldn't get screen dimensions\n");
-            return 0;
-        }
-        ClientToScreen(dx.windows[0].hwnd, &pt);
-        if ( pt.x < monitorInfo.rcMonitor.left
-            || pt.y < monitorInfo.rcMonitor.top
-            || width + pt.x > monitorInfo.rcMonitor.right
-            || height + pt.y > monitorInfo.rcMonitor.bottom )
-        {
-            Com_PrintError(8, "ERROR: cannot take screenshot: game window is partially off-screen\n");
-            return 0;
-        }
-        surfWidth = monitorInfo.rcMonitor.right - monitorInfo.rcMonitor.left;
-        surfHeight = monitorInfo.rcMonitor.bottom - monitorInfo.rcMonitor.top;
-        pt.x -= monitorInfo.rcMonitor.left;
-        pt.y -= monitorInfo.rcMonitor.top;
-    }
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, int, int, int, IDirect3DSurface9 **, unsigned int))dx.device->CreateOffscreenPlainSurface)(
-    //             dx.device,
-    //             dx.device,
-    //             surfWidth,
-    //             surfHeight,
-    //             21,
-    //             3,
-    //             &surface,
-    //             0);
-    hr = dx.device->CreateOffscreenPlainSurface(surfWidth, surfHeight, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &surface, NULL);
-    if ( hr < 0 )
-        goto LABEL_12;
-    hr = dx.windows[0].swapChain->GetFrontBufferData(surface); // zombies: KB called through .width (one field off)
-    if ( hr < 0 )
-    {
-        do
-        {
-            if ( r_logFile )
-            {
-                if ( r_logFile->current.integer )
-                    RB_LogPrint("surface->Release()\n");
-            }
-            varCopy = surface;
-            surface = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                varCopy,
-                "surface",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp",
-                953);
-        }
-        while ( alwaysfails );
-LABEL_12:
-        v4 = hr;
-        v3 = R_ErrorDescription(hr);
-        Com_PrintError(8, "ERROR: cannot take screenshot: couldn't create the off-screen surface: %s (0x%08x)\n", v3, v4);
+        Com_PrintError(8, "Could not capture screenshot %s\n", filename);
         return 0;
     }
-    sourceRect.left = pt.x;
-    sourceRect.right = width + pt.x;
-    sourceRect.top = pt.y;
-    sourceRect.bottom = height + pt.y;
-    FS_BuildOSPath(fs_gamedir, 0, filename, ospath);
-    if ( !FS_CreatePath(ospath) )
-        D3DXSaveSurfaceToFileA(ospath, (D3DXIMAGE_FILEFORMAT)format, surface, 0, &sourceRect);
-    do
+    // JPEG takes R, G, B rows; the TGA file holds B, G, R rows after an 18 byte header
+    const size_t header = jpeg ? 0 : 18;
+    std::vector<unsigned char> data(header + static_cast<size_t>(capture.width) * capture.height * 3);
+    const unsigned char *src = capture.pixels.data();
+    unsigned char *out = data.data() + header;
+    for ( size_t pixel = 0; pixel < static_cast<size_t>(capture.width) * capture.height; ++pixel, src += 4, out += 3 )
     {
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("surface->Release()\n");
-        var = surface;
-        surface = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            var,
-            "surface",
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp",
-            968);
+        out[0] = src[jpeg ? 2 : 0];
+        out[1] = src[1];
+        out[2] = src[jpeg ? 0 : 2];
     }
-    while ( alwaysfails );
-    return 1;
-}
-
-void __cdecl R_TakeScreenshotTgaCallback(char *param)
-{
-    R_TakeScreenshot(param, D3DXIFF_TGA);
+    if ( jpeg )
+        return R_SaveJpg(filename, 90, capture.width, capture.height, data.data(), nullptr);
+    data[2] = 2; // uncompressed true-color TGA
+    data[12] = static_cast<unsigned char>(capture.width);
+    data[13] = static_cast<unsigned char>(capture.width >> 8);
+    data[14] = static_cast<unsigned char>(capture.height);
+    data[15] = static_cast<unsigned char>(capture.height >> 8);
+    data[16] = 24;
+    data[17] = 0x20; // top-left origin
+    return FS_WriteFile(filename, reinterpret_cast<char *>(data.data()), data.size());
 }
 
 static char filename[256];
@@ -642,11 +399,7 @@ void __cdecl R_ScreenshotCommand(GfxScreenshotType type)
         }
         ++lastNumber;
     }
-    if ( type )
-        RB_Resource_CallbackParam((void (__cdecl *)(void *))R_TakeScreenshotTgaCallback, filename);
-    else
-        RB_Resource_CallbackParam((void (__cdecl *)(void *))R_TakeScreenshotJpgCallback, filename);
-    if ( v4 )
+    if ( R_TakeScreenshot(filename, type) && v4 )
         Com_Printf(8, "Wrote %s\n", filename);
 }
 
@@ -771,65 +524,11 @@ void __cdecl R_BeginCubemapShot(int pixelWidthHeight, int pixelBorder)
 
 int R_CubemapShotSetInitialState()
 {
-  const char *v0; // eax
   int result; // eax
-  int hr; // [esp+Ch] [ebp-8h]
 
   R_SetRenderTargetSize(&gfxCmdBufSourceState, R_RENDERTARGET_FRAME_BUFFER);
   R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_FRAME_BUFFER);
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint(
-      "dx.device->Clear( 0, 0, 0x00000001l | 0x00000002l | 0x00000004l, ((D3DCOLOR)((((255)&0xff)<<24)|(((255)&0xff)<<16)"
-      "|(((0)&0xff)<<8)|((255)&0xff))), (( 1/(((((( 1/(((((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7ffff"
-      "fff) : (-0x7fffffff)) * (((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) || "
-      "( 1/(((((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x"
-      "7fffffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)"
-      ") == 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((((( 1/(((-0x7fffffff))/"
-      "(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/((("
-      "-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1"
-      ") && 1)&~1) == 0)))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((((0 || 0 || ( 1/(((-0x7ffffff"
-      "f))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&"
-      "~1) == 0)))/(0x7fffffff)) == 1) || ( 1/(((((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7f"
-      "ffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 |"
-      "| ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1) ? (0x7fffffff) : (-0x7fffffff)) "
-      "* (((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fff"
-      "ffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) =="
-      " 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1)&~1) == 0)))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) ? 0.0f : 1.0f), 0 )\n");
-  //hr = ((int (__stdcall *)(IDirect3DDevice9 *, unsigned int, unsigned int, int, int, unsigned int, unsigned int))dx.device->Clear)(
-  //       dx.device,
-  //       0,
-  //       0,
-  //       7,
-  //       -65281,
-  //       1.0,
-  //       0);
-  hr = dx.device->Clear(0, 0, 7, -65281, 1.0, 0);
-  if ( hr < 0 )
-  {
-    ++g_disableRendering;
-    v0 = R_ErrorDescription(hr);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_screenshot.cpp (%i) dx.device->Clear( 0, 0, 0x00000001l | 0x00000002"
-      "l | 0x00000004l, ((D3DCOLOR)((((255)&0xff)<<24)|(((255)&0xff)<<16)|(((0)&0xff)<<8)|((255)&0xff))), (( 1/(((((( 1/("
-      "((((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((0 || 0 || ( 1/(((-0x7"
-      "fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) || ( 1/(((((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffff"
-      "ff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffff"
-      "ff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1) ?"
-      " (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))"
-      "/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(("
-      "(-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1)&~1) == 0)))/(0x7fffffff)) == 1)) ? (0x7f"
-      "ffffff) : (-0x7fffffff)) * (((( 1/(((((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7f"
-      "ffffff)) * (((0 || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) || ( 1/(((((( 1/"
-      "(((((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : ("
-      "-0x7fffffff)) * (((( 1/(((-0x7fffffff))/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) "
-      "== 0)))/(0x7fffffff)) == 1) && 1) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((((( 1/(((-0x7fffffff))/(0x7fffffff))"
-      " == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1)) ? (0x7fffffff) : (-0x7fffffff)) * (((( 1/(((-0x7fffffff))"
-      "/(0x7fffffff)) == 1) || 0 || ( 1/(((-0x7fffffff))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) && 1)&~1) ="
-      "= 0)))/(0x7fffffff)) == 1))&~1) == 0)))/(0x7fffffff)) == 1) ? 0.0f : 1.0f), 0 ) failed: %s\n",
-      1446,
-      v0);
-  }
+  Gfx_Clear(rhi::CLEAR_COLOR | rhi::CLEAR_DEPTH | rhi::CLEAR_STENCIL, 0xFFFF00FF, 1.0f, 0);
   result = 0;
   return result;
 }
@@ -907,76 +606,37 @@ void __cdecl R_CubemapShotCopySurfaceToBufferHDR(float *buffer, int bufferSizeIn
 
 char __cdecl R_GetBackBufferDataHDR(int x, int y, int width, int height, int bytesPerPixel, float *buffer)
 {
-    const char *v6; // eax
-    unsigned __int16 r; // [esp+4h] [ebp-60h]
-    float rr; // [esp+8h] [ebp-5Ch]
-    float gg; // [esp+Ch] [ebp-58h]
-    unsigned __int16 g; // [esp+10h] [ebp-54h]
-    unsigned __int16 b; // [esp+14h] [ebp-50h]
-    float bb; // [esp+18h] [ebp-4Ch]
-    int i; // [esp+28h] [ebp-3Ch]
-    IDirect3DSurface9 *surface1; // [esp+2Ch] [ebp-38h]
-    int hr; // [esp+30h] [ebp-34h]
-    _D3DLOCKED_RECT lockedRect; // [esp+34h] [ebp-30h] BYREF
-    float *dstPixel; // [esp+3Ch] [ebp-28h]
-    const unsigned __int8 *srcPixel; // [esp+40h] [ebp-24h]
-    tagRECT sourceRect; // [esp+44h] [ebp-20h] BYREF
-    int row; // [esp+54h] [ebp-10h]
-    IDirect3DSurface9 *surf; // [esp+58h] [ebp-Ch]
-    unsigned __int16 *bitss; // [esp+5Ch] [ebp-8h]
-    int col; // [esp+60h] [ebp-4h]
-
     initHalfToFloat();
     Sleep(0x3E8u);
-    surf = gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color;
-    surface1 = gfxRenderTargets[R_RENDERTARGET_16BIT_SYSTEM].surface.color;
-    dx.device->GetRenderTargetData(gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color, gfxRenderTargets[R_RENDERTARGET_16BIT_SYSTEM].surface.color);
-    sourceRect.left = x;
-    sourceRect.right = width + x;
-    sourceRect.top = y + 2;
-    sourceRect.bottom = height + y + 2;
-    //hr = ((int(__thiscall *)(IDirect3DSurface9 *, IDirect3DSurface9 *, _D3DLOCKED_RECT *, tagRECT *, int))surface1->LockRect)(
-    //    surface1,
-    //    surface1,
-    //    &lockedRect,
-    //    &sourceRect,
-    //    16);
-    hr = surface1->LockRect(&lockedRect, &sourceRect, 16);
-    if (hr >= 0)
+    GfxSurfaceObj *readback = gfxRenderTargets[R_RENDERTARGET_16BIT_SYSTEM].surface.color;
+    const unsigned char *bits = nullptr;
+    uint32_t pitch = 0;
+    if ( Gfx_ReadSurface(gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.color, readback) )
+        bits = static_cast<const unsigned char *>(Gfx_LockSurface(readback, &pitch));
+    if ( !bits )
     {
-        srcPixel = (const unsigned __int8 *)lockedRect.pBits;
-        dstPixel = buffer;
-        bitss = (unsigned __int16 *)lockedRect.pBits;
-        for (row = 0; row < height; ++row)
-        {
-            bitss = (unsigned __int16 *)srcPixel;
-            i = 0;
-            for (col = 0; col < width; ++col)
-            {
-                r = bitss[i];
-                g = bitss[i + 1];
-                b = bitss[i + 2];
-                i += 4;
-                rr = COERCE_FLOAT(half2float(r));
-                gg = COERCE_FLOAT(half2float(g));
-                bb = COERCE_FLOAT(half2float(b));
-                *dstPixel = (float)(rr * rr) * 16.0;
-                dstPixel[1] = (float)(gg * gg) * 16.0;
-                dstPixel[2] = (float)(bb * bb) * 16.0;
-                dstPixel[3] = 1.0f;
-                dstPixel += 4;
-            }
-            srcPixel += lockedRect.Pitch;
-        }
-        surface1->UnlockRect();
-        return 1;
-    }
-    else
-    {
-        v6 = R_ErrorDescription(hr);
-        Com_PrintError(8, "ERROR: cannot take screenshot: LockRect failed: %s (0x%08x)\n", v6, hr);
+        Com_PrintError(8, "ERROR: cannot take screenshot: couldn't read the frame buffer\n");
         return 0;
     }
+    // the captured rows start two below the requested border
+    const unsigned char *srcRow = bits + static_cast<size_t>(y + 2) * pitch + static_cast<size_t>(x) * 8;
+    float *dstPixel = buffer;
+    for ( int row = 0; row < height; ++row, srcRow += pitch )
+    {
+        const unsigned __int16 *src = reinterpret_cast<const unsigned __int16 *>(srcRow);
+        for ( int col = 0; col < width; ++col, src += 4, dstPixel += 4 )
+        {
+            const float rr = COERCE_FLOAT(half2float(src[0]));
+            const float gg = COERCE_FLOAT(half2float(src[1]));
+            const float bb = COERCE_FLOAT(half2float(src[2]));
+            dstPixel[0] = (float)(rr * rr) * 16.0;
+            dstPixel[1] = (float)(gg * gg) * 16.0;
+            dstPixel[2] = (float)(bb * bb) * 16.0;
+            dstPixel[3] = 1.0f;
+        }
+    }
+    Gfx_UnlockSurface(readback);
+    return 1;
 }
 
 unsigned int __cdecl half2float(unsigned __int16 h)

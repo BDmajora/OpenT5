@@ -236,7 +236,7 @@ const dvar_t *r_watersim_particleWidth;
 const dvar_t *r_watersim_scroll;
 
 waterconfig_t config;
-waterdata_t data;
+static waterdata_t data; // file-local: rb_backend.cpp also has a global named `data`
 
 HANDLE waterUpdateMutex;
 unsigned int freeVertBlocks[800];
@@ -1330,7 +1330,7 @@ void __cdecl R_RenderWaterModel(unsigned int viewIndex)
     float dist; // [esp+48h] [ebp-28h]
     float interpolate; // [esp+4Ch] [ebp-24h]
     bool lod; // [esp+50h] [ebp-20h]
-    char *modelSurf; // [esp+54h] [ebp-1Ch]
+    GfxModelWaterSurface *modelSurf; // [esp+54h] [ebp-1Ch]
     unsigned int n; // [esp+5Ch] [ebp-14h]
     float lodOrigin[3]; // [esp+64h] [ebp-Ch] BYREF
 
@@ -1350,27 +1350,27 @@ void __cdecl R_RenderWaterModel(unsigned int viewIndex)
             {
                 mesh0 = &tile->meshes.data[tile->meshes.head];
                 mesh1 = &tile->meshes.data[((unsigned __int8)tile->meshes.head + 1) & 3];
-                modelSurf = R_SurfaceAlloc(0x2Cu);
+                modelSurf = (GfxModelWaterSurface *)R_SurfaceAlloc(sizeof(GfxModelWaterSurface));
                 if ( !modelSurf )
                     return;
                 interpolate = (double)(data.frame - mesh1->lastSkinTime) / 16.0;
-                *((float *)modelSurf + 5) = interpolate;
-                *((unsigned int *)modelSurf + 1) = (unsigned int)data.vertexBuffer;
-                *((unsigned int *)modelSurf + 2) = (unsigned int)data.vertexBuffer;
-                *((unsigned int *)modelSurf + 3) = mesh0->baseVertex;
-                *((unsigned int *)modelSurf + 4) = mesh1->baseVertex;
+                modelSurf->interpolate = interpolate;
+                modelSurf->vb0 = data.vertexBuffer;
+                modelSurf->vb1 = data.vertexBuffer;
+                modelSurf->baseVertex0 = mesh0->baseVertex;
+                modelSurf->baseVertex1 = mesh1->baseVertex;
                 v1 = (float)tile->worldY * config.gridScale;
                 v2 = (float)tile->worldZ * config.gridScale;
-                *((float *)modelSurf + 8) = (float)tile->worldX * config.gridScale;
-                *((float *)modelSurf + 9) = v1;
-                *((float *)modelSurf + 10) = v2;
-                dist = Vec3DistanceSq((const float *)modelSurf + 8, lodOrigin);
+                modelSurf->origin[0] = (float)tile->worldX * config.gridScale;
+                modelSurf->origin[1] = v1;
+                modelSurf->origin[2] = v2;
+                dist = Vec3DistanceSq(modelSurf->origin, lodOrigin);
                 lod = dist >= 2250000.0;
-                *(unsigned int *)modelSurf = (unsigned int)data.indexBuffer[lod];
-                *((unsigned int *)modelSurf + 6) = 289;
-                *((unsigned int *)modelSurf + 7) = data.tileTriCount[lod];
-                surfId = modelSurf - (char *)frontEndDataOut;
-                if ( (((_BYTE)modelSurf - (_BYTE)frontEndDataOut) & 3) != 0
+                modelSurf->ib = data.indexBuffer[lod];
+                modelSurf->vertCount = 289;
+                modelSurf->triCount = data.tileTriCount[lod];
+                surfId = (char *)modelSurf - (char *)frontEndDataOut;
+                if ( (((_BYTE)(uintptr_t)modelSurf - (_BYTE)(uintptr_t)frontEndDataOut) & 3) != 0
                     && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_water_sim.cpp",
                                 1374,
@@ -1396,6 +1396,7 @@ char *__cdecl R_SurfaceAlloc(unsigned int size)
 {
     unsigned int startSurfPos; // [esp+4h] [ebp-4h]
 
+    size = (size + alignof(void *) - 1) & ~(alignof(void *) - 1);
     startSurfPos = _InterlockedExchangeAdd(&frontEndDataOut->surfPos, size);
     if ( size + startSurfPos <= 0x40000 )
         return (char *)frontEndDataOut + startSurfPos;
@@ -1408,9 +1409,8 @@ void __cdecl R_WaterSimulationSwitchOff()
     data.enabled = 0;
 }
 
-void *FlushBuffers()
+void FlushBuffers()
 {
-    void *result; // eax
     unsigned int ii; // [esp+Ch] [ebp-24h]
     unsigned int n; // [esp+1Ch] [ebp-14h]
     unsigned int m; // [esp+20h] [ebp-10h]
@@ -1422,35 +1422,32 @@ void *FlushBuffers()
     {
         //channel_t<float4>::Cache(data.buffer, 0, 0, 1);
         data.buffer[0].Cache(0, false, true);
-        result = (void *)(i + 1);
     }
     for (j = 0; j < 4; ++j)
     {
         //result = channel_t<float4>::Cache(&data.buffer[1], 0, 0, 1);
-        result = data.buffer[1].Cache(0, false, true);
+        data.buffer[1].Cache(0, false, true);
     }
     for (k = 0; k < 4; ++k)
     {
         //result = channel_t<short>::Cache(&data.waterheight, 0, 0, 1);
-        result = data.waterheight.Cache(0, false, true);
+        data.waterheight.Cache(0, false, true);
     }
     for ( m = 0; m < 4; ++m )
     {
         //channel_t<char>::Cache(&data.flooroffset, 0, 0, 1);
         data.flooroffset.Cache(0, false, true);
-        result = (void *)(m + 1);
     }
     for (n = 0; n < 4; ++n)
     {
         //result = channel_t<char>::Cache(&data.shoredist, 0, 0, 1);
-        result = data.shoredist.Cache(0, false, true);
+        data.shoredist.Cache(0, false, true);
     }
     for (ii = 0; ii < 4; ++ii)
     {
         //result = channel_t<GfxColor>::Cache(&data.colors, 0, 0, 1);
-        result = data.colors.Cache(0, false, true);
+        data.colors.Cache(0, false, true);
     }
-    return result;
 }
 
 #if 0
@@ -1576,7 +1573,7 @@ void    R_WaterSimulationUpdateFrame(const WaterSimulationCmd *cmd)
     _BYTE v118[24]; // [esp+440h] [ebp-100h] OVERLAPPED
     __int64 v119; // [esp+458h] [ebp-E8h]
     _BYTE v120[24]; // [esp+460h] [ebp-E0h] OVERLAPPED
-    float v121[3]; // [esp+478h] [ebp-C8h] BYREF
+    float v121[4]; // [esp+478h] [ebp-C8h] BYREF; Float4LoadFloats writes four
     float4 normalScale; // [esp+484h] [ebp-BCh]
     float4 foamamount; // [esp+494h] [ebp-ACh]
     float curlAmount; // [esp+4A4h] [ebp-9Ch]
@@ -1636,7 +1633,7 @@ void    R_WaterSimulationUpdateFrame(const WaterSimulationCmd *cmd)
         COERCE_UNSIGNED_INT(1.0),
         COERCE_UNSIGNED_INT(-0.5),
         COERCE_UNSIGNED_INT(0.0),
-        (float4 *)v121);
+        v121);
     if ( r_watersim_flatten->current.enabled )
     {
         *(_QWORD *)&heightoffset.unitVec[2].packed = *(_QWORD *)&half.unitVec[1].packed;
@@ -2275,18 +2272,19 @@ void R_WaterSimulationUpdateFrame(const WaterSimulationCmd *cmd)
     }
 }
 
-void __cdecl Float4LoadFloats(unsigned int x, unsigned int y, unsigned int z, unsigned int w, float4 *result)
+void __cdecl Float4LoadFloats(unsigned int x, unsigned int y, unsigned int z, unsigned int w, void *result)
 {
-    *(_QWORD *)result->v = __PAIR64__(y, x);
-    *(_QWORD *)&result->unitVec[2].packed = __PAIR64__(w, z);
+    // callers pass addresses inside decompiled stack aliases, which are only 4-byte aligned
+    const unsigned int words[4] = { x, y, z, w };
+    memcpy(result, words, sizeof(words));
 }
 
-void *__cdecl Water_AllocVertexBuffer(IDirect3DVertexBuffer9 **vb, unsigned int buffersize)
+void *__cdecl Water_AllocVertexBuffer(GfxBufferObj **vb, unsigned int buffersize)
 {
     return R_AllocDynamicVertexBuffer(vb, buffersize);
 }
 
-void *__cdecl Water_AllocIndexBuffer(IDirect3DIndexBuffer9 **ib, unsigned int buffersize)
+void *__cdecl Water_AllocIndexBuffer(GfxBufferObj **ib, unsigned int buffersize)
 {
     return R_AllocStaticIndexBuffer(ib, buffersize);
 }
@@ -2780,9 +2778,10 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
     float zdata[4]; // [esp+4B0h] [ebp-120h]
     float4 minBox; // [esp+4C0h] [ebp-110h]
     float4 maxBox; // [esp+4D0h] [ebp-100h]
-    int tilev; // [esp+4E0h] [ebp-F0h]
+    tilemesh_t *tilemesh; // [esp+4E0h] [ebp-F0h]
+    unsigned char *vertexOut; // locked vertex buffer write position (was maxBox.u[3], a 32-bit slot)
+    unsigned int srcBufIndex; // index of the source simulation buffer
     int tileu; // [esp+4E4h] [ebp-ECh]
-    GfxWaterVertex *dest; // [esp+4E8h] [ebp-E8h]
     tilemesh_t *mesh; // [esp+4ECh] [ebp-E4h]
     unsigned int tilenum; // [esp+4F0h] [ebp-E0h]
     unsigned int srcBuf; // [esp+4F4h] [ebp-DCh]
@@ -2867,20 +2866,20 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
     normalOffset.v[0] = 128.0f;
     normalOffset.v[1] = 127.0f;
 
-    dest = (GfxWaterVertex *)cmd->skin.srcBuf;
+    srcBufIndex = cmd->skin.srcBuf;
     for ( tileu = 0; (unsigned int)tileu < 0x10; ++tileu )
     {
-        tilev = (int)cmd->skin.meshesEA[tileu];
-        if ( tilev )
+        tilemesh = cmd->skin.meshesEA[tileu];
+        if ( tilemesh )
         {
             if ( !Sys_QueryD3DDeviceOKEvent() )
                 return;
-            maxBox.u[3] = (unsigned int)R_LockVertexBuffer(data.vertexBuffer, 0, 0, 0x1000u);
-            if ( !maxBox.u[3] )
+            vertexOut = (unsigned char *)R_LockVertexBuffer(data.vertexBuffer, 0, 0, GFX_LOCK_NOOVERWRITE);
+            if ( !vertexOut )
                 return;
-            maxBox.u[3] += 16 * *(unsigned int *)(tilev + 24);
-            maxBox.u[2] = *(unsigned int *)tilev;
-            maxBox.u[1] = *(unsigned int *)(tilev + 4);
+            vertexOut += sizeof(GfxWaterVertex) * tilemesh->baseVertex;
+            maxBox.u[2] = tilemesh->srcU;
+            maxBox.u[1] = tilemesh->srcV;
             minBox.v[2] = -FLT_MAX;
             minBox.v[3] = -FLT_MAX;
             maxBox.v[0] = -FLT_MAX;
@@ -2900,52 +2899,52 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                 {
                     worldV = worldU + maxBox.u[2];
                     worldUV.u[3] = v + maxBox.u[1];
-                    worldUV.u[2] = worldU + *(unsigned int *)(tilev + 8);
-                    worldUV.u[1] = v + *(unsigned int *)(tilev + 12);
+                    worldUV.u[2] = worldU + tilemesh->worldX;
+                    worldUV.u[1] = v + tilemesh->worldY;
                     Float4LoadFloats(
                         ((float)(int)worldUV.u[2]),
                         ((float)(int)worldUV.u[1]),
                         (0.0),
                         (0.0),
-                        (float4 *)&tileUV.unitVec[1]);
+                        &tileUV.unitVec[1]);
                     v162 = (unsigned int)v;
                     *(float *)&y = (float)(unsigned int)v;
                     v161 = (unsigned int)worldU;
                     *(float *)&x = (float)(unsigned int)worldU;
-                    Float4LoadFloats(x, y, (0.0), (0.0), (float4 *)v163);
-                    *(float4 *)&a[4] = *ReadValue(&v160, worldV - 1, worldUV.u[3] - 1, (unsigned int)dest);
+                    Float4LoadFloats(x, y, (0.0), (0.0), v163);
+                    *(float4 *)&a[4] = *ReadValue(&v160, worldV - 1, worldUV.u[3] - 1, srcBufIndex);
                     v157 = *(_QWORD *)&a[4];
                     v158 = *(float *)&a[12];
                     *(unsigned int *)a = *(unsigned int *)&a[16];
-                    *(float4 *)&b[4] = *ReadValue(&v156, worldV, worldUV.u[3] - 1, (unsigned int)dest);
+                    *(float4 *)&b[4] = *ReadValue(&v156, worldV, worldUV.u[3] - 1, srcBufIndex);
                     v153 = *(_QWORD *)&b[4];
                     v154 = *(float *)&b[12];
                     *(unsigned int *)b = *(unsigned int *)&b[16];
-                    *(float4 *)&c[4] = *ReadValue(&v152, worldV + 1, worldUV.u[3] - 1, (unsigned int)dest);
+                    *(float4 *)&c[4] = *ReadValue(&v152, worldV + 1, worldUV.u[3] - 1, srcBufIndex);
                     v149 = *(_QWORD *)&c[4];
                     v150 = *(float *)&c[12];
                     *(unsigned int *)c = *(unsigned int *)&c[16];
-                    *(float4 *)&d[4] = *ReadValue(&v148, worldV - 1, worldUV.u[3], (unsigned int)dest);
+                    *(float4 *)&d[4] = *ReadValue(&v148, worldV - 1, worldUV.u[3], srcBufIndex);
                     v145 = *(_QWORD *)&d[4];
                     v146 = *(float *)&d[12];
                     *(unsigned int *)d = *(unsigned int *)&d[16];
-                    *(float4 *)&e[4] = *ReadValue(&v144, worldV, worldUV.u[3], (unsigned int)dest);
+                    *(float4 *)&e[4] = *ReadValue(&v144, worldV, worldUV.u[3], srcBufIndex);
                     v141 = *(_QWORD *)&e[4];
                     v142 = *(float *)&e[12];
                     *(unsigned int *)e = *(unsigned int *)&e[16];
-                    *(float4 *)&f[4] = *ReadValue(&v140, worldV + 1, worldUV.u[3], (unsigned int)dest);
+                    *(float4 *)&f[4] = *ReadValue(&v140, worldV + 1, worldUV.u[3], srcBufIndex);
                     v137 = *(_QWORD *)&f[4];
                     v138 = *(float *)&f[12];
                     *(unsigned int *)f = *(unsigned int *)&f[16];
-                    *(float4 *)&g[4] = *ReadValue(&v136, worldV - 1, worldUV.u[3] + 1, (unsigned int)dest);
+                    *(float4 *)&g[4] = *ReadValue(&v136, worldV - 1, worldUV.u[3] + 1, srcBufIndex);
                     v133 = *(_QWORD *)&g[4];
                     v134 = *(float *)&g[12];
                     *(unsigned int *)g = *(unsigned int *)&g[16];
-                    *(float4 *)&h[4] = *ReadValue(&v132, worldV, worldUV.u[3] + 1, (unsigned int)dest);
+                    *(float4 *)&h[4] = *ReadValue(&v132, worldV, worldUV.u[3] + 1, srcBufIndex);
                     v129 = *(_QWORD *)&h[4];
                     v130 = *(float *)&h[12];
                     *(unsigned int *)h = *(unsigned int *)&h[16];
-                    *(float4 *)&i[4] = *ReadValue(&v128, worldV + 1, worldUV.u[3] + 1, (unsigned int)dest);
+                    *(float4 *)&i[4] = *ReadValue(&v128, worldV + 1, worldUV.u[3] + 1, srcBufIndex);
                     *(_QWORD *)&avgpos[12] = *(_QWORD *)&i[4];
                     waterheight = *(float *)&i[12];
                     *(unsigned int *)i = *(unsigned int *)&i[16];
@@ -3102,9 +3101,9 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                     Float4LoadFloats(
                         (0.0),
                         (0.0),
-                        ((float)((float)*(__int16 *)&avgpos[8] / config.gridScale) - (float)*(int *)(tilev + 16)),
+                        ((float)((float)*(__int16 *)&avgpos[8] / config.gridScale) - (float)tilemesh->worldZ),
                         (0.0),
-                        (float4 *)&finalPos.unitVec[1]);
+                        &finalPos.unitVec[1]);
                     v93 = (float)((float)(zoffset.v[1] + finalPos.v[1]) * posOffset.v[1]) + normalScale.v[1];
                     v94 = (float)((float)(zoffset.v[2] + finalPos.v[2]) * posOffset.v[2]) + normalScale.v[2];
                     v95 = (float)((float)(zoffset.v[3] + finalPos.v[3]) * posOffset.v[3]) + normalScale.v[3];
@@ -3194,10 +3193,10 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                     v57 = v81;
                     v58 = v82;
                     v59 = v15;
-                    *(_BYTE *)maxBox.u[3] = (int)v80;
-                    *(_BYTE *)(maxBox.u[3] + 1) = (int)v57;
-                    *(_BYTE *)(maxBox.u[3] + 2) = (int)v58;
-                    *(_BYTE *)(maxBox.u[3] + 3) = (int)v59;
+                    vertexOut[0] = (int)v80;
+                    vertexOut[1] = (int)v57;
+                    vertexOut[2] = (int)v58;
+                    vertexOut[3] = (int)v59;
                     v55 = g_swizzleXYAB;
                     v49 = *(_QWORD *)&binormal.unitVec[1].packed;
                     v50 = binormal.u[3];
@@ -3221,7 +3220,7 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                     BYTE1(finalNormal) = *((_BYTE *)&v49 + g_swizzleXYAB.unitVec[3].array[2]);
                     BYTE2(finalNormal) = *((_BYTE *)&v49 + g_swizzleXYAB.unitVec[3].array[1]);
                     HIBYTE(finalNormal) = *((_BYTE *)&v49 + g_swizzleXYAB.unitVec[3].array[0]);
-                    v39 = (_BYTE *)(maxBox.u[3] + 4);
+                    v39 = vertexOut + 4;
                     if ( (float)((float)((float)((float)(v45 * normalOffset.v[1]) + *(float *)&mesh) + 0.5) - 0.0) < 0.0 )
                         v38 = g_zero.v[0];
                     else
@@ -3263,8 +3262,8 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                     v39[1] = (int)v41;
                     v39[2] = (int)v43;
                     v39[3] = (int)v21;
-                    *(unsigned int *)(maxBox.u[3] + 8) = data.colors.v[256 * worldUV.unitVec[3].array[0] + (unsigned __int8)worldV].packed;
-                    v36 = (_BYTE *)(maxBox.u[3] + 12);
+                    { const unsigned int packedColor = data.colors.v[256 * worldUV.unitVec[3].array[0] + (unsigned __int8)worldV].packed; memcpy(vertexOut + 8, &packedColor, sizeof(packedColor)); }
+                    v36 = vertexOut + 12;
                     v35 = (float)worldUV.unitVec[2].array[0] + 0.5;
                     if ( (float)(v35 - 255.0) < 0.0 )
                         v34 = (float)worldUV.unitVec[2].array[0] + 0.5;
@@ -3305,7 +3304,7 @@ void    R_WaterSimulationSkinMesh(const WaterSimulationCmd *cmd)
                     else
                         v24 = 0.0f;
                     v36[3] = (int)v24;
-                    maxBox.u[3] += 16;
+                    vertexOut += sizeof(GfxWaterVertex);
                 }
             }
             R_UnlockVertexBuffer(data.vertexBuffer);

@@ -1,14 +1,25 @@
 #include "r_vertexstream2.h"
 #include <qcommon/common.h>
+#include <qcommon/threads.h>
 
 #include <cstring>
 #include "r_buffers.h"
+#include "rb_resource.h"
 
-IDirect3DVertexBuffer9 *stream2VertexBuffer;
+GfxBufferObj *stream2VertexBuffer;
 unsigned int stream2AllocatedSize;
 
 void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize)
 {
+#if !defined(_WIN32)
+    if (stream2AllocatedSize != stream2ByteSize && !Sys_IsRenderThread())
+    {
+        RB_Resource_CallbackParam([](void *size) { R_VertexStream2_Init(*static_cast<unsigned int *>(size)); },
+                                  &stream2ByteSize);
+        RB_Resource_Flush();
+        return;
+    }
+#endif
     float *vbPtr; // [esp+0h] [ebp-8h]
 
     Com_Printf(8, "vertex stream 2: --------------------------\n");
@@ -17,7 +28,11 @@ void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize)
     {
         Com_Printf(8, "vertex stream 2: already allocated %u bytes\n", stream2AllocatedSize);
     }
-    else if ( stream2ByteSize )
+    else if ( !stream2ByteSize )
+    {
+        R_VertexStream2_Shutdown();
+    }
+    else
     {
         if ( stream2AllocatedSize )
             R_VertexStream2_Shutdown();
@@ -48,6 +63,14 @@ bool __cdecl AllocateVertexStream2Buffer(unsigned int stream2ByteSize)
 
 void __cdecl R_VertexStream2_Shutdown()
 {
+#if !defined(_WIN32)
+    if (stream2AllocatedSize && !Sys_IsRenderThread())
+    {
+        RB_Resource_Callback(R_VertexStream2_Shutdown);
+        RB_Resource_Flush();
+        return;
+    }
+#endif
     if ( stream2AllocatedSize )
         FreeVertexStream2Buffer();
     stream2AllocatedSize = 0;
@@ -56,6 +79,7 @@ void __cdecl R_VertexStream2_Shutdown()
 void FreeVertexStream2Buffer()
 {
     R_FreeStaticVertexBuffer(stream2VertexBuffer);
+    stream2VertexBuffer = nullptr;
 }
 
 unsigned __int8 *__cdecl R_VertexStream2_Lock(unsigned int *stream2LockedSize)
@@ -77,6 +101,14 @@ unsigned __int8 *__cdecl R_VertexStream2_Lock(unsigned int *stream2LockedSize)
 
 void __cdecl R_VertexStream2_Unlock()
 {
+#if !defined(_WIN32)
+    if (stream2AllocatedSize && !Sys_IsRenderThread())
+    {
+        RB_Resource_Callback(R_VertexStream2_Unlock);
+        RB_Resource_Flush();
+        return;
+    }
+#endif
     if ( stream2AllocatedSize )
         R_UnlockVertexBuffer(stream2VertexBuffer);
 }
@@ -92,7 +124,7 @@ void __cdecl R_VertexStream2_Clear()
     R_VertexStream2_Unlock();
 }
 
-IDirect3DVertexBuffer9 **__cdecl R_VertexStream2_GetVB()
+GfxBufferObj **__cdecl R_VertexStream2_GetVB()
 {
     return &stream2VertexBuffer;
 }

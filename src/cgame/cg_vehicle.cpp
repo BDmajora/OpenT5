@@ -349,7 +349,7 @@ void    CG_Vehicle_PreControllers(
     barrelPitchAlreadySet = 0;
     if (!cent->vehicle)
     {
-        cent->vehicle = (cgVehicle_s *)MT_Alloc(84, 21, SCRIPTINSTANCE_SERVER);
+        cent->vehicle = (cgVehicle_s *)MT_Alloc(sizeof(cgVehicle_s), 21, SCRIPTINSTANCE_SERVER);
         if (!cent->vehicle
             && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_vehicle.cpp", 347, 0, "%s", "cent->vehicle"))
         {
@@ -384,7 +384,7 @@ void    CG_Vehicle_PreControllers(
     }
     if (!cent->vehicle->vehicle_cache && numWheels > 0)
     {
-        cent->vehicle->vehicle_cache = (vehicle_cache_t *)MT_Alloc(1928, 21, SCRIPTINSTANCE_SERVER);
+        cent->vehicle->vehicle_cache = (vehicle_cache_t *)MT_Alloc(sizeof(vehicle_cache_t), 21, SCRIPTINSTANCE_SERVER);
         if (!cent->vehicle->vehicle_cache
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_vehicle.cpp",
@@ -396,22 +396,7 @@ void    CG_Vehicle_PreControllers(
             __debugbreak();
         }
 
-        static colgeom_visitor_inlined_t<200> dummy;
-
-        //if ((_S1_2 & 1) == 0)
-        //{
-        //    _S1_2 |= 1u;
-        //    colgeom_visitor_t::colgeom_visitor_t(&dummy);
-        //    dummy.__vftable = (colgeom_visitor_inlined_t<200>_vtbl *) & colgeom_visitor_inlined_t<200>::`vftable';
-        //        colgeom_visitor_inlined_t<500>::reset(&dummy);
-        //    atexit(CG_Vehicle_PreControllers_::_19_::_dynamic_atexit_destructor_for__dummy__);
-        //}
-        //v175 = dummy.__vftable;
-        //p_proximity_data = &cent->vehicle->vehicle_cache->proximity_data;
-        //p_proximity_data->__vftable = dummy.__vftable;
-
-        //colgeom_visitor_inlined_t<500>::reset(&cent->vehicle->vehicle_cache->proximity_data);
-        cent->vehicle->vehicle_cache->proximity_data.reset();
+        new (cent->vehicle->vehicle_cache) vehicle_cache_t{};
 
         for (i = 0; i < 6; ++i)
         {
@@ -663,7 +648,6 @@ void    CG_Vehicle_PreControllers(
         else
             v79 = 0.0f;
 
-        LODWORD(v77[1]) = (int)&fc;
         v76 = v77;
         v75 = (float)(v79 * 3.1415927f) - 1.5707964f;
         fc = cosf(v75);

@@ -1,4 +1,6 @@
 #include "r_bsp_load_obj.h"
+#include <new>
+#include <vector>
 #include <universal/q_shared.h>
 #include "r_dvars.h"
 #include "r_buffers.h"
@@ -99,7 +101,7 @@ const Material *__cdecl R_GetBspMaterial(unsigned int materialIndex)
     return Material_Register(materialName, 9);
 }
 
-void __cdecl R_CreateWorldVertexBuffer(IDirect3DVertexBuffer9 **vb, int *srcData, unsigned int sizeInBytes)
+void __cdecl R_CreateWorldVertexBuffer(GfxBufferObj **vb, int *srcData, unsigned int sizeInBytes)
 {
     int dummyData; // [esp+0h] [ebp-8h] BYREF
     void *dstData; // [esp+4h] [ebp-4h]
@@ -137,297 +139,169 @@ unsigned __int8 *__cdecl R_LoadSurfaceAlloc(unsigned int bytes)
     return Hunk_Alloc(bytes, "R_LoadSurfaces", 21);
 }
 
-char *__cdecl R_ParseSunLight(SunLightParseParams *params, char *text)
+// The worldspawn's sun settings. mod: rewritten from the decompiled body with real arrays: Hex-Rays had split the
+// exe's stack arrays (the 2048-byte value buffer, the float[3] colours ColorNormalize / ColorSRGBtoLinear and sscanf
+// fill) into separate locals, so the copies wrote over their neighbours and a map's exposure, colours and sun angles
+// came out as garbage. Same keys, defaults and results as the exe.
+char *__cdecl R_ParseSunLight(SunLightParseParams *params, char *text, char *skyboxName, size_t skyboxNameSize)
 {
-    char v3; // [esp+3h] [ebp-10A9h]
-    char *skyBoxModel; // [esp+8h] [ebp-10A4h]
-    char *p_nptr; // [esp+Ch] [ebp-10A0h]
-    float v6; // [esp+20h] [ebp-108Ch]
-    float v7; // [esp+24h] [ebp-1088h]
-    char v8; // [esp+2Bh] [ebp-1081h]
-    float v9; // [esp+2Ch] [ebp-1080h] BYREF
-    float v10; // [esp+30h] [ebp-107Ch] BYREF
-    float v11; // [esp+34h] [ebp-1078h] BYREF
-    float v12; // [esp+38h] [ebp-1074h]
-    char v13; // [esp+3Fh] [ebp-106Dh]
-    float v14; // [esp+40h] [ebp-106Ch]
-    float v15; // [esp+44h] [ebp-1068h]
-    float v16; // [esp+48h] [ebp-1064h]
-    float v17; // [esp+4Ch] [ebp-1060h]
-    float v18; // [esp+50h] [ebp-105Ch] BYREF
-    float v19; // [esp+54h] [ebp-1058h] BYREF
-    float v20; // [esp+58h] [ebp-1054h] BYREF
-    float v21; // [esp+5Ch] [ebp-1050h] BYREF
-    float v22; // [esp+60h] [ebp-104Ch] BYREF
-    float v23; // [esp+64h] [ebp-1048h] BYREF
-    char *src; // [esp+68h] [ebp-1044h]
-    char dest[2052]; // [esp+6Ch] [ebp-1040h] BYREF
-    float v26; // [esp+870h] [ebp-83Ch] BYREF
-    float v27; // [esp+874h] [ebp-838h] BYREF
-    float v28; // [esp+878h] [ebp-834h] BYREF
-    float v29; // [esp+87Ch] [ebp-830h] BYREF
-    float v30; // [esp+880h] [ebp-82Ch] BYREF
-    float v31; // [esp+884h] [ebp-828h] BYREF
-    float out; // [esp+888h] [ebp-824h] BYREF
-    float v33; // [esp+88Ch] [ebp-820h] BYREF
-    float v34; // [esp+890h] [ebp-81Ch] BYREF
-    char nptr; // [esp+894h] [ebp-818h] BYREF
-    _BYTE v36[3]; // [esp+895h] [ebp-817h] BYREF
-    float v37; // [esp+109Ch] [ebp-10h]
-    float in; // [esp+10A0h] [ebp-Ch] BYREF
-    float v39; // [esp+10A4h] [ebp-8h] BYREF
-    float v40; // [esp+10A8h] [ebp-4h] BYREF
+    iassert(params);
+    bool newSun = false;
+    float exposure = 8.0f;
+    const float sunShadowSampleSizeNear = 0.25f;
+    float skyboxHDRScale = 1.0f;
+    float sunDirection[3] = {};
+    float color[3] = {};        // "_color": the old style's ambient colour
+    float ambient = 0.0f;       // "ambient"
+    float diffuseFraction = 0.0f;
+    float groundColorOld[3] = {}; // "sundiffusecolor"
+    float sunColor[3] = {};       // "suncolor"
+    float sunLight = 0.0f;        // "sunlight"
+    float sunSpecular[3] = {};    // "_sunspecularcolor"
+    bool hasSunSpecular = false;
+    float ambientColor[3] = {};   // "_ambientcolor" (new style)
+    float ambientIntensity = 0.0f;
+    float shadowColor[3] = {};    // "_sunshadowcolor"
+    float shadowIntensity = 0.0f;
+    char key[2048];
+    char value[2048];
 
-    if ( !params
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_bsp_load_obj.cpp", 4802, 0, "%s", "params") )
+    for (;;)
     {
-        __debugbreak();
-    }
-    v8 = 0;
-    v12 = 8.0f;
-    v16 = 0.25f;
-    v7 = 1.0f;
-    v37 = 0.0f;
-    v21 = 0.0f;
-    v22 = 0.0f;
-    v23 = 0.0f;
-    v26 = 0.0f;
-    v27 = 0.0f;
-    v28 = 0.0f;
-    v17 = 0.0f;
-    in = 0.0f;
-    v39 = 0.0f;
-    v40 = 0.0f;
-    v14 = 0.0f;
-    out = 0.0f;
-    v33 = 0.0f;
-    v34 = 0.0f;
-    v6 = 0.0f;
-    v9 = 0.0f;
-    v10 = 0.0f;
-    v11 = 0.0f;
-    v13 = 0;
-    v18 = 0.0f;
-    v19 = 0.0f;
-    v20 = 0.0f;
-    v15 = 0.0f;
-    while ( 1 )
-    {
-        src = (char *)Com_Parse((const char **)&text)->token;
-        if ( !*src || *src == 125 )
+        const char *token = Com_Parse((const char **)&text)->token;
+        if (!*token || *token == '}')
             break;
-        if ( *src != 123 )
+        if (*token == '{')
+            continue;
+        I_strncpyz(key, token, sizeof(key));
+        token = Com_Parse((const char **)&text)->token;
+        if (!*token || *token == '}')
+            break;
+        I_strncpyz(value, token, sizeof(value));
+        if (!I_stricmp(key, "newsun"))
+            newSun = true;
+        else if (!I_stricmp(key, "exposure"))
         {
-            I_strncpyz(dest, src, 2048);
-            src = (char *)Com_Parse((const char **)&text);
-            if ( !*src || *src == 125 )
-                break;
-            I_strncpyz(&nptr, src, 2048);
-            if ( I_stricmp(dest, "newsun") )
+            exposure = (float)atof(value);
+            if (exposure < 0.0f)
             {
-                if ( I_stricmp(dest, "exposure") )
-                {
-                    if ( !I_stricmp(dest, "skyboxhdrscale") )
-                        v7 = atof(&nptr);
-                    if ( I_stricmp(dest, "ambient") )
-                    {
-                        if ( I_stricmp(dest, "_color") )
-                        {
-                            if ( I_stricmp(dest, "diffuseFraction") )
-                            {
-                                if ( I_stricmp(dest, "sundiffusecolor") )
-                                {
-                                    if ( I_stricmp(dest, "suncolor") )
-                                    {
-                                        if ( I_stricmp(dest, "sunlight") )
-                                        {
-                                            if ( I_stricmp(dest, "_sunspecularcolor") )
-                                            {
-                                                if ( I_stricmp(dest, "_ambientcolor") )
-                                                {
-                                                    if ( I_stricmp(dest, "ambientintensity") )
-                                                    {
-                                                        if ( I_stricmp(dest, "_sunshadowcolor") )
-                                                        {
-                                                            if ( I_stricmp(dest, "sunshadowintensity") )
-                                                            {
-                                                                if ( I_stricmp(dest, "sundirection") )
-                                                                {
-                                                                    if ( I_stricmp(dest, "name") )
-                                                                    {
-                                                                        if ( I_stricmp(dest, "skyBoxModel") )
-                                                                        {
-                                                                            if ( I_stricmp(dest, "treeScatterIntensity") )
-                                                                            {
-                                                                                if ( !I_stricmp(dest, "treeScatterAmount") )
-                                                                                    params->treeScatterAmount = atof(&nptr);
-                                                                            }
-                                                                            else
-                                                                            {
-                                                                                params->treeScatterIntensity = atof(&nptr);
-                                                                            }
-                                                                        }
-                                                                        else
-                                                                        {
-                                                                            s_world.skyBoxModel = (const char *)Hunk_Alloc(
-                                                                                                                                                        &v36[strlen(&nptr)] - v36 + 1,
-                                                                                                                                                        "R_ParseSunLight",
-                                                                                                                                                        21);
-                                                                            p_nptr = &nptr;
-                                                                            skyBoxModel = (char *)s_world.skyBoxModel;
-                                                                            do
-                                                                            {
-                                                                                v3 = *p_nptr;
-                                                                                *skyBoxModel++ = *p_nptr++;
-                                                                            }
-                                                                            while ( v3 );
-                                                                        }
-                                                                    }
-                                                                    else
-                                                                    {
-                                                                        I_strncpyz(params->name, &nptr, 64);
-                                                                    }
-                                                                }
-                                                                else
-                                                                {
-                                                                    sscanf(&nptr, "%f %f %f", &v21, &v22, &v23);
-                                                                }
-                                                            }
-                                                            else
-                                                            {
-                                                                v15 = atof(&nptr);
-                                                            }
-                                                        }
-                                                        else
-                                                        {
-                                                            sscanf(&nptr, "%f %f %f", &v18, &v19, &v20);
-                                                        }
-                                                    }
-                                                    else
-                                                    {
-                                                        v14 = atof(&nptr);
-                                                    }
-                                                }
-                                                else
-                                                {
-                                                    sscanf(&nptr, "%f %f %f", &in, &v39, &v40);
-                                                }
-                                            }
-                                            else
-                                            {
-                                                sscanf(&nptr, "%f %f %f", &v9, &v10, &v11);
-                                                v13 = 1;
-                                            }
-                                        }
-                                        else
-                                        {
-                                            v6 = atof(&nptr);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        sscanf(&nptr, "%f %f %f", &out, &v33, &v34);
-                                    }
-                                }
-                                else
-                                {
-                                    sscanf(&nptr, "%f %f %f", &v29, &v30, &v31);
-                                }
-                            }
-                            else
-                            {
-                                v37 = atof(&nptr);
-                            }
-                        }
-                        else
-                        {
-                            sscanf(&nptr, "%f %f %f", &v26, &v27, &v28);
-                        }
-                    }
-                    else
-                    {
-                        v17 = atof(&nptr);
-                    }
-                }
-                else
-                {
-                    v12 = atof(&nptr);
-                    if ( v12 < 0.0 )
-                    {
-                        v12 = 0.0f;
-                        printf("WARNING: Negative exposure in worldspwan\n");
-                    }
-                }
-            }
-            else
-            {
-                v8 = 1;
+                exposure = 0.0f;
+                printf("WARNING: Negative exposure in worldspwan\n");
             }
         }
-    }
-    if ( v8 == 1 )
-    {
-        ColorSRGBtoLinear(&in, &in);
-        params->sunSettings[0].ambientColor[0] = in;
-        params->sunSettings[0].ambientColor[1] = v39;
-        params->sunSettings[0].ambientColor[2] = v40;
-        params->sunSettings[0].ambientColor[3] = v14;
-        ColorSRGBtoLinear(&out, &out);
-        params->sunSettings[0].sunDiffuseColor[0] = out;
-        params->sunSettings[0].sunDiffuseColor[1] = v33;
-        params->sunSettings[0].sunDiffuseColor[2] = v34;
-        params->sunSettings[0].sunDiffuseColor[3] = v6;
-        if ( v13 )
+        else if (!I_stricmp(key, "skyboxhdrscale"))
+            skyboxHDRScale = (float)atof(value);
+        else if (!I_stricmp(key, "ambient"))
+            ambient = (float)atof(value);
+        else if (!I_stricmp(key, "_color"))
+            sscanf(value, "%f %f %f", &color[0], &color[1], &color[2]);
+        else if (!I_stricmp(key, "diffuseFraction"))
+            diffuseFraction = (float)atof(value);
+        else if (!I_stricmp(key, "sundiffusecolor"))
+            sscanf(value, "%f %f %f", &groundColorOld[0], &groundColorOld[1], &groundColorOld[2]);
+        else if (!I_stricmp(key, "suncolor"))
+            sscanf(value, "%f %f %f", &sunColor[0], &sunColor[1], &sunColor[2]);
+        else if (!I_stricmp(key, "sunlight"))
+            sunLight = (float)atof(value);
+        else if (!I_stricmp(key, "_sunspecularcolor"))
         {
-            ColorSRGBtoLinear(&v9, &v9);
-            params->sunSettings[0].sunSpecularColor[0] = v9;
-            params->sunSettings[0].sunSpecularColor[1] = v10;
-            params->sunSettings[0].sunSpecularColor[2] = v11;
+            sscanf(value, "%f %f %f", &sunSpecular[0], &sunSpecular[1], &sunSpecular[2]);
+            hasSunSpecular = true;
+        }
+        else if (!I_stricmp(key, "_ambientcolor"))
+            sscanf(value, "%f %f %f", &ambientColor[0], &ambientColor[1], &ambientColor[2]);
+        else if (!I_stricmp(key, "ambientintensity"))
+            ambientIntensity = (float)atof(value);
+        else if (!I_stricmp(key, "_sunshadowcolor"))
+            sscanf(value, "%f %f %f", &shadowColor[0], &shadowColor[1], &shadowColor[2]);
+        else if (!I_stricmp(key, "sunshadowintensity"))
+            shadowIntensity = (float)atof(value);
+        else if (!I_stricmp(key, "sundirection"))
+            sscanf(value, "%f %f %f", &sunDirection[0], &sunDirection[1], &sunDirection[2]);
+        else if (!I_stricmp(key, "name"))
+            I_strncpyz(params->name, value, 64);
+        else if (!I_stricmp(key, "skyBoxModel"))
+        {
+            if (skyboxName)
+                I_strncpyz(skyboxName, value, skyboxNameSize);
+            else
+            {
+                const size_t len = strlen(value) + 1;
+                char *model = (char *)Hunk_Alloc(len, "R_ParseSunLight", 21);
+                memcpy(model, value, len);
+                s_world.skyBoxModel = model;
+            }
+        }
+        else if (!I_stricmp(key, "treeScatterIntensity"))
+            params->treeScatterIntensity = (float)atof(value);
+        else if (!I_stricmp(key, "treeScatterAmount"))
+            params->treeScatterAmount = (float)atof(value);
+    }
+
+    GfxWorldSunColor &sun = params->sunSettings[0];
+    if (newSun)
+    {
+        ColorSRGBtoLinear(ambientColor, ambientColor);
+        sun.ambientColor[0] = ambientColor[0];
+        sun.ambientColor[1] = ambientColor[1];
+        sun.ambientColor[2] = ambientColor[2];
+        sun.ambientColor[3] = ambientIntensity;
+        ColorSRGBtoLinear(sunColor, sunColor);
+        sun.sunDiffuseColor[0] = sunColor[0];
+        sun.sunDiffuseColor[1] = sunColor[1];
+        sun.sunDiffuseColor[2] = sunColor[2];
+        sun.sunDiffuseColor[3] = sunLight;
+        if (hasSunSpecular)
+        {
+            ColorSRGBtoLinear(sunSpecular, sunSpecular);
+            sun.sunSpecularColor[0] = sunSpecular[0];
+            sun.sunSpecularColor[1] = sunSpecular[1];
+            sun.sunSpecularColor[2] = sunSpecular[2];
         }
         else
         {
-            params->sunSettings[0].sunSpecularColor[0] = out;
-            params->sunSettings[0].sunSpecularColor[1] = v33;
-            params->sunSettings[0].sunSpecularColor[2] = v34;
+            sun.sunSpecularColor[0] = sunColor[0];
+            sun.sunSpecularColor[1] = sunColor[1];
+            sun.sunSpecularColor[2] = sunColor[2];
         }
-        params->sunSettings[0].sunSpecularColor[3] = v6;
-        ColorSRGBtoLinear(&v18, &v18);
-        params->sunSettings[0].groundColor[0] = v18;
-        params->sunSettings[0].groundColor[1] = v19;
-        params->sunSettings[0].groundColor[2] = v20;
-        params->sunSettings[0].groundColor[3] = v15;
+        sun.sunSpecularColor[3] = sunLight;
+        ColorSRGBtoLinear(shadowColor, shadowColor);
+        sun.groundColor[0] = shadowColor[0];
+        sun.groundColor[1] = shadowColor[1];
+        sun.groundColor[2] = shadowColor[2];
+        sun.groundColor[3] = shadowIntensity;
     }
     else
     {
-        ColorNormalize(&v26, &v26);
-        ColorNormalize(&v29, &v29);
-        ColorNormalize(&out, &out);
-        ColorSRGBtoLinear(&v26, &v26);
-        ColorSRGBtoLinear(&v29, &v29);
-        ColorSRGBtoLinear(&out, &out);
-        params->sunSettings[0].ambientColor[0] = v26;
-        params->sunSettings[0].ambientColor[1] = v27;
-        params->sunSettings[0].ambientColor[2] = v28;
-        params->sunSettings[0].ambientColor[3] = v17;
-        params->sunSettings[0].sunDiffuseColor[0] = out;
-        params->sunSettings[0].sunDiffuseColor[1] = v33;
-        params->sunSettings[0].sunDiffuseColor[2] = v34;
-        params->sunSettings[0].sunDiffuseColor[3] = (float)(1.0 - v37) * (float)(v6 - v17);
-        params->sunSettings[0].sunSpecularColor[0] = out;
-        params->sunSettings[0].sunSpecularColor[1] = v33;
-        params->sunSettings[0].sunSpecularColor[2] = v34;
-        params->sunSettings[0].sunSpecularColor[3] = (float)(1.0 - v37) * (float)(v6 - v17);
-        params->sunSettings[0].groundColor[0] = v29;
-        params->sunSettings[0].groundColor[1] = v30;
-        params->sunSettings[0].groundColor[2] = v31;
-        params->sunSettings[0].groundColor[3] = (float)(v6 - v17) * v37;
+        ColorNormalize(color, color);
+        ColorNormalize(groundColorOld, groundColorOld);
+        ColorNormalize(sunColor, sunColor);
+        ColorSRGBtoLinear(color, color);
+        ColorSRGBtoLinear(groundColorOld, groundColorOld);
+        ColorSRGBtoLinear(sunColor, sunColor);
+        sun.ambientColor[0] = color[0];
+        sun.ambientColor[1] = color[1];
+        sun.ambientColor[2] = color[2];
+        sun.ambientColor[3] = ambient;
+        sun.sunDiffuseColor[0] = sunColor[0];
+        sun.sunDiffuseColor[1] = sunColor[1];
+        sun.sunDiffuseColor[2] = sunColor[2];
+        sun.sunDiffuseColor[3] = (1.0f - diffuseFraction) * (sunLight - ambient);
+        sun.sunSpecularColor[0] = sunColor[0];
+        sun.sunSpecularColor[1] = sunColor[1];
+        sun.sunSpecularColor[2] = sunColor[2];
+        sun.sunSpecularColor[3] = (1.0f - diffuseFraction) * (sunLight - ambient);
+        sun.groundColor[0] = groundColorOld[0];
+        sun.groundColor[1] = groundColorOld[1];
+        sun.groundColor[2] = groundColorOld[2];
+        sun.groundColor[3] = (sunLight - ambient) * diffuseFraction;
     }
-    params->sunSettings[0].angles[0] = v21;
-    params->sunSettings[0].angles[1] = v22;
-    params->sunSettings[0].angles[2] = v23;
-    params->sunSettings[0].exposure = v12;
-    params->sunSettings[0].sunShadowSampleSizeNear = v16;
-    params->sunSettings[0].skyboxHDRScale = v7;
+    sun.angles[0] = sunDirection[0];
+    sun.angles[1] = sunDirection[1];
+    sun.angles[2] = sunDirection[2];
+    sun.exposure = exposure;
+    sun.sunShadowSampleSizeNear = sunShadowSampleSizeNear;
+    sun.skyboxHDRScale = skyboxHDRScale;
     return text;
 }
 
@@ -683,7 +557,7 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
                 src[i] = 1.0f;
         }
         imageFlags = 56;
-        s_world.draw.lightmaps = (GfxLightmapArray *)Hunk_Alloc(0xCCu, "R_LoadLightmaps", 21);
+        s_world.draw.lightmaps = (GfxLightmapArray *)Hunk_Alloc(17 * sizeof(GfxLightmapArray), "R_LoadLightmaps", 21);
         newLmapIndex = 0;
         oldLmapBaseIndex = 0;
         while ( oldLmapBaseIndex < oldLmapCount )
@@ -700,7 +574,7 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
                 __debugbreak();
             }
             if ( newLmapIndex
-                && groupInfo[newLmapIndex].highCount > (int)(&buf_p)[2 * newLmapIndex]
+                && groupInfo[newLmapIndex].highCount > (intptr_t)(&buf_p)[2 * newLmapIndex]
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_bsp_load_obj.cpp",
                             1015,
@@ -757,7 +631,7 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
                 primaryImage,
                 groupInfo[newLmapIndex].wideCount << 10,
                 groupInfo[newLmapIndex].highCount << 10,
-                D3DFMT_L8);
+                GFX_FORMAT_L8);
             v3 = va("*lightmap%i_secondary", newLmapIndex);
             v4 = Image_Alloc(v3, 2u, 1u, 4u);
             s_world.draw.lightmaps[newLmapIndex].secondary = v4;
@@ -862,7 +736,7 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
                     v13 = 0xFFFF;
                 *dst32++ = v14 | (v13 << 16);
             }
-            Image_Generate2D(s_world.draw.lightmaps[newLmapIndex].secondaryB, lightmapLum, w, h, D3DFMT_G16R16);
+            Image_Generate2D(s_world.draw.lightmaps[newLmapIndex].secondaryB, lightmapLum, w, h, GFX_FORMAT_G16R16);
             Hunk_FreeTempMemory((char *)lightmapLum);
             wa = width;
             ha = height;
@@ -903,7 +777,7 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
                 dst8[1] = (unsigned __int16)((32 * dir) | (loB << 11)) >> 8;
                 dst8 += 2;
             }
-            Image_Generate2D(s_world.draw.lightmaps[newLmapIndex].secondary, lightmapColor, wa, ha, D3DFMT_R5G6B5);
+            Image_Generate2D(s_world.draw.lightmaps[newLmapIndex].secondary, lightmapColor, wa, ha, GFX_FORMAT_R5G6B5);
             Hunk_FreeTempMemory((char *)lightmapColor);
             oldLmapBaseIndex += groupCount;
             ++newLmapIndex;
@@ -922,15 +796,15 @@ void __cdecl R_LoadLightmaps(GfxBspLoad *load)
             __debugbreak();
         }
         s_world.draw.lightmapPrimaryTextures = (GfxTexture *)Hunk_Alloc(
-                                                                                                                     4 * s_world.draw.lightmapCount,
+                                                                                                                     sizeof(GfxTexture) * s_world.draw.lightmapCount,
                                                                                                                      "R_LoadLightmaps",
                                                                                                                      21);
         s_world.draw.lightmapSecondaryTextures = (GfxTexture *)Hunk_Alloc(
-                                                                                                                         4 * s_world.draw.lightmapCount,
+                                                                                                                         sizeof(GfxTexture) * s_world.draw.lightmapCount,
                                                                                                                          "R_LoadLightmaps",
                                                                                                                          21);
         s_world.draw.lightmapSecondaryTexturesB = (GfxTexture *)Hunk_Alloc(
-                                                                                                                            4 * s_world.draw.lightmapCount,
+                                                                                                                            sizeof(GfxTexture) * s_world.draw.lightmapCount,
                                                                                                                             "R_LoadLightmaps",
                                                                                                                             21);
     }
@@ -2014,8 +1888,8 @@ unsigned __int8 *R_LoadLightGridEntries()
 void R_CreateDefaultProbes()
 {
     s_world.draw.reflectionProbeCount = 1;
-    s_world.draw.reflectionProbes = (GfxReflectionProbe *)Hunk_Alloc(0x18u, "R_CreateDefaultProbe", 21);
-    s_world.draw.reflectionProbeTextures = (GfxTexture *)Hunk_Alloc(4u, "R_CreateDefaultProbe", 21);
+    s_world.draw.reflectionProbes = (GfxReflectionProbe *)Hunk_Alloc(sizeof(GfxReflectionProbe), "R_CreateDefaultProbe", 21);
+    s_world.draw.reflectionProbeTextures = (GfxTexture *)Hunk_Alloc(sizeof(GfxTexture), "R_CreateDefaultProbe", 21);
     R_CreateDefaultProbe();
     rgl.reflectionProbesLoaded = 1;
 }
@@ -2050,11 +1924,11 @@ void __cdecl R_LoadReflectionProbes(unsigned int bspVersion)
                                                                                                                              &s_world.draw.reflectionProbeCount);
         ++s_world.draw.reflectionProbeCount;
         s_world.draw.reflectionProbes = (GfxReflectionProbe *)Hunk_Alloc(
-                                                                                                                        24 * s_world.draw.reflectionProbeCount,
+                                                                                                                        sizeof(GfxReflectionProbe) * s_world.draw.reflectionProbeCount,
                                                                                                                         "R_LoadReflectionProbes",
                                                                                                                         21);
         s_world.draw.reflectionProbeTextures = (GfxTexture *)Hunk_Alloc(
-                                                                                                                     4 * s_world.draw.reflectionProbeCount,
+                                                                                                                     sizeof(GfxTexture) * s_world.draw.reflectionProbeCount,
                                                                                                                      "R_LoadReflectionProbes",
                                                                                                                      21);
         R_CreateDummyProbe();
@@ -2070,11 +1944,11 @@ void __cdecl R_LoadReflectionProbes(unsigned int bspVersion)
         reflectionProbeRawData11 = Com_GetBspLump(LUMP_REFLECTION_PROBES, 0x4005Cu, &s_world.draw.reflectionProbeCount);
         ++s_world.draw.reflectionProbeCount;
         s_world.draw.reflectionProbes = (GfxReflectionProbe *)Hunk_Alloc(
-                                                                                                                        24 * s_world.draw.reflectionProbeCount,
+                                                                                                                        sizeof(GfxReflectionProbe) * s_world.draw.reflectionProbeCount,
                                                                                                                         "R_LoadReflectionProbes",
                                                                                                                         21);
         s_world.draw.reflectionProbeTextures = (GfxTexture *)Hunk_Alloc(
-                                                                                                                     4 * s_world.draw.reflectionProbeCount,
+                                                                                                                     sizeof(GfxTexture) * s_world.draw.reflectionProbeCount,
                                                                                                                      "R_LoadReflectionProbes",
                                                                                                                      21);
         reflectionProbeRawData12 = (DiskGfxReflectionProbe *)Hunk_AllocateTempMemory(
@@ -2479,9 +2353,8 @@ int R_LoadExposureVolumes()
     return printf("GFX: ExpsoureVolumes: %d\tPlanes: %d\n", s_world.exposureVolumeCount, s_world.exposureVolumePlaneCount);
 }
 
-unsigned __int8 *R_LoadWorldLodData()
+void R_LoadWorldLodData()
 {
-    unsigned __int8 *result; // eax
     GfxWorldLodChain *v1; // [esp+4h] [ebp-20h]
     char *v2; // [esp+8h] [ebp-1Ch]
     unsigned int k; // [esp+Ch] [ebp-18h]
@@ -2501,12 +2374,11 @@ unsigned __int8 *R_LoadWorldLodData()
         s_world.worldLodSurfaces = 0;
         s_world.worldLodSurfaceCount = 0;
     }
-    s_world.worldLodChains = (GfxWorldLodChain *)Hunk_Alloc(24 * s_world.worldLodChainCount, "R_LoadWorldLodData", 21);
+    s_world.worldLodChains = (GfxWorldLodChain *)Hunk_Alloc(sizeof(GfxWorldLodChain) * s_world.worldLodChainCount, "R_LoadWorldLodData", 21);
     lodInfos = Com_GetBspLump(LUMP_LODINFOS, 0xCu, &s_world.worldLodInfoCount);
-    s_world.worldLodInfos = (GfxWorldLodInfo *)Hunk_Alloc(12 * s_world.worldLodInfoCount, "R_LoadWorldLodData", 21);
+    s_world.worldLodInfos = (GfxWorldLodInfo *)Hunk_Alloc(sizeof(GfxWorldLodInfo) * s_world.worldLodInfoCount, "R_LoadWorldLodData", 21);
     lodSurfs = Com_GetBspLump(LUMP_LODSURFACES, 4u, &s_world.worldLodSurfaceCount);
-    result = Hunk_Alloc(4 * s_world.worldLodSurfaceCount, "R_LoadWorldLodData", 21);
-    s_world.worldLodSurfaces = (unsigned int *)result;
+    s_world.worldLodSurfaces = (unsigned int *)Hunk_Alloc(sizeof(unsigned int) * s_world.worldLodSurfaceCount, "R_LoadWorldLodData", 21);
     for ( i = 0; i < s_world.worldLodChainCount; ++i )
     {
         v1 = &s_world.worldLodChains[i];
@@ -2517,21 +2389,15 @@ unsigned __int8 *R_LoadWorldLodData()
         s_world.worldLodChains[i].lastDist = *((float *)v2 + 3);
         s_world.worldLodChains[i].firstLodInfo = *((unsigned int *)v2 + 4);
         s_world.worldLodChains[i].lodInfoCount = *((_WORD *)v2 + 10);
-        result = (unsigned __int8 *)(i + 1);
     }
     for ( j = 0; j < s_world.worldLodInfoCount; ++j )
     {
         s_world.worldLodInfos[j].dist = *(float *)&lodInfos[12 * j];
         s_world.worldLodInfos[j].firstSurf = *(unsigned int *)&lodInfos[12 * j + 4];
         s_world.worldLodInfos[j].surfCount = *(_WORD *)&lodInfos[12 * j + 8];
-        result = (unsigned __int8 *)(j + 1);
     }
     for ( k = 0; k < s_world.worldLodSurfaceCount; ++k )
-    {
-        result = (unsigned __int8 *)k;
         s_world.worldLodSurfaces[k] = *(unsigned int *)&lodSurfs[4 * k];
-    }
-    return result;
 }
 
 void __cdecl R_LoadMaterials(GfxBspLoad *load)
@@ -2772,98 +2638,75 @@ bool __cdecl R_CompareSurfaces(const GfxSurface &surf0, const GfxSurface &surf1)
 
 unsigned int R_CalculateVertexStream2Usage()
 {
-    Stream2Usage *inserted; // eax
-    unsigned int result; // eax
-    GfxSurface *v2; // [esp+8h] [ebp-58h]
-    int i; // [esp+Ch] [ebp-54h]
-    Stream2Usage newUsage; // [esp+10h] [ebp-50h] BYREF
-    Stream2Usage *existingUse; // [esp+20h] [ebp-40h]
-    int vertexCount; // [esp+24h] [ebp-3Ch]
-    const MaterialStreamRouting *routing; // [esp+28h] [ebp-38h]
-    unsigned __int8 streamIndex; // [esp+2Fh] [ebp-31h]
-    const MaterialPass *pass; // [esp+30h] [ebp-30h]
-    unsigned __int16 passIndex; // [esp+34h] [ebp-2Ch]
-    const MaterialTechnique *tech; // [esp+38h] [ebp-28h]
-    int techIndex; // [esp+3Ch] [ebp-24h]
-    const MaterialTechniqueSet *techSet; // [esp+40h] [ebp-20h]
-    const Material *material; // [esp+44h] [ebp-1Ch]
-    srfTriangles_t *tris; // [esp+48h] [ebp-18h]
-    bool surfUsesStream2; // [esp+4Fh] [ebp-11h]
-    int surfIndex; // [esp+50h] [ebp-10h]
-    unsigned int stream2ByteSize; // [esp+54h] [ebp-Ch]
-    Stream2Usage *cur; // [esp+58h] [ebp-8h]
-    Stream2Usage *usageList; // [esp+5Ch] [ebp-4h] BYREF
-
     s_world.draw.vertexStream2DataSize = 0;
-    usageList = 0;
-    for ( surfIndex = 0; surfIndex < s_world.surfaceCount; ++surfIndex )
+    Stream2Usage *usageList = 0;
+    // Surfaces that share vertices share one usage record; its byte offset is known once every record exists, so each
+    // surface remembers its record here until then (the tris offset field is only 32 bits wide).
+    std::vector<Stream2Usage *> surfaceUsage(s_world.surfaceCount, (Stream2Usage *)0);
+    for ( int surfIndex = 0; surfIndex < s_world.surfaceCount; ++surfIndex )
     {
-        surfUsesStream2 = 0;
-        material = s_world.dpvs.surfaces[surfIndex].material;
+        bool surfUsesStream2 = 0;
+        const Material *material = s_world.dpvs.surfaces[surfIndex].material;
         if ( material && material->localTechniqueSet )
         {
-            techSet = Material_GetTechniqueSet(material);
-            for ( techIndex = 0; techIndex < 130 && !surfUsesStream2; ++techIndex )
+            const MaterialTechniqueSet *techSet = Material_GetTechniqueSet(material);
+            for ( int techIndex = 0; techIndex < 130 && !surfUsesStream2; ++techIndex )
             {
-                tech = techSet->techniques[techIndex];
+                const MaterialTechnique *tech = techSet->techniques[techIndex];
                 if ( tech )
                 {
-                    for ( passIndex = 0; passIndex < (int)tech->passCount && !surfUsesStream2; ++passIndex )
+                    for ( int passIndex = 0; passIndex < (int)tech->passCount && !surfUsesStream2; ++passIndex )
                     {
-                        pass = &tech->passArray[passIndex];
-                        for ( streamIndex = 0; streamIndex < (int)pass->vertexDecl->streamCount && !surfUsesStream2; ++streamIndex )
+                        const MaterialPass *pass = &tech->passArray[passIndex];
+                        for ( int streamIndex = 0; streamIndex < (int)pass->vertexDecl->streamCount && !surfUsesStream2; ++streamIndex )
                         {
-                            routing = &pass->vertexDecl->routing.data[streamIndex];
+                            const MaterialStreamRouting *routing = &pass->vertexDecl->routing.data[streamIndex];
                             surfUsesStream2 = routing->source == 9;
                         }
                     }
                 }
             }
         }
-        tris = &s_world.dpvs.surfaces[surfIndex].tris;
+        srfTriangles_t *tris = &s_world.dpvs.surfaces[surfIndex].tris;
         if ( surfUsesStream2 )
         {
-            existingUse = FindExistingUsage(usageList, tris->firstVertex);
-            vertexCount = tris->vertexCount;
+            Stream2Usage *existingUse = FindExistingUsage(usageList, tris->firstVertex);
+            const int vertexCount = tris->vertexCount;
             if ( existingUse )
             {
                 if ( vertexCount > existingUse->vertexCount )
                     existingUse->vertexCount = vertexCount;
-                tris->stream2ByteOffset = (int)existingUse;
+                surfaceUsage[surfIndex] = existingUse;
             }
             else
             {
+                Stream2Usage newUsage;
                 newUsage.firstVertex = tris->firstVertex;
                 newUsage.byteOffset = -1;
                 newUsage.vertexCount = vertexCount;
                 newUsage.next = 0;
-                inserted = InsertNewUsage(&usageList, &newUsage);
-                tris->stream2ByteOffset = (int)inserted;
+                surfaceUsage[surfIndex] = InsertNewUsage(&usageList, &newUsage);
             }
         }
-        else
-        {
-            tris->stream2ByteOffset = 0;
-        }
+        tris->stream2ByteOffset = 0;
     }
-    stream2ByteSize = 0;
-    for ( cur = usageList; cur; cur = cur->next )
+    unsigned int stream2ByteSize = 0;
+    for ( Stream2Usage *cur = usageList; cur; cur = cur->next )
     {
         cur->byteOffset = stream2ByteSize;
         stream2ByteSize += 4 * cur->vertexCount;
     }
-    for ( i = 0; i < s_world.surfaceCount; ++i )
+    for ( int i = 0; i < s_world.surfaceCount; ++i )
     {
-        v2 = &s_world.dpvs.surfaces[i];
-        if ( v2->tris.stream2ByteOffset )
-            v2->tris.stream2ByteOffset = *(unsigned int *)(v2->tris.stream2ByteOffset + 4);
+        GfxSurface *surf = &s_world.dpvs.surfaces[i];
+        if ( surfaceUsage[i] )
+            surf->tris.stream2ByteOffset = surfaceUsage[i]->byteOffset;
         else
-            v2->tris.stream2ByteOffset = -1;
+            surf->tris.stream2ByteOffset = -1;
     }
     FreeUsageList(&usageList);
-    result = stream2ByteSize;
     s_world.draw.vertexStream2DataSize = stream2ByteSize;
-    return result;
+    return stream2ByteSize;
 }
 
 Stream2Usage *__cdecl FindExistingUsage(Stream2Usage *list, int firstVertex)
@@ -2890,16 +2733,14 @@ Stream2Usage *__cdecl InsertNewUsage(Stream2Usage **list, const Stream2Usage *co
 
 Stream2Usage *__cdecl AllocateUsage()
 {
-    unsigned int *v2; // [esp+4h] [ebp-4h]
-
-    v2 = (unsigned int*)operator new(0x10u);
-    if ( !v2 )
+    Stream2Usage *usage = new (std::nothrow) Stream2Usage;
+    if ( !usage )
         return 0;
-    *v2 = -1;
-    v2[1] = -1;
-    *((_WORD *)v2 + 4) = 0;
-    v2[3] = 0;
-    return (Stream2Usage *)v2;
+    usage->firstVertex = -1;
+    usage->byteOffset = -1;
+    usage->vertexCount = 0;
+    usage->next = 0;
+    return usage;
 }
 
 void __cdecl FreeUsageList(Stream2Usage **list)
@@ -2916,7 +2757,7 @@ void __cdecl FreeUsageList(Stream2Usage **list)
 
 void __cdecl FreeUsage(Stream2Usage *usage)
 {
-    operator delete(usage);
+    delete usage;
 }
 
 void __cdecl R_LoadSurfaces(GfxBspLoad *load)
@@ -3026,7 +2867,7 @@ void __cdecl R_LoadSurfaces(GfxBspLoad *load)
         __debugbreak();
     }
     s_world.surfaceCount = surfCount;
-    s_world.dpvs.surfaces = (GfxSurface *)Hunk_Alloc(80 * surfCount, "R_LoadSurfaces", 21);
+    s_world.dpvs.surfaces = (GfxSurface *)Hunk_Alloc(sizeof(GfxSurface) * surfCount, "R_LoadSurfaces", 21);
     s_world.draw.indexCount = 0;
     for ( surfIndex = 0; surfIndex < surfCount; ++surfIndex )
     {
@@ -3601,23 +3442,23 @@ void __cdecl R_CalculateWorldBounds(float *mins, float *maxs)
 
 void __cdecl R_MaterialUsage(Material *material, unsigned int firstVertex, int vertexCount, int surfPlusIndexSize)
 {
-    unsigned int *v4; // eax
+    VertUsage *newUsage;
     VertUsage *vertUsage; // [esp+0h] [ebp-8h]
     MaterialUsage *materialUsage; // [esp+4h] [ebp-4h]
 
     materialUsage = R_GetMaterialUsageData(material);
     if ( materialUsage )
     {
-        materialUsage->memory += surfPlusIndexSize + 80;
+        materialUsage->memory += surfPlusIndexSize + sizeof(GfxSurface);
         for ( vertUsage = materialUsage->verts; vertUsage; vertUsage = vertUsage->next )
         {
             if ( firstVertex == vertUsage->index )
                 return;
         }
-        v4 = Z_Malloc(8, "R_MaterialUsage", 0);
-        *v4 = firstVertex;
-        v4[1] = (unsigned int)materialUsage->verts;
-        materialUsage->verts = (VertUsage *)v4;
+        newUsage = (VertUsage *)Z_Malloc(sizeof(VertUsage), "R_MaterialUsage", 0);
+        newUsage->index = firstVertex;
+        newUsage->next = materialUsage->verts;
+        materialUsage->verts = newUsage;
         materialUsage->memory += 44 * vertexCount;
     }
 }
@@ -3674,9 +3515,8 @@ void __cdecl R_ValidateSurfaceLightmapUsage(const GfxSurface *surface)
     }
 }
 
-GfxBrushModel *R_LoadSubmodels()
+void R_LoadSubmodels()
 {
-    GfxBrushModel *result; // eax
     int firstTriSoup; // [esp+4h] [ebp-18h]
     GfxBrushModel *out; // [esp+8h] [ebp-14h]
     const DiskBrushModel *in; // [esp+Ch] [ebp-10h]
@@ -3685,9 +3525,8 @@ GfxBrushModel *R_LoadSubmodels()
     unsigned int modelCount; // [esp+18h] [ebp-4h] BYREF
 
     in = (const DiskBrushModel *)Com_GetBspLump(LUMP_MODELS, 0x2Cu, &modelCount);
-    out = (GfxBrushModel *)Hunk_Alloc(60 * modelCount, "R_LoadSubmodels", 21);
+    out = (GfxBrushModel *)Hunk_Alloc(sizeof(GfxBrushModel) * modelCount, "R_LoadSubmodels", 21);
     s_world.models = out;
-    result = (GfxBrushModel *)modelCount;
     s_world.modelCount = modelCount;
     for ( modelIndex = 0; modelIndex < modelCount; ++modelIndex )
     {
@@ -3703,9 +3542,8 @@ GfxBrushModel *R_LoadSubmodels()
             firstTriSoup = -1;
         out->startSurfIndex = firstTriSoup;
         ++in;
-        result = ++out;
+        ++out;
     }
-    return result;
 }
 
 void R_LoadSunSettings()
@@ -3717,7 +3555,7 @@ void R_LoadSunSettings()
     s_world.sunParse.treeScatterIntensity = 1.0f;
     text = Com_GetBspLump(LUMP_ENTITIES, 1u, &size);
     R_ParseSunLight(&s_world.sunParse, (char *)text);
-    s_world.sunLight = (GfxLight *)Hunk_Alloc(0x170u, "R_LoadSunSettings", 21);
+    s_world.sunLight = (GfxLight *)Hunk_Alloc(sizeof(GfxLight), "R_LoadSunSettings", 21);
     R_InterpretSunLightParseParamsIntoLights(&s_world.sunParse, s_world.sunLight);
 }
 
@@ -3760,14 +3598,14 @@ void R_LoadLightRegions()
     const DiskLightRegion *diskRegions; // [esp+34h] [ebp-8h]
     unsigned int regionIter; // [esp+38h] [ebp-4h]
 
-    s_world.lightRegion = (GfxLightRegion *)Hunk_Alloc(8 * s_world.primaryLightCount, "R_LoadLightRegions", 21);
+    s_world.lightRegion = (GfxLightRegion *)Hunk_Alloc(sizeof(GfxLightRegion) * s_world.primaryLightCount, "R_LoadLightRegions", 21);
     diskRegions = (const DiskLightRegion *)Com_GetBspLump(LUMP_LIGHTREGIONS, 1u, &regionCount);
     s_world.lightGrid.hasLightRegions = diskRegions != 0;
     if ( diskRegions )
     {
         diskHulls = Com_GetBspLump(LUMP_LIGHTREGION_HULLS, 0x4Cu, &hullCount);
         diskAxes = (unsigned __int8 *)Com_GetBspLump(LUMP_LIGHTREGION_AXES, 0x14u, &axisCount);
-        hulls = (GfxLightRegionHull *)Hunk_Alloc(80 * hullCount, "R_LoadLightRegionHulls", 21);
+        hulls = (GfxLightRegionHull *)Hunk_Alloc(sizeof(GfxLightRegionHull) * hullCount, "R_LoadLightRegionHulls", 21);
         axes = Hunk_Alloc(20 * axisCount, "R_LoadLightRegionAxes", 21);
         if ( regionCount != s_world.primaryLightCount
             && !Assert_MyHandler(
@@ -3814,8 +3652,10 @@ void R_LoadLightRegions()
         usedAxisCount = 0;
         for ( hullIter = 0; hullIter < hullCount; ++hullIter )
         {
-            memcpy(&hulls[hullIter], &diskHulls[76 * hullIter], 0x24u);
-            memcpy(hulls[hullIter].kdopHalfSize, &diskHulls[76 * hullIter + 36], 0x28u);
+            // The disk hull is 76 bytes: kdopMidPoint[9], kdopHalfSize[9], axisCount (the in-memory hull adds the axis pointer).
+            memcpy(hulls[hullIter].kdopMidPoint, &diskHulls[76 * hullIter], sizeof(hulls[hullIter].kdopMidPoint));
+            memcpy(hulls[hullIter].kdopHalfSize, &diskHulls[76 * hullIter + 36], sizeof(hulls[hullIter].kdopHalfSize));
+            memcpy(&hulls[hullIter].axisCount, &diskHulls[76 * hullIter + 72], sizeof(hulls[hullIter].axisCount));
             if ( hulls[hullIter].axisCount )
                 v0 = (GfxLightRegionAxis *)&axes[20 * usedAxisCount];
             else
@@ -3861,11 +3701,11 @@ int R_PostLoadEntities()
     {
         __debugbreak();
     }
-    smodelCombinedInsts = (GfxStaticModelCombinedInst *)Z_Malloc(120 * s_world.dpvs.smodelCount, "R_PostLoadEntities", 22);
+    smodelCombinedInsts = (GfxStaticModelCombinedInst *)Z_Malloc(sizeof(GfxStaticModelCombinedInst) * s_world.dpvs.smodelCount, "R_PostLoadEntities", 22);
     dynModelCount = 0;
     for ( smodelIndex = 0; smodelIndex < s_world.dpvs.smodelCount; ++smodelIndex )
     {
-        memcpy(&smodelCombinedInsts[smodelIndex], &s_world.dpvs.smodelDrawInsts[smodelIndex], 0x4Cu);
+        memcpy(&smodelCombinedInsts[smodelIndex].smodelDrawInst, &s_world.dpvs.smodelDrawInsts[smodelIndex], sizeof(smodelCombinedInsts[smodelIndex].smodelDrawInst));
         memcpy(
             &smodelCombinedInsts[smodelIndex].smodelInst,
             &s_world.dpvs.smodelInsts[smodelIndex],
@@ -4000,7 +3840,7 @@ void __cdecl R_FixupGfxAabbTrees(GfxCell *cell)
         __debugbreak();
     }
     cell->aabbTreeCount = R_AabbTreeChildrenCount_r(tree);
-    newTree = (GfxAabbTree *)Hunk_AllocAlign(40 * cell->aabbTreeCount, 4, "R_FixupGfxAabbTrees", 22);
+    newTree = (GfxAabbTree *)Hunk_AllocAlign(sizeof(GfxAabbTree) * cell->aabbTreeCount, alignof(GfxAabbTree), "R_FixupGfxAabbTrees", 22);
     if ( R_AabbTreeMove_r(tree, newTree, newTree + 1) - newTree != cell->aabbTreeCount
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_bsp_load_obj.cpp",
@@ -4203,8 +4043,8 @@ void __cdecl R_LoadEntities()
         if ( !I_stricmp(spawnVars[0][1], "misc_model") )
             ++smodelCount;
     }
-    s_world.dpvs.smodelDrawInsts = (GfxStaticModelDrawInst *)Hunk_Alloc(76 * smodelCount, "R_LoadEntities", 22);
-    s_world.dpvs.smodelInsts = (GfxStaticModelInst *)Hunk_Alloc(40 * smodelCount, "R_LoadEntities", 22);
+    s_world.dpvs.smodelDrawInsts = (GfxStaticModelDrawInst *)Hunk_Alloc(sizeof(GfxStaticModelDrawInst) * smodelCount, "R_LoadEntities", 22);
+    s_world.dpvs.smodelInsts = (GfxStaticModelInst *)Hunk_Alloc(sizeof(GfxStaticModelInst) * smodelCount, "R_LoadEntities", 22);
     s_world.dpvs.smodelCount = 0;
     s_world.dpvs.dynamicSModelCount = 0;
     text = startPos;
@@ -4664,7 +4504,7 @@ unsigned int R_LoadAabbTrees()
     const DiskGfxAabbTree *in; // [esp+14h] [ebp-4h]
 
     in = (const DiskGfxAabbTree *)Com_GetBspLump(LUMP_AABBTREES, 0xCu, &aabbTreeCount);
-    out = (GfxAabbTree *)Hunk_Alloc(40 * aabbTreeCount, "R_LoadAabbTrees", 23);
+    out = (GfxAabbTree *)Hunk_Alloc(sizeof(GfxAabbTree) * aabbTreeCount, "R_LoadAabbTrees", 23);
     rgl.aabbTrees = out;
     rgl.aabbTreeCount = aabbTreeCount;
     for ( aabbTreeIndex = 0; aabbTreeIndex < aabbTreeCount; ++aabbTreeIndex )
@@ -4800,7 +4640,7 @@ void __cdecl R_LoadCells(unsigned int bspVersion)
     {
         in = Com_GetBspLump(LUMP_CELLS, 0x34u, &cellCount);
     }
-    out = (GfxCell *)Hunk_Alloc(56 * cellCount, "R_LoadCells", 23);
+    out = (GfxCell *)Hunk_Alloc(sizeof(GfxCell) * cellCount, "R_LoadCells", 23);
     s_world.cells = out;
     s_world.dpvsPlanes.cellCount = cellCount;
     s_world.cellBitsCount = 16 * ((cellCount + 127) >> 7);
@@ -4813,7 +4653,8 @@ void __cdecl R_LoadCells(unsigned int bspVersion)
         out->maxs[1] = *((float *)in + 4);
         out->maxs[2] = *((float *)in + 5);
         out->aabbTree = &rgl.aabbTrees[*((unsigned __int16 *)in + 12)];
-        out->portals = (GfxPortal *)(68 * *((unsigned int *)in + 7));
+        // Until R_LoadPortals allocates the portal array this holds the index of the cell's first portal.
+        out->portals = (GfxPortal *)(uintptr_t)*((unsigned int *)in + 7);
         out->portalCount = *((unsigned int *)in + 8);
         cullGroupCount = *((unsigned int *)in + 10);
         if ( cullGroupCount )
@@ -4878,7 +4719,7 @@ int R_LoadPortals()
     unsigned int portalCount; // [esp+24h] [ebp-4h] BYREF
 
     in = (const DiskGfxPortal *)Com_GetBspLump(LUMP_PORTALS, 0x10u, &portalCount);
-    out = (GfxPortal *)Hunk_Alloc(68 * portalCount, "R_LoadPortals", 23);
+    out = (GfxPortal *)Hunk_Alloc(sizeof(GfxPortal) * portalCount, "R_LoadPortals", 23);
     if ( !s_world.cells
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_bsp_load_obj.cpp",
@@ -4941,7 +4782,7 @@ int R_LoadPortals()
         if ( cellIndex >= s_world.dpvsPlanes.cellCount )
             break;
         if ( s_world.cells[cellIndex].portalCount )
-            v1 = &out[(int)s_world.cells[cellIndex].portals / 68];
+            v1 = &out[(uintptr_t)s_world.cells[cellIndex].portals];
         else
             v1 = 0;
         s_world.cells[cellIndex].portals = v1;
@@ -4961,7 +4802,7 @@ unsigned int R_LoadCullGroups()
     unsigned int axis; // [esp+1Ch] [ebp-4h]
 
     in = (const DiskGfxCullGroup *)Com_GetBspLump(LUMP_CULLGROUPS, 0x20u, &cullGroupCount);
-    out = (GfxCullGroup *)Hunk_Alloc(32 * cullGroupCount, "R_LoadCullGroups", 23);
+    out = (GfxCullGroup *)Hunk_Alloc(sizeof(GfxCullGroup) * cullGroupCount, "R_LoadCullGroups", 23);
     s_world.dpvs.cullGroups = out;
     result = cullGroupCount;
     s_world.cullGroupCount = cullGroupCount;
@@ -5185,17 +5026,11 @@ void __cdecl R_GenerateHighmipAabbs()
     MAX_HIGHMIP_AABBS = 0x2000;
     MIN_HIGHMIP_PER_LEAF = 8;
     maxElemCount = s_world.dpvs.smodelCount + s_world.surfaceCount;
-    memset(&options, 0, 12);
+    memset(&options, 0, sizeof(options));
     options.maintainValidBounds = 1;
-    options.mins = (float (*)[3])operator new[](
-                                                                 4
-                                                             * ((3 * (unsigned __int64)(s_world.dpvs.smodelCount + s_world.surfaceCount)) >> 32 != 0
-                                                                ? -1
-                                                                : 3 * (s_world.dpvs.smodelCount + s_world.surfaceCount)));
-    options.maxs = (float (*)[3])operator new[](
-                                                                 4
-                                                             * ((3 * (unsigned __int64)(unsigned int)maxElemCount) >> 32 != 0 ? -1 : 3 * maxElemCount));
-    options.treeNodePool = (GenericAabbTree *)operator new[](0x20000u);
+    options.mins = new float[maxElemCount][3];
+    options.maxs = new float[maxElemCount][3];
+    options.treeNodePool = new GenericAabbTree[MAX_HIGHMIP_AABBS];
     options.treeNodeLimit = 0x2000;
     options.minItemsPerLeaf = 8;
     options.maxItemsPerLeaf = 32;
@@ -5589,7 +5424,7 @@ unsigned __int8 *R_AllocShadowGeometryHeaderMemory()
     {
         __debugbreak();
     }
-    result = Hunk_Alloc(12 * s_world.primaryLightCount, "R_AllocShadowGeometryHeaderMemory", 21);
+    result = Hunk_Alloc(sizeof(GfxShadowGeometry) * s_world.primaryLightCount, "R_AllocShadowGeometryHeaderMemory", 21);
     s_world.shadowGeom = (GfxShadowGeometry *)result;
     return result;
 }
@@ -5814,8 +5649,8 @@ void __cdecl R_InterpretSunLightParseParamsIntoLights(SunLightParseParams *sunPa
     AngleVectors(sunParse->sunSettings[0].angles, sunDirection, 0, 0);
     sunScale = sunParse->sunSettings[0].sunDiffuseColor[3];
     sunColor[0] = sunParse->sunSettings[0].sunDiffuseColor[0] * sunScale;
-    sunColor[1] = sunParse[1].sunSettings[0].skyColor[0] * sunScale;
-    sunColor[2] = sunParse[1].sunSettings[0].skyColor[1] * sunScale;
+    sunColor[1] = sunParse->sunSettings[0].sunDiffuseColor[1] * sunScale;
+    sunColor[2] = sunParse->sunSettings[0].sunDiffuseColor[2] * sunScale;
     if ( sunLight )
     {
         R_SetUpSunLight(sunColor, sunDirection, sunLight);

@@ -1,4 +1,7 @@
 #include "win_input.h"
+#if defined(BO1_POSIX_SDL)
+#include <platform/sys_render_window.h>
+#endif
 #include "win_gamepad.h"
 
 #include "win_wndproc.h"
@@ -169,9 +172,11 @@ void __cdecl IN_ShowSystemCursor(bool show)
     int desiredShow; // [esp+4h] [ebp-4h]
 
     g_showCursor = show;
+#if !defined(BO1_POSIX_SDL)
     desiredShow = show - 1;
     for ( actualShow = ShowCursor(show); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow) )
         ;
+#endif
 }
 
 void __cdecl IN_Startup()
@@ -195,21 +200,37 @@ void __cdecl IN_Init()
 void __cdecl IN_Activate(int active)
 {
     in_appactive = active;
+#if defined(BO1_POSIX_SDL)
+    if (!active)
+        Sys_SetRelativeRenderMouse(false);
+#else
     if ( active )
         IN_ActivateMouse(1);
     else
         IN_DeactivateMouse();
+#endif
 }
 
 void __cdecl IN_Frame()
 {
+#if !defined(BO1_POSIX_SDL)
     if ( Dvar_GetBool("ClickToContinue") )
         PostMessageA(g_wv.hWnd, 0x201u, 1u, 0);
+#endif
     if ( Sys_IsHeadless() ) // zombies: a headless client never reads the user's mouse or gamepads, nor moves the cursor
     {
         CL_SP_HeadlessMouseTest(); // p1 c30 TEST SWITCH bo1_mousetest: scripted mouse deltas only
         return;
     }
+#if defined(BO1_POSIX_SDL)
+    if (in_appactive)
+    {
+        SysRenderMouse mouse;
+        if (s_wmv.mouseInitialized && Sys_ReadRenderMouse(mouse))
+            Sys_SetRelativeRenderMouse(CL_MouseEvent(mouse.x, mouse.y, mouse.dx, mouse.dy) != 0);
+        IN_GamepadsMove();
+    }
+#else
     if ( s_wmv.mouseInitialized )
     {
         if ( in_appactive )
@@ -224,6 +245,7 @@ void __cdecl IN_Frame()
             IN_DeactivateMouse();
         }
     }
+#endif
 }
 
 void IN_GamepadsMove()

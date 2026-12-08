@@ -14,6 +14,8 @@
 #include "cscr_tempmemory.h"
 #include <universal/q_parse.h>
 #include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
+#include <charconv>
 
 #undef GetObject // windows aids
 
@@ -81,7 +83,7 @@ void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst)
     }
     if ( num )
     {
-        infoArray = (ThreadDebugInfo *)Z_TryVirtualAlloc(140 * num, "Scr_DumpScriptThreads", 0);
+        infoArray = (ThreadDebugInfo *)Z_TryVirtualAlloc(sizeof(ThreadDebugInfo) * num, "Scr_DumpScriptThreads", 0);
         if ( infoArray )
         {
             num = 0;
@@ -100,8 +102,8 @@ void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst)
                     {
                         --size;
                         type = *buf++;
-                        u.intValue = *(int *)buf;
-                        buf += 4;
+                        memcpy(&u, buf, sizeof(u));
+                        buf += sizeof(VariableUnion);
                         if ( type == 7 )
                             info.pos[info.posSize++] = u.codePosValue;
                     }
@@ -113,7 +115,7 @@ void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst)
                         pInfo->pos[j] = info.pos[info.posSize - j];
                 }
             }
-            qsort(infoArray, num, 0x8Cu, (int (__cdecl *)(const void *, const void *))ThreadInfoCompare);
+            qsort(infoArray, num, sizeof(*(infoArray)), (int (__cdecl *)(const void *, const void *))ThreadInfoCompare);
             Com_Printf(24, "********************************\n");
             varUsage = 0.0f;
             endonUsage = 0.0f;
@@ -130,7 +132,7 @@ void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst)
                     info.varUsage = info.varUsage + infoArray[i].varUsage;
                     info.endonUsage = info.endonUsage + infoArray[i++].endonUsage;
                 }
-                while ( i < num && !ThreadInfoCompare((unsigned int*)pInfo->pos, (unsigned int *)infoArray[i].pos) );
+                while ( i < num && !ThreadInfoCompare(pInfo, &infoArray[i]) );
                 varUsage = varUsage + info.varUsage;
                 endonUsage = endonUsage + info.endonUsage;
                 Com_Printf(24, "count: %d, var usage: %d, endon usage: %d\n", count, (int)info.varUsage, (int)info.endonUsage);
@@ -188,7 +190,7 @@ void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst)
     }
 }
 
-int __cdecl ThreadInfoCompare(unsigned int *info1, unsigned int *info2)
+int __cdecl ThreadInfoCompare(const ThreadDebugInfo *info1, const ThreadDebugInfo *info2)
 {
     const char *pos1; // [esp+0h] [ebp-Ch]
     int i; // [esp+4h] [ebp-8h]
@@ -196,10 +198,10 @@ int __cdecl ThreadInfoCompare(unsigned int *info1, unsigned int *info2)
 
     for ( i = 0; ; ++i )
     {
-        if ( i >= info1[32] || i >= info2[32] )
-            return info1[32] - info2[32];
-        pos1 = (const char *)info1[i];
-        pos2 = (const char *)info2[i];
+        if ( i >= info1->posSize || i >= info2->posSize )
+            return info1->posSize - info2->posSize;
+        pos1 = info1->pos[i];
+        pos2 = info2->pos[i];
         if ( pos1 != pos2 )
             break;
     }
@@ -228,14 +230,14 @@ void __cdecl Scr_DumpScriptVariables(
     int filteredCount; // [esp+14h] [ebp-10h]
     int i; // [esp+18h] [ebp-Ch]
     int ia; // [esp+18h] [ebp-Ch]
-    char *infoArray; // [esp+1Ch] [ebp-8h]
+    VariableDebugInfo *infoArray; // [esp+1Ch] [ebp-8h]
     int count; // [esp+20h] [ebp-4h]
 
     if (gScrVarDebugPub[inst]
         && (gScrVarPub[inst].developer
             || !spreadsheet && !fileName && !functionName && !lineSort && !functionSummary && !minCount))
     {
-        infoArray = Z_TryVirtualAlloc(4718560, "Scr_DumpScriptVariables", 0);
+        infoArray = (VariableDebugInfo *)Z_TryVirtualAlloc(294910 * sizeof(VariableDebugInfo), "Scr_DumpScriptVariables", 0); // 4718560 bytes in the 32-bit build
         if (infoArray)
         {
             num = 0;
@@ -244,7 +246,7 @@ void __cdecl Scr_DumpScriptVariables(
                 pos = (char *)gScrVarDebugPub[inst]->varUsage[index];
                 if (pos)
                 {
-                    pInfo = (VariableDebugInfo *)&infoArray[16 * num];
+                    pInfo = &infoArray[num];
                     if (!fileName || Scr_PrevCodePosFileNameMatches(inst, pos, fileName))
                     {
                         if (functionName || functionSummary)
@@ -271,32 +273,32 @@ void __cdecl Scr_DumpScriptVariables(
                 if (summary)
                 {
                     VariableInfoCompareCallBack = (int(__cdecl *)(const void *, const void *))VariableInfoFileNameCompare;
-                    qsort(infoArray, num, 0x10u, (int(__cdecl *)(const void *, const void *))VariableInfoFileNameCompare);
+                    qsort(infoArray, num, sizeof(VariableDebugInfo), (int(__cdecl *)(const void *, const void *))VariableInfoFileNameCompare);
                 }
                 else if (functionSummary)
                 {
                     VariableInfoCompareCallBack = (int(__cdecl *)(const void *, const void *))VariableInfoFunctionCompare;
-                    qsort(infoArray, num, 0x10u, (int(__cdecl *)(const void *, const void *))VariableInfoFunctionCompare);
+                    qsort(infoArray, num, sizeof(VariableDebugInfo), (int(__cdecl *)(const void *, const void *))VariableInfoFunctionCompare);
                 }
                 else
                 {
-                    VariableInfoCompareCallBack = (int(__cdecl *)(const void *, const void *))CompareThreadIndices;
-                    qsort(infoArray, num, 0x10u, (int(__cdecl *)(const void *, const void *))CompareThreadIndices);
+                    VariableInfoCompareCallBack = (int(__cdecl *)(const void *, const void *))VariableInfoPosCompare;
+                    qsort(infoArray, num, sizeof(VariableDebugInfo), (int(__cdecl *)(const void *, const void *))VariableInfoPosCompare);
                 }
                 i = 0;
                 while (i < num)
                 {
-                    pInfoa = (VariableDebugInfo *)&infoArray[16 * i];
+                    pInfoa = &infoArray[i];
                     do
                     {
                         ++pInfoa->varUsage;
-                        --*(_DWORD *)&infoArray[16 * i++ + 12];
-                    } while (i < num && !VariableInfoCompareCallBack(pInfoa, &infoArray[16 * i]));
+                        --infoArray[i++].varUsage;
+                    } while (i < num && !VariableInfoCompareCallBack(pInfoa, &infoArray[i]));
                 }
                 if (lineSort)
-                    qsort(infoArray, num, 0x10u, (int(__cdecl *)(const void *, const void *))VariableInfoFileLineCompare);
+                    qsort(infoArray, num, sizeof(VariableDebugInfo), (int(__cdecl *)(const void *, const void *))VariableInfoFileLineCompare);
                 else
-                    qsort(infoArray, num, 0x10u, (int(__cdecl *)(const void *, const void *))VariableInfoCountCompare);
+                    qsort(infoArray, num, sizeof(VariableDebugInfo), (int(__cdecl *)(const void *, const void *))VariableInfoCountCompare);
                 Com_Printf(24, "********************************\n");
                 if (spreadsheet)
                 {
@@ -317,7 +319,7 @@ void __cdecl Scr_DumpScriptVariables(
                 filteredCount = 0;
                 for (ia = 0; ia < num; ++ia)
                 {
-                    pInfob = (VariableDebugInfo *)&infoArray[16 * ia];
+                    pInfob = &infoArray[ia];
                     if (pInfob->varUsage)
                     {
                         count += pInfob->varUsage;
@@ -372,13 +374,13 @@ void __cdecl Scr_DumpScriptVariables(
     }
 }
 
-int __cdecl VariableInfoFileNameCompare(unsigned int *info1, unsigned int *info2)
+int __cdecl VariableInfoFileNameCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2)
 {
     const char *fileName1; // [esp+0h] [ebp-8h]
     const char *fileName2; // [esp+4h] [ebp-4h]
 
-    fileName1 = (const char *)info1[1];
-    fileName2 = (const char *)info2[1];
+    fileName1 = info1->fileName;
+    fileName2 = info2->fileName;
     if ( !fileName1 )
         return 1;
     if ( fileName2 )
@@ -386,7 +388,7 @@ int __cdecl VariableInfoFileNameCompare(unsigned int *info1, unsigned int *info2
     return -1;
 }
 
-int __cdecl VariableInfoFunctionCompare(unsigned int *info1, unsigned int *info2)
+int __cdecl VariableInfoFunctionCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2)
 {
     const char *functionName2; // [esp+0h] [ebp-Ch]
     const char *functionName1; // [esp+4h] [ebp-8h]
@@ -395,8 +397,8 @@ int __cdecl VariableInfoFunctionCompare(unsigned int *info1, unsigned int *info2
     fileNameCompare = VariableInfoFileNameCompare(info1, info2);
     if ( fileNameCompare )
         return fileNameCompare;
-    functionName1 = (const char *)info1[2];
-    functionName2 = (const char *)info2[2];
+    functionName1 = info1->functionName;
+    functionName2 = info2->functionName;
     if ( !functionName1 )
         return 1;
     if ( functionName2 )
@@ -404,12 +406,12 @@ int __cdecl VariableInfoFunctionCompare(unsigned int *info1, unsigned int *info2
     return -1;
 }
 
-int __cdecl VariableInfoCountCompare(unsigned int *info1, unsigned int *info2)
+int __cdecl VariableInfoCountCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2)
 {
-    return info2[3] - info1[3];
+    return info2->varUsage - info1->varUsage;
 }
 
-int __cdecl VariableInfoFileLineCompare(unsigned int *info1, unsigned int *info2)
+int __cdecl VariableInfoFileLineCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2)
 {
     int fileCompare; // [esp+0h] [ebp-4h]
 
@@ -417,7 +419,12 @@ int __cdecl VariableInfoFileLineCompare(unsigned int *info1, unsigned int *info2
     if ( fileCompare )
         return fileCompare;
     else
-        return CompareThreadIndices(info1, info2);
+        return VariableInfoPosCompare(info1, info2);
+}
+
+int __cdecl VariableInfoPosCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2)
+{
+    return info1->pos < info2->pos ? -1 : info1->pos > info2->pos;
 }
 
 void __cdecl Scr_DumpScriptVariablesDefault(scriptInstance_t inst)
@@ -484,13 +491,13 @@ void __cdecl Scr_InitVariables(scriptInstance_t inst)
     if (gScrVarDebugPub[inst])
     {
         gScrVarDebugPub[inst]->varUsage = (const char **)Scr_AllocVarsMem(inst, 
-            4 * VARIABLELIST_SIZE(inst) /* retail 0x11FFF8 */,
+            sizeof(const char *) * VARIABLELIST_SIZE(inst) /* retail 0x11FFF8 (4 byte pointers) */,
             4u,
             4,
             1u,
             gScriptVarsAlloc,
             TRACK_SCRIPT);
-        memset((unsigned __int8 *)gScrVarDebugPub[inst]->varUsage, 0, 4 * VARIABLELIST_SIZE(inst) /* retail 0x11FFF8 */);
+        memset((unsigned __int8 *)gScrVarDebugPub[inst]->varUsage, 0, sizeof(const char *) * VARIABLELIST_SIZE(inst));
     }
     Scr_InitVariableRange(inst, 1u, VARIABLELIST_CHILD_BEGIN(inst) - 1);
     Scr_InitVariableRange(inst, VARIABLELIST_CHILD_BEGIN(inst), VARIABLELIST_SIZE(inst));
@@ -935,7 +942,7 @@ unsigned int __cdecl GetNewVariableIndexInternal3(
             gScrVarGlob[inst].variableList[newIndex + VARIABLELIST_CHILD_BEGIN(inst)].hash.id = entry->hash.id;
             entry->hash.id = index;
             entryValue->v.next = newIndex;
-            entryValue->u.next = entry->u.next;
+            entryValue->u = entry->u; // the whole 8-byte value, see GetNewVariable
             newEntryValue = entry;
         }
         prev = entry->hash.u.prev;
@@ -1714,7 +1721,7 @@ void __cdecl FreeChildValue(scriptInstance_t inst, unsigned int parentId, unsign
             + VARIABLELIST_CHILD_BEGIN(inst)].hash.id;
     }
     entryValue->w.status = 0;
-    entryValue->u.next = gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next;
+    entryValue->u.next = gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next; // audit:size-ok free-list link: an index, the slot holds no value
     entry->hash.u.prev = 0;
     gScrVarGlob[inst].variableList[gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next + VARIABLELIST_CHILD_BEGIN(inst)].hash.u.prev = index;
     gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next = index;
@@ -2275,7 +2282,7 @@ unsigned int __cdecl AllocValue(scriptInstance_t inst)
         gScrVarGlob[inst].variableList[newIndex + VARIABLELIST_CHILD_BEGIN(inst)].hash.id = entry->hash.id;
         entry->hash.id = index;
         entryValue->v.next = newIndex;
-        entryValue->u.next = entry->u.next;
+        entryValue->u = entry->u; // the whole 8-byte value: it may hold a code position or builtin address, not only an id
         entryValue = entry;
     }
     gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next = next;
@@ -2411,7 +2418,7 @@ unsigned int __cdecl AllocVariable(scriptInstance_t inst)
         gScrVarGlob[inst].variableList[newIndex + 1].hash.id = entry->hash.id;
         entry->hash.id = index;
         entryValue->v.next = newIndex;
-        entryValue->u.next = entry->u.next;
+        entryValue->u = entry->u; // the whole 8-byte value: it may hold a code position or builtin address, not only an id
         entryValue = entry;
     }
     gScrVarGlob[inst].variableList[1].u.next = next;
@@ -2729,7 +2736,7 @@ void __cdecl FreeValue(scriptInstance_t inst, unsigned int id)
         __debugbreak();
     }
     entryValue->w.status = 0;
-    entryValue->u.next = gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next;
+    entryValue->u.next = gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next; // audit:size-ok free-list link: an index, the slot holds no value
     entry->hash.u.prev = 0;
     gScrVarGlob[inst].variableList[gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next + VARIABLELIST_CHILD_BEGIN(inst)].hash.u.prev = index;
     gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next = index;
@@ -2942,7 +2949,7 @@ void __cdecl FreeVariable(scriptInstance_t inst, unsigned int id)
         __debugbreak();
     }
     entryValue->w.status = 0;
-    entryValue->u.next = gScrVarGlob[inst].variableList[1].u.next;
+    entryValue->u.next = gScrVarGlob[inst].variableList[1].u.next; // audit:size-ok free-list link: an index, the slot holds no value
     entry->hash.u.prev = 0;
     gScrVarGlob[inst].variableList[gScrVarGlob[inst].variableList[1].u.next + 1].hash.u.prev = index;
     gScrVarGlob[inst].variableList[1].u.next = index;
@@ -3938,7 +3945,9 @@ void __cdecl SetNewVariableValue(scriptInstance_t inst, unsigned int id, Variabl
         __debugbreak();
     }
     entryValue->w.status |= value->type;
-    entryValue->u.next = value->u.intValue;
+    // The whole value, not .next = .intValue: the slot holds code positions and builtin addresses, which are 8 bytes here
+    // (LinkThread read a code position back as its low 32 bits).
+    entryValue->u.u = value->u;
 }
 
 VariableValueInternal_u *__cdecl GetVariableValueAddress(scriptInstance_t inst, unsigned int id)
@@ -4067,7 +4076,7 @@ void __cdecl SetVariableEntityFieldValue(
             __debugbreak();
         }
         entryValue->w.status |= value->type;
-        entryValue->u.next = value->u.intValue;
+        entryValue->u.u = value->u; // the whole value, see SetNewVariableValue
     }
 }
 
@@ -4236,7 +4245,7 @@ void __cdecl Scr_EvalSizeValue(scriptInstance_t inst, VariableValue *value)
 
     if ( value->type == 1 )
     {
-        id.intValue = value->u.intValue;
+        id.intValue = value->u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
         entryValue = &gScrVarGlob[inst].variableList[value->u.intValue + 1];
         value->type = 6;
         if ( (entryValue->w.status & 0x1F) == 0x14 )
@@ -4249,7 +4258,7 @@ void __cdecl Scr_EvalSizeValue(scriptInstance_t inst, VariableValue *value)
     else if ( value->type == 2 )
     {
         value->type = 6;
-        stringValue.intValue = value->u.intValue;
+        stringValue.intValue = value->u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
         value->u.intValue = strlen(SL_ConvertToString(value->u.intValue, inst));
         SL_RemoveRefToString(inst, stringValue.stringValue);
     }
@@ -4565,7 +4574,7 @@ char __cdecl Scr_CastString(scriptInstance_t inst, VariableValue *value)
         return 1;
     case 4:
         value->type = 2;
-        constTempVector = (const float *)value->u.intValue;
+        constTempVector = value->u.vectorValue;
         value->u.intValue = SL_GetStringForVector(inst, value->u.vectorValue);
         RemoveRefToVector(inst, constTempVector);
         return 1;
@@ -4685,7 +4694,7 @@ void __cdecl Scr_CastVector(scriptInstance_t inst, VariableValue *value)
         }
     }
     value->type = 4;
-    value->u.intValue = (int)Scr_AllocVector(inst, vec);
+    value->u.vectorValue = Scr_AllocVector(inst, vec);
 }
 
 unsigned int __cdecl Scr_EvalFieldObject(scriptInstance_t inst, unsigned int tempVariable, VariableValue *value)
@@ -4707,7 +4716,7 @@ unsigned int __cdecl Scr_EvalFieldObject(scriptInstance_t inst, unsigned int tem
             __debugbreak();
         }
         tempValue.type = 1;
-        tempValue.u.intValue = value->u.intValue;
+        tempValue.u = value->u;
         SetVariableValue(inst, tempVariable, &tempValue);
         return tempValue.u.pointerValue;
     }
@@ -4802,6 +4811,36 @@ void __cdecl Scr_EvalEquality(scriptInstance_t inst, VariableValue *value1, Vari
     bool tempInt; // [esp+18h] [ebp-4h]
     bool tempInta; // [esp+18h] [ebp-4h]
 
+    // Legacy scripts compare getDvarInt() to values cached through getDvar().
+    const bool intAndString = (value1->type == VAR_INTEGER && value2->type == VAR_STRING)
+        || (value2->type == VAR_INTEGER && value1->type == VAR_STRING);
+    if (intAndString && T4_ScriptCompatActive())
+    {
+        const VariableValue &number = value1->type == VAR_INTEGER ? *value1 : *value2;
+        const VariableValue &string = value1->type == VAR_STRING ? *value1 : *value2;
+        const char *text = SL_ConvertToString(string.u.stringValue, inst);
+        const char *end = text + strlen(text);
+        int parsed = 0;
+        const auto result = std::from_chars(text, end, parsed);
+        const bool valid = text == end || (result.ec == std::errc{} && result.ptr == end);
+        const bool equal = valid && number.u.intValue == parsed;
+        RemoveRefToValue(inst, value1);
+        RemoveRefToValue(inst, value2);
+        value1->type = VAR_INTEGER;
+        value1->u.intValue = equal;
+        return;
+    }
+
+    // Legacy scripts compare optional fields before assigning them.
+    if (value1->type != value2->type && (value1->type == VAR_UNDEFINED || value2->type == VAR_UNDEFINED)
+        && T4_ScriptCompatActive())
+    {
+        RemoveRefToValue(inst, value1);
+        RemoveRefToValue(inst, value2);
+        value1->type = VAR_INTEGER;
+        value1->u.intValue = 0;
+        return;
+    }
     Scr_CastWeakerPair(inst, value1, value2);
     if ( value1->type != value2->type
         && !Assert_MyHandler(
@@ -4842,9 +4881,9 @@ void __cdecl Scr_EvalEquality(scriptInstance_t inst, VariableValue *value1, Vari
             break;
         case 4:
             value1->type = 6;
-            v3 = *(float *)value1->u.intValue == *(float *)value2->u.intValue
-                && *(float *)(value1->u.intValue + 4) == *(float *)(value2->u.intValue + 4)
-                && *(float *)(value1->u.intValue + 8) == *(float *)(value2->u.intValue + 8);
+            v3 = value1->u.vectorValue[0] == value2->u.vectorValue[0]
+                && value1->u.vectorValue[1] == value2->u.vectorValue[1]
+                && value1->u.vectorValue[2] == value2->u.vectorValue[2];
             RemoveRefToVector(inst, value1->u.vectorValue);
             RemoveRefToVector(inst, value2->u.vectorValue);
             value1->u.intValue = v3;
@@ -4904,7 +4943,7 @@ void __cdecl Scr_CastWeakerPair(scriptInstance_t inst, VariableValue *value1, Va
                 *tempVector = value2->u.floatValue;
                 tempVector[1] = value2->u.floatValue;
                 tempVector[2] = value2->u.floatValue;
-                value2->u.intValue = (int)tempVector;
+                value2->u.vectorValue = tempVector;
                 value2->type = 4;
                 return;
             }
@@ -4914,7 +4953,7 @@ void __cdecl Scr_CastWeakerPair(scriptInstance_t inst, VariableValue *value1, Va
                 *v3 = (float)value2->u.intValue;
                 v3[1] = (float)value2->u.intValue;
                 v3[2] = (float)value2->u.intValue;
-                value2->u.intValue = (int)v3;
+                value2->u.vectorValue = v3;
                 value2->type = 4;
                 return;
             }
@@ -4927,7 +4966,7 @@ void __cdecl Scr_CastWeakerPair(scriptInstance_t inst, VariableValue *value1, Va
             *tempVectora = value1->u.floatValue;
             tempVectora[1] = value1->u.floatValue;
             tempVectora[2] = value1->u.floatValue;
-            value1->u.intValue = (int)tempVectora;
+            value1->u.vectorValue = tempVectora;
             value1->type = 4;
             return;
         }
@@ -4937,7 +4976,7 @@ void __cdecl Scr_CastWeakerPair(scriptInstance_t inst, VariableValue *value1, Va
             *tempVectorb = (float)value1->u.intValue;
             tempVectorb[1] = (float)value1->u.intValue;
             tempVectorb[2] = (float)value1->u.intValue;
-            value1->u.intValue = (int)tempVectorb;
+            value1->u.vectorValue = tempVectorb;
             value1->type = 4;
         }
         else
@@ -5147,12 +5186,12 @@ void __cdecl Scr_EvalPlus(scriptInstance_t inst, VariableValue *value1, Variable
             break;
         case 4:
             v12 = Scr_AllocVector(inst);
-            *v12 = *(float *)value1->u.intValue + *(float *)value2->u.intValue;
-            v12[1] = *(float *)(value1->u.intValue + 4) + *(float *)(value2->u.intValue + 4);
-            v12[2] = *(float *)(value1->u.intValue + 8) + *(float *)(value2->u.intValue + 8);
+            *v12 = value1->u.vectorValue[0] + value2->u.vectorValue[0];
+            v12[1] = value1->u.vectorValue[1] + value2->u.vectorValue[1];
+            v12[2] = value1->u.vectorValue[2] + value2->u.vectorValue[2];
             RemoveRefToVector(inst, value1->u.vectorValue);
             RemoveRefToVector(inst, value2->u.vectorValue);
-            value1->u.intValue = (int)v12;
+            value1->u.vectorValue = v12;
             break;
         case 5:
             value1->u.floatValue = value1->u.floatValue + value2->u.floatValue;
@@ -5185,7 +5224,7 @@ void __cdecl Scr_CastWeakerStringPair(scriptInstance_t inst, VariableValue *valu
                 {
                     case 4:
                         value2->type = 2;
-                        constTempVector = (const float *)value2->u.intValue;
+                        constTempVector = value2->u.vectorValue;
                         value2->u.intValue = SL_GetStringForVector(inst, value2->u.vectorValue);
                         RemoveRefToVector(inst, constTempVector);
                         return;
@@ -5219,7 +5258,7 @@ LABEL_28:
             {
                 case 4:
                     value1->type = 2;
-                    constTempVectora = (const float *)value1->u.intValue;
+                    constTempVectora = value1->u.vectorValue;
                     value1->u.intValue = SL_GetStringForVector(inst, value1->u.vectorValue);
                     RemoveRefToVector(inst, constTempVectora);
                     return;
@@ -5268,12 +5307,12 @@ void __cdecl Scr_EvalMinus(scriptInstance_t inst, VariableValue *value1, Variabl
     {
         case 4:
             tempVector = Scr_AllocVector(inst);
-            *tempVector = *(float *)value1->u.intValue - *(float *)value2->u.intValue;
-            tempVector[1] = *(float *)(value1->u.intValue + 4) - *(float *)(value2->u.intValue + 4);
-            tempVector[2] = *(float *)(value1->u.intValue + 8) - *(float *)(value2->u.intValue + 8);
+            *tempVector = value1->u.vectorValue[0] - value2->u.vectorValue[0];
+            tempVector[1] = value1->u.vectorValue[1] - value2->u.vectorValue[1];
+            tempVector[2] = value1->u.vectorValue[2] - value2->u.vectorValue[2];
             RemoveRefToVector(inst, value1->u.vectorValue);
             RemoveRefToVector(inst, value2->u.vectorValue);
-            value1->u.intValue = (int)tempVector;
+            value1->u.vectorValue = tempVector;
             break;
         case 5:
             value1->u.floatValue = value1->u.floatValue - value2->u.floatValue;
@@ -5308,12 +5347,12 @@ void __cdecl Scr_EvalMultiply(scriptInstance_t inst, VariableValue *value1, Vari
     {
         case 4:
             tempVector = Scr_AllocVector(inst);
-            *tempVector = *(float *)value1->u.intValue * *(float *)value2->u.intValue;
-            tempVector[1] = *(float *)(value1->u.intValue + 4) * *(float *)(value2->u.intValue + 4);
-            tempVector[2] = *(float *)(value1->u.intValue + 8) * *(float *)(value2->u.intValue + 8);
+            *tempVector = value1->u.vectorValue[0] * value2->u.vectorValue[0];
+            tempVector[1] = value1->u.vectorValue[1] * value2->u.vectorValue[1];
+            tempVector[2] = value1->u.vectorValue[2] * value2->u.vectorValue[2];
             RemoveRefToVector(inst, value1->u.vectorValue);
             RemoveRefToVector(inst, value2->u.vectorValue);
-            value1->u.intValue = (int)tempVector;
+            value1->u.vectorValue = tempVector;
             break;
         case 5:
             value1->u.floatValue = value1->u.floatValue * value2->u.floatValue;
@@ -5348,26 +5387,26 @@ void __cdecl Scr_EvalDivide(scriptInstance_t inst, VariableValue *value1, Variab
     {
         case 4:
             tempVector = Scr_AllocVector(inst);
-            if ( *(float *)value2->u.intValue == 0.0
-                || *(float *)(value2->u.intValue + 4) == 0.0
-                || *(float *)(value2->u.intValue + 8) == 0.0 )
+            if ( value2->u.vectorValue[0] == 0.0
+                || value2->u.vectorValue[1] == 0.0
+                || value2->u.vectorValue[2] == 0.0 )
             {
                 *tempVector = 0.0f;
                 tempVector[1] = 0.0f;
                 tempVector[2] = 0.0f;
                 RemoveRefToVector(inst, value1->u.vectorValue);
                 RemoveRefToVector(inst, value2->u.vectorValue);
-                value1->u.intValue = (int)tempVector;
+                value1->u.vectorValue = tempVector;
                 Scr_Error(inst, "divide by 0", 0);
             }
             else
             {
-                *tempVector = *(float *)value1->u.intValue / *(float *)value2->u.intValue;
-                tempVector[1] = *(float *)(value1->u.intValue + 4) / *(float *)(value2->u.intValue + 4);
-                tempVector[2] = *(float *)(value1->u.intValue + 8) / *(float *)(value2->u.intValue + 8);
+                *tempVector = value1->u.vectorValue[0] / value2->u.vectorValue[0];
+                tempVector[1] = value1->u.vectorValue[1] / value2->u.vectorValue[1];
+                tempVector[2] = value1->u.vectorValue[2] / value2->u.vectorValue[2];
                 RemoveRefToVector(inst, value1->u.vectorValue);
                 RemoveRefToVector(inst, value2->u.vectorValue);
-                value1->u.intValue = (int)tempVector;
+                value1->u.vectorValue = tempVector;
             }
             break;
         case 5:
@@ -6054,7 +6093,7 @@ void __cdecl Scr_EvalArray(scriptInstance_t inst, VariableValue *value, Variable
             else
             {
                 index->type = 5;
-                index->u.floatValue = *(float *)(value->u.intValue + 4 * index->u.intValue);
+                index->u.floatValue = value->u.vectorValue[index->u.intValue];
                 RemoveRefToVector(inst, value->u.vectorValue);
             }
         }
@@ -6144,7 +6183,7 @@ unsigned int __cdecl Scr_EvalArrayRef(scriptInstance_t inst, unsigned int parent
         varValue.type = parentValue->w.status & 0x1F;
         if (varValue.type)
         {
-            varValue.u.intValue = parentValue->u.u.intValue;
+            varValue.u = parentValue->u.u;
         add_array:
             if (varValue.type == 1)
             {
@@ -6183,12 +6222,12 @@ unsigned int __cdecl Scr_EvalArrayRef(scriptInstance_t inst, unsigned int parent
                 {
                     if (entryValue->u.o.refCount)
                     {
-                        id.intValue = varValue.u.intValue;
+                        id.intValue = varValue.u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
                         RemoveRefToObject(inst, varValue.u.stringValue);
                         varValue.u.intValue = Scr_AllocArray(inst);
                         CopyArray(inst, id.stringValue, varValue.u.stringValue);
                         iassert(parentValue);
-                        parentValue->u.next = varValue.u.intValue;
+                        parentValue->u.next = varValue.u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
                     }
                     return varValue.u.pointerValue;
                 }
@@ -6417,7 +6456,7 @@ void __cdecl CopyArray(scriptInstance_t inst, unsigned int parentId, unsigned in
                 }
                 else
                 {
-                    newEntryValue->u.next = entryValue->u.next;
+                    newEntryValue->u.next = entryValue->u.next; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
                     AddRefToObject(inst, entryValue->u.next);
                 }
             }
@@ -6433,9 +6472,7 @@ void __cdecl CopyArray(scriptInstance_t inst, unsigned int parentId, unsigned in
                 {
                     __debugbreak();
                 }
-                u = entryValue->u.o.u;
-                newEntryValue->u.next = entryValue->u.next;
-                newEntryValue->u.o.u = u;
+                newEntryValue->u = entryValue->u; // the whole 8-byte value (pointer-valued types are 8 bytes here)
                 AddRefToValue(inst, type, entryValue->u.u);
             }
             nextSibling = gScrVarGlob[inst].variableList[id + VARIABLELIST_CHILD_BEGIN(inst)].nextSibling;
@@ -6478,7 +6515,7 @@ void __cdecl ClearArray(scriptInstance_t inst, unsigned int parentId, VariableVa
             __debugbreak();
         }
         varValue.type = parentValue->w.status & 0x1F;
-        varValue.u.intValue = parentValue->u.u.intValue;
+        varValue.u = parentValue->u.u;
     }
     else
     {
@@ -6605,7 +6642,7 @@ void __cdecl ClearArray(scriptInstance_t inst, unsigned int parentId, VariableVa
             {
                 __debugbreak();
             }
-            parentValue->u.next = varValue.u.intValue;
+            parentValue->u.next = varValue.u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
         }
         if (value->type == 6)
         {
@@ -7017,7 +7054,7 @@ void __cdecl CopyEntity(scriptInstance_t inst, unsigned int parentId, unsigned i
             {
                 __debugbreak();
             }
-            newEntryValue->u.next = entryValue->u.next;
+            newEntryValue->u = entryValue->u;
             AddRefToValue(inst, type, newEntryValue->u.u);
         }
     }
@@ -7124,14 +7161,14 @@ double __cdecl Scr_GetThreadUsage(scriptInstance_t inst, const VariableStackBuff
     VariableUnion u; // [esp+10h] [ebp-8h]
 
     size = stackBuf->size;
-    buf = &stackBuf->buf[5 * size];
+    buf = &stackBuf->buf[SCR_STACK_ENTRY_SIZE * size];
     usage = Scr_GetObjectUsage(inst, stackBuf->localId);
     *endonUsage = Scr_GetEndonUsage(inst, stackBuf->localId);
     localId = stackBuf->localId;
     while ( size )
     {
-        bufa = buf - 4;
-        u.intValue = *(int *)bufa;
+        bufa = buf - sizeof(VariableUnion);
+        memcpy(&u, bufa, sizeof(u));
         buf = bufa - 1;
         --size;
         if ( *buf == 7 )
@@ -7669,7 +7706,7 @@ int __cdecl Scr_FindAllThreads(scriptInstance_t inst, unsigned int selfId, unsig
         entryValue = &gScrVarGlob[inst].variableList[id + VARIABLELIST_CHILD_BEGIN(inst)];
         if ( (entryValue->w.status & 0x60) != 0 && (entryValue->w.status & 0x1F) == 0xA )
         {
-            for ( threadId = *(unsigned int *)(entryValue->u.next + 8); threadId; threadId = GetSafeParentLocalId(inst, threadId) )
+            for ( threadId = entryValue->u.u.stackValue->localId; threadId; threadId = GetSafeParentLocalId(inst, threadId) )
             {
                 if ( selfId == Scr_GetSelf(inst, threadId) )
                 {
@@ -7704,7 +7741,7 @@ int __cdecl Scr_FindAllThreads(scriptInstance_t inst, unsigned int selfId, unsig
             {
                 if ( GetValueType(inst, stackId) == 10 )
                 {
-                    for ( threadIda = *(unsigned int *)(GetVariableValueAddress(inst, stackId)->next + 8);
+                    for ( threadIda = GetVariableValueAddress(inst, stackId)->u.stackValue->localId;
                                 threadIda;
                                 threadIda = GetSafeParentLocalId(inst, threadIda) )
                     {

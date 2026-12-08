@@ -21,6 +21,7 @@ struct cscr_sp_data_t
     int zombieEyeCallback;              // SP 0x02FF8398  clientscripts/_zombiemode (or _zombietron)::zombie_eye_callback
     int weaponDeathEffects;             // SP 0x02FF839C  CodeCallback_PlayWeaponDeathEffects
     int weaponDamageEffects;            // SP 0x02FF83A0  CodeCallback_PlayWeaponDamageEffects
+    int legacyAIFootstep;
 };
 extern cscr_sp_data_t cg_scr_sp_data;
 

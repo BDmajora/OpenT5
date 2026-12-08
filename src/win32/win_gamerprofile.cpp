@@ -403,9 +403,9 @@ void __cdecl GamerProfile_UpdateProfileFromDvars(int controllerIndex, profileWri
     gamerSettings[controllerIndex].show_blood = cg_blood->current.enabled;
     if ( _stricmp(gpad_buttonsConfig->current.string, "BUTTONS_ZOMBIETRON") )
         I_strncpyz(gamerSettings[controllerIndex].gpadButtonsConfig, gpad_buttonsConfig->current.string, 256);
-    if ( !*(_BYTE *)gpad_buttonsConfig->current.integer )
+    if ( !*gpad_buttonsConfig->current.string )
         Dvar_SetString((dvar_s *)gpad_buttonsConfig, "buttons_default");
-    if ( !*(_BYTE *)gpad_sticksConfig->current.integer )
+    if ( !*gpad_sticksConfig->current.string )
         Dvar_SetString((dvar_s *)gpad_sticksConfig, "thumbstick_default");
     if ( Dvar_GetBool("gpad_enabled") )
     {
@@ -451,7 +451,7 @@ void __cdecl GamerProfile_UpdateProfileFromDvars(int controllerIndex, profileWri
     gamerSettings[controllerIndex].categoryPlaylist = categoryPlaylist->current.integer;
     gamerSettings[controllerIndex].wagerCategory = wagerCategory->current.integer;
     gamerSettings[controllerIndex].wagerCategoryPlaylist = wagerCategoryPlaylist->current.integer;
-    if ( !*(_BYTE *)customclass[0]->current.integer )
+    if ( !*customclass[0]->current.string )
         ResetCreateAClassNames(controllerIndex);
     for ( i = 0; i < 10; ++i )
         I_strncpyz(gamerSettings[controllerIndex].customClass[i], customclass[i]->current.string, 16);
@@ -587,15 +587,6 @@ void __cdecl GamerProfile_CreateExeBindingsConfig(int controllerIndex)
 
 void __cdecl GamerProfile_AppendDvarListToConfig(char *buffer, unsigned int size, const char **dvarNameList)
 {
-    const char *v3; // eax
-    char *stringToCopy; // [esp+50h] [ebp-21Ch]
-    char tempString[260]; // [esp+54h] [ebp-218h] BYREF
-    char *loc; // [esp+158h] [ebp-114h]
-    char buf[256]; // [esp+15Ch] [ebp-110h] BYREF
-    int len; // [esp+260h] [ebp-Ch]
-    const char **dvarName; // [esp+264h] [ebp-8h]
-    const dvar_s *dvar; // [esp+268h] [ebp-4h]
-
     if ( !buffer
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_gamerprofile.cpp", 399, 0, "%s", "buffer") )
     {
@@ -606,39 +597,35 @@ void __cdecl GamerProfile_AppendDvarListToConfig(char *buffer, unsigned int size
     {
         __debugbreak();
     }
-    loc = &buffer[strlen(buffer)];
-    for ( dvarName = dvarNameList; *dvarName; ++dvarName )
+    char *loc = static_cast<char *>(memchr(buffer, 0, size));
+    if (!loc)
+        return;
+    for (const char **dvarName = dvarNameList; *dvarName; ++dvarName)
     {
-        dvar = Dvar_FindVar(*dvarName);
+        const auto *dvar = Dvar_FindVar(*dvarName);
         if ( dvar )
         {
-            stringToCopy = (char *)Dvar_DisplayableLatchedValue(dvar);
+            const char *stringToCopy = Dvar_DisplayableLatchedValue(dvar);
+            char tempString[64];
             if ( dvar == motd && strlen(stringToCopy) > 0x40 )
             {
-                I_strncpyz(tempString, stringToCopy, 64);
+                I_strncpyz(tempString, stringToCopy, sizeof(tempString));
                 stringToCopy = tempString;
             }
-            sprintf(buf, "set %s \"%s\"\n", dvar->name, stringToCopy);
-            len = &buf[strlen(buf) + 1] - &buf[1];
-            I_strncat(loc, len + 1, buf);
+            const size_t remaining = size - static_cast<size_t>(loc - buffer);
+            const int len = snprintf(loc, remaining, "set %s \"%s\"\n", dvar->name, stringToCopy);
+            if (len < 0 || static_cast<size_t>(len) >= remaining)
+            {
+                *loc = '\0';
+                Com_PrintWarning(16, "Profile config has no room for %s\n", dvar->name);
+                return;
+            }
             loc += len;
         }
         else
         {
             Com_Printf(16, "Couldn't find profile dvar: %s.\n", *dvarName);
         }
-    }
-    if ( size <= strlen(buffer) )
-    {
-        v3 = va("sizeof( buffer ) = %i, strlen( buffer ) = %i\n", size, strlen(buffer));
-        if ( !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_gamerprofile.cpp",
-                        430,
-                        1,
-                        "%s\n\t%s",
-                        "size > strlen( buffer )",
-                        v3) )
-            __debugbreak();
     }
 }
 

@@ -93,7 +93,7 @@ struct snd_stream_request // sizeof=0x110
 struct __declspec(align(8)) scoped_performance_error // sizeof=0x18
 {                                       // XREF: ?Snd_StreamOpen@@YAXIPBD_NIPAD@Z/r
                                         // ?Snd_StreamClose@@YAXI@Z/r ...
-    long double threshold;              // XREF: Snd_StreamOpen(uint,char const *,bool,uint,char *)+E/w
+    double threshold; // MSVC long double;              // XREF: Snd_StreamOpen(uint,char const *,bool,uint,char *)+E/w
                                         // Snd_StreamClose(uint)+E/w ...
     unsigned __int64 start;             // XREF: Snd_StreamOpen(uint,char const *,bool,uint,char *)+1F/w
                                         // Snd_StreamOpen(uint,char const *,bool,uint,char *)+22/w ...
@@ -144,7 +144,7 @@ void __cdecl Snd_StreamGetWindow(
 void __cdecl Snd_StreamReleaseWindow(unsigned int index, char *data);
 void __cdecl Snd_StreamReleaseWindowWork(unsigned int index, char *data);
 void __cdecl Snd_StreamReleaseProcess(unsigned int index);
-void __cdecl Snd_StreamLoadHeader(snd_stream *s, char *data, const char *filename, unsigned int file_size);
+void __cdecl Snd_StreamLoadHeader(snd_stream *s, char *data, const char *filename, unsigned int available, unsigned int file_size);
 void __cdecl Snd_StreamSetError(snd_stream *s, snd_stream_request *r);
 char __cdecl Snd_LoadBuffer(unsigned int streamIndex, char *filename, unsigned int offset);
 void __cdecl Snd_StreamUpdate();

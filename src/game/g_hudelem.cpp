@@ -1,3 +1,4 @@
+#include <cstddef>
 #include "g_hudelem.h"
 #include <cgame/cg_hudelem.h>
 #include <game_mp/g_spawn_mp.h>
@@ -16,15 +17,13 @@
 const game_hudelem_field_t fields_0[28] =
 {
   { "x", 0, 4, F_FLOAT, 0, 0, NULL, NULL },
-  { "y", 4, 4, F_FLOAT, 0, 0, NULL, NULL },
-  { "z", 8, 4, F_FLOAT, 0, 0, NULL, NULL },
-  { "fontscale", 12, 4, F_FLOAT, -1, 0, &HudElem_SetFontScale, NULL },
-  { "font", 101, 1, F_INT, -1, 0, &HudElem_SetFont, &HudElem_GetFont },
-  { "alignx", 102, 1, F_INT, 3, 2, &HudElem_SetAlignX, &HudElem_GetAlignX },
-  { "aligny", 102, 1, F_INT, 3, 0, &HudElem_SetAlignY, &HudElem_GetAlignY },
-  {
-    "horzalign",
-    103,
+  { "y", offsetof(game_hudelem_s, elem.y), 4, F_FLOAT, 0, 0, NULL, NULL },
+  { "z", offsetof(game_hudelem_s, elem.z), 4, F_FLOAT, 0, 0, NULL, NULL },
+  { "fontscale", offsetof(game_hudelem_s, elem.fontScale), 4, F_FLOAT, -1, 0, &HudElem_SetFontScale, NULL },
+  { "font", offsetof(game_hudelem_s, elem.font), 1, F_INT, -1, 0, &HudElem_SetFont, &HudElem_GetFont },
+  { "alignx", offsetof(game_hudelem_s, elem.alignOrg), 1, F_INT, 3, 2, &HudElem_SetAlignX, &HudElem_GetAlignX },
+  { "aligny", offsetof(game_hudelem_s, elem.alignOrg), 1, F_INT, 3, 0, &HudElem_SetAlignY, &HudElem_GetAlignY },
+  { "horzalign", offsetof(game_hudelem_s, elem.alignScreen),
     1,
     F_INT,
     15,
@@ -32,9 +31,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetHorzAlign,
     &HudElem_GetHorzAlign
   },
-  {
-    "vertalign",
-    103,
+  { "vertalign", offsetof(game_hudelem_s, elem.alignScreen),
     1,
     F_INT,
     15,
@@ -42,13 +39,11 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetVertAlign,
     &HudElem_GetVertAlign
   },
-  { "color", 16, 4, F_INT, -1, 0, &HudElem_SetColor, &HudElem_GetColor },
-  { "alpha", 16, 4, F_INT, -1, 0, &HudElem_SetAlpha, &HudElem_GetAlpha },
-  { "label", 72, 2, F_INT, -1, 0, &HudElem_SetLocalizedString, NULL },
-  { "sort", 56, 4, F_FLOAT, 0, 0, NULL, NULL },
-  {
-    "foreground",
-    98,
+  { "color", offsetof(game_hudelem_s, elem.color.r), 4, F_INT, -1, 0, &HudElem_SetColor, &HudElem_GetColor },
+  { "alpha", offsetof(game_hudelem_s, elem.color.r), 4, F_INT, -1, 0, &HudElem_SetAlpha, &HudElem_GetAlpha },
+  { "label", offsetof(game_hudelem_s, elem.label), 2, F_INT, -1, 0, &HudElem_SetLocalizedString, NULL },
+  { "sort", offsetof(game_hudelem_s, elem.sort), 4, F_FLOAT, 0, 0, NULL, NULL },
+  { "foreground", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -56,9 +51,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagForeground,
     &HudElem_GetFlagForeground
   },
-  {
-    "hidewhendead",
-    98,
+  { "hidewhendead", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -66,9 +59,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagHideWhenDead,
     &HudElem_GetFlagHideWhenDead
   },
-  {
-    "hidewheninkillcam",
-    98,
+  { "hidewheninkillcam", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -76,9 +67,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagHideWhenInKillCam,
     &HudElem_GetFlagHideWhenInKillCam
   },
-  {
-    "hidewhenindemo",
-    98,
+  { "hidewhenindemo", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -86,9 +75,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagHideWhenInDemo,
     &HudElem_GetFlagHideWhenInDemo
   },
-  {
-    "overrridewhenindemo",
-    98,
+  { "overrridewhenindemo", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -96,9 +83,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagOverrideWhenInDemo,
     &HudElem_GetFlagOverrideWhenInDemo
   },
-  {
-    "hidewhileremotecontrolling",
-    98,
+  { "hidewhileremotecontrolling", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -106,9 +91,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagHideWhileRemoteControlling,
     &HudElem_GetFlagHideWhileRemoteControlling
   },
-  {
-    "hidewheninmenu",
-    98,
+  { "hidewheninmenu", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -116,9 +99,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagHideWhenInMenu,
     &HudElem_GetFlagHideWhenInMenu
   },
-  {
-    "fadewhentargeted",
-    98,
+  { "fadewhentargeted", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -126,9 +107,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFlagFadeWhenTargeted,
     &HudElem_GetFlagFadeWhenTargeted
   },
-  {
-    "fontstyle3d",
-    98,
+  { "fontstyle3d", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -136,9 +115,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFontStyle3d,
     &HudElem_GetFontStyle3d
   },
-  {
-    "font3duseglowcolor",
-    98,
+  { "font3duseglowcolor", offsetof(game_hudelem_s, elem.flags),
     2,
     F_INT,
     -1,
@@ -146,9 +123,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetFont3dUseGlowColor,
     &HudElem_GetFont3dUseGlowColor
   },
-  {
-    "glowcolor",
-    60,
+  { "glowcolor", offsetof(game_hudelem_s, elem.glowColor.r),
     4,
     F_INT,
     -1,
@@ -156,9 +131,7 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetGlowColor,
     &HudElem_GetGlowColor
   },
-  {
-    "glowalpha",
-    60,
+  { "glowalpha", offsetof(game_hudelem_s, elem.glowColor.r),
     4,
     F_INT,
     -1,
@@ -166,10 +139,8 @@ const game_hudelem_field_t fields_0[28] =
     &HudElem_SetGlowAlpha,
     &HudElem_GetGlowAlpha
   },
-  { "archived", 120, 4, F_INT, -1, 0, &HudElem_SetBoolean, NULL },
-  {
-    "ui3dwindow",
-    109,
+  { "archived", offsetof(game_hudelem_s, archived), 4, F_INT, -1, 0, &HudElem_SetBoolean, NULL },
+  { "ui3dwindow", offsetof(game_hudelem_s, elem.ui3dWindow),
     1,
     F_BYTE,
     -1,

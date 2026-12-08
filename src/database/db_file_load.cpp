@@ -11,6 +11,7 @@
 #include "db_stream.h"
 #include "db_stream_load.h"
 #include "db_load.h"
+#include "db_layout_tables.h"
 #include <tl/tl_system.h>
 
 volatile int g_totalSize;
@@ -472,7 +473,7 @@ void __cdecl DB_LoadXFileInternal()
     Com_Printf(16, "Loading fastfile '%s'\n", g_load.filename);
     tlPrintf("TLPrint: Loading fastfile '%s'\n", g_load.filename);
     DB_AllocXBlocks(file.blockSize, g_load.filename, g_load.blocks, g_load.allocType, g_load.flags);
-    DB_InitStreams(g_load.blocks);
+    DB_InitStreams(g_load.blocks, file.blockSize);
     Load_XAssetListCustom();
     DB_PushStreamPos(4u);
     if ( varXAssetList->assets )
@@ -506,7 +507,10 @@ void __cdecl DB_LoadXFileInternal()
 void Load_XAssetListCustom()
 {
     varXAssetList = &g_varXAssetList;
-    DB_LoadXFileData((unsigned __int8 *)&g_varXAssetList, 16);
+    // the header is a 32-bit XAssetList (16 bytes): expand it like any streamed struct
+    unsigned char header32[16];
+    DB_LoadXFileData(header32, sizeof(header32));
+    DB_ExpandRecords(DB_LayoutOf<XAssetList>(), (unsigned char *)&g_varXAssetList, header32, 1);
     DB_PushStreamPos(4u);
     varScriptStringList = &varXAssetList->stringList;
     Load_ScriptStringList(0);
@@ -519,7 +523,7 @@ void __cdecl Load_XAssetArrayCustom(int count)
     XAsset *var; // [esp+0h] [ebp-8h]
     int i; // [esp+4h] [ebp-4h]
 
-    Load_Stream(1, (unsigned __int8 *)varXAsset, 8 * count);
+    DB_LoadStream(1, varXAsset, 8 * count);
     var = varXAsset;
     for ( i = 0; i < count; ++i )
     {
@@ -544,7 +548,7 @@ char __cdecl DB_LoadXFile(
                 int allocType,
                 int flags)
 {
-    if ( ((unsigned __int8)buf & 3) != 0
+    if ( ((unsigned __int8)(uintptr_t)buf & 3) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_file_load.cpp",
                     1959,

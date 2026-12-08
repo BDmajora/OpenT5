@@ -5,6 +5,9 @@
 #include <direct.h>
 #include <universal/q_shared.h>
 #include <universal/com_shared.h>
+#if !defined(_WIN32)
+#include <stdlib.h>
+#endif
 
 char cwd[256];
 char exePath[256];
@@ -28,6 +31,40 @@ const char *__cdecl Sys_DefaultCDPath()
     return "";
 }
 
+#if !defined(_WIN32)
+// BO1_GAME_DIR, else the value of `+set fs_basepath <dir>` (optionally quoted) in the raw command line.
+static bool Sys_PosixGameDir(char *out, size_t size)
+{
+    const char *env = getenv("BO1_GAME_DIR");
+    if ( env && *env )
+    {
+        I_strncpyz(out, env, size);
+        return true;
+    }
+    const char *cmd = GetCommandLineA();
+    const char *key = cmd ? strstr(cmd, "fs_basepath") : 0;
+    while ( key && key != cmd && key[-1] != ' ' && key[-1] != '"' )
+        key = strstr(key + 1, "fs_basepath");
+    if ( !key )
+        return false;
+    const char *p = key + strlen("fs_basepath");
+    while ( *p == ' ' )
+        ++p;
+    const bool quoted = *p == '"';
+    if ( quoted )
+        ++p;
+    size_t n = 0;
+    while ( *p && (quoted ? *p != '"' : *p != ' ') && n + 1 < size )
+    {
+        if ( quoted && *p == '\\' && p[1] == '"' )
+            ++p;
+        out[n++] = *p++;
+    }
+    out[n] = 0;
+    return n > 0;
+}
+#endif
+
 char *__cdecl Sys_DefaultInstallPath()
 {
     char *v0; // eax
@@ -36,6 +73,20 @@ char *__cdecl Sys_DefaultInstallPath()
 
     if ( !exePath[0] )
     {
+#if !defined(_WIN32)
+        // A data-directory override is interpreted before the process changes its working directory.
+        if ( Sys_PosixGameDir(exePath, sizeof(exePath)) )
+        {
+            char *resolved = realpath(exePath, nullptr);
+            if ( resolved )
+            {
+                if ( strlen(resolved) < sizeof(exePath) )
+                    I_strncpyz(exePath, resolved, sizeof(exePath));
+                free(resolved);
+            }
+            return exePath;
+        }
+#endif
         if ( IsDebuggerPresent() )
         {
             v0 = Sys_Cwd();
@@ -61,7 +112,7 @@ HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter,
     _finddata64i32_t pfd; // [esp+0h] [ebp-10248h] BYREF
     int v8; // [esp+12Ch] [ebp-1011Ch]
     HunkUser **v9; // [esp+130h] [ebp-10118h]
-    int hFile; // [esp+134h] [ebp-10114h]
+    intptr_t hFile; // [esp+134h] [ebp-10114h] (the CRT's find handle is pointer-sized)
     char *list[16384]; // [esp+138h] [ebp-10110h] BYREF
     int numfilesa; // [esp+10138h] [ebp-110h] BYREF
     HunkUser *user; // [esp+1013Ch] [ebp-10Ch]
@@ -70,14 +121,14 @@ HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter,
 
     if ( filter )
     {
-        user = Hunk_UserCreate(0x20000, HU_SCHEME_DEFAULT, 0, 0, "Sys_ListFiles", 3);
+        user = Hunk_UserCreate(0x40000, HU_SCHEME_DEFAULT, 0, 0, "Sys_ListFiles", 3);
         numfilesa = 0;
         Sys_ListFilteredFiles(user, directory, "", filter, list, &numfilesa);
         list[numfilesa] = 0;
         *numfiles = numfilesa;
         if ( numfilesa )
         {
-            v9 = (HunkUser **)Hunk_UserAlloc(user, 4 * numfilesa + 8, 4, 0);
+            v9 = (HunkUser **)Hunk_UserAlloc(user, sizeof(HunkUser *) * (numfilesa + 2), sizeof(HunkUser *), 0);
             *v9++ = user;
             for ( i = 0; i < numfilesa; ++i )
                 v9[i] = (HunkUser *)list[i];
@@ -116,7 +167,7 @@ HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter,
         }
         else
         {
-            user = Hunk_UserCreate(0x20000, HU_SCHEME_DEFAULT, 0, 0, "Sys_ListFiles", 3);
+            user = Hunk_UserCreate(0x40000, HU_SCHEME_DEFAULT, 0, 0, "Sys_ListFiles", 3);
             do
             {
                 if ( (!wantsubs && v8 != (pfd.attrib & 0x10) || wantsubs && (pfd.attrib & 0x10) != 0)
@@ -136,7 +187,7 @@ HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter,
             *numfiles = numfilesa;
             if ( numfilesa )
             {
-                v9 = (HunkUser **)Hunk_UserAlloc(user, 4 * numfilesa + 8, 4, 0);
+                v9 = (HunkUser **)Hunk_UserAlloc(user, sizeof(HunkUser *) * (numfilesa + 2), sizeof(HunkUser *), 0);
                 *v9++ = user;
                 for ( i = 0; i < numfilesa; ++i )
                     v9[i] = (HunkUser *)list[i];
@@ -162,7 +213,7 @@ void __cdecl Sys_ListFilteredFiles(
 {
     char filename[256]; // [esp+10h] [ebp-338h] BYREF
     _finddata64i32_t findinfo; // [esp+110h] [ebp-238h] BYREF
-    int findhandle; // [esp+23Ch] [ebp-10Ch]
+    intptr_t findhandle; // [esp+23Ch] [ebp-10Ch] (pointer-sized)
     char search[260]; // [esp+240h] [ebp-108h] BYREF
 
     if ( *numfiles < 0x3FFF )
@@ -181,7 +232,7 @@ void __cdecl Sys_ListFilteredFiles(
                 {
                     if ( *numfiles >= 0x3FFF )
                         break;
-                    if ( subdirs )
+                    if ( *subdirs )
                         Com_sprintf(filename, 0x100u, "%s\\%s", subdirs, findinfo.name);
                     else
                         Com_sprintf(filename, 0x100u, "%s", findinfo.name);
@@ -206,7 +257,7 @@ bool __cdecl HasFileExtension(const char *name, const char *extension)
 int __cdecl Sys_DirectoryHasContents(const char *directory)
 {
     _finddata64i32_t findinfo; // [esp+0h] [ebp-238h] BYREF
-    int findhandle; // [esp+12Ch] [ebp-10Ch]
+    intptr_t findhandle; // [esp+12Ch] [ebp-10Ch] (pointer-sized)
     char search[260]; // [esp+130h] [ebp-108h] BYREF
 
     Com_sprintf(search, 0x100u, "%s\\*", directory);

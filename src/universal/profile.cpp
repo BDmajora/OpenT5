@@ -24,9 +24,9 @@ void BO1_ProfRegister(BO1ProfZone *zone)
 #include <unordered_set>
 #include <string.h>
 
-volatile long g_bo1FirstUse[BO1_FIRST_KINDS];
-volatile long g_bo1RenderFirstUse[BO1_FIRST_KINDS];
-volatile long g_bo1RenderCount[BO1_RC_KINDS];
+volatile LONG g_bo1FirstUse[BO1_FIRST_KINDS];
+volatile LONG g_bo1RenderFirstUse[BO1_FIRST_KINDS];
+volatile LONG g_bo1RenderCount[BO1_RC_KINDS];
 BO1RenderFrame g_bo1RenderRing[BO1_RENDER_RING];
 static SRWLOCK s_firstLock = SRWLOCK_INIT;
 static std::unordered_set<unsigned long long> *s_firstSeen[BO1_FIRST_KINDS];
@@ -86,6 +86,6 @@ unsigned int g_svProfCalls[SVPROF_COUNT];
 int g_svProfStack[64];
 int g_svProfDepth;
 unsigned long long g_svProfLast;
-volatile long g_modRendWarn[6];
+volatile LONG g_modRendWarn[6];
 unsigned long long g_svProfBuiltinTicks[SVPROF_MAX_BUILTINS];
 unsigned int g_svProfBuiltinCalls[SVPROF_MAX_BUILTINS];

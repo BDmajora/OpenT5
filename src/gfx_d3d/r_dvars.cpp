@@ -105,11 +105,11 @@ const dvar_s *r_smp_backend;
 const dvar_s *r_smp_worker;
 const dvar_s *r_aaAlpha;
 const dvar_s *r_aaSamples;
-const dvar_s *bo1_testlostdevice; // zombies L5: see R_RegisterDvars
-const dvar_s *bo1_testlostdevice_close;
-const dvar_s *bo1_testfocusloss; // borderless: see R_RegisterDvars
 const dvar_s *r_borderless; // borderless: BO1Zombies's own (not in the exe), see R_RegisterDvars
 const dvar_s *r_vsync;
+const dvar_s *r_shaderCachePrebuild; // portable build: prebuild recorded pipelines at start
+const dvar_s *r_rhi;
+const char *r_rhiNames[] = { "auto", "vulkan", "opengl", "metal", nullptr };
 const dvar_s *r_clear;
 const dvar_s *r_clearColor;
 const dvar_s *r_clearColor2;
@@ -358,6 +358,7 @@ const dvar_s *r_lutvar_14;
 const dvar_s *r_lutvar_15;
 const dvar_s *r_exposureTweak;
 const dvar_s *r_exposureValue;
+const dvar_s *r_t4OutputScale;
 const dvar_s *r_bloomTweaks;
 const dvar_s *r_bloomBlurRadius;
 const dvar_s *r_bloomTintWeights;
@@ -603,8 +604,11 @@ void __cdecl R_RegisterDvars()
     r_clipFPS = _Dvar_RegisterInt("r_clipFPS", 24, 10, 60, 1u, "Render clip FPS.");
     vid_xpos = _Dvar_RegisterInt("vid_xpos", 3, -4096, 4096, 1u, "Game window horizontal position");
     vid_ypos = _Dvar_RegisterInt("vid_ypos", 22, -4096, 4096, 1u, "game window vertical position");
-    //r_fullscreen = _Dvar_RegisterBool("r_fullscreen", 1, 0x21u, "Display game full screen");
-    r_fullscreen = _Dvar_RegisterBool("r_fullscreen", 0, 0x21u, "Display game full screen");
+    r_fullscreen = _Dvar_RegisterBool("r_fullscreen", 1, 0x21u, "Display game full screen");
+    // portable build: which src/gfx_rhi backend draws (the options_graphics menu's "Graphics API" row, see
+    // UI_ModRhi_PatchMenus). Archived and latched: it takes effect at startup or after a renderer restart in the front end.
+    // The Windows build keeps native Direct3D 9 and ignores it.
+    r_rhi = _Dvar_RegisterEnum("r_rhi", r_rhiNames, 0, 0x21u, "Graphics API: auto, vulkan, opengl, metal");
     // borderless: BO1Zombies's own addition (neither BO1 exe has it). With r_fullscreen 0: a frameless window over the
     // whole monitor at vid_xpos/vid_ypos (else the primary), D3D windowed, so Alt+Tab never loses the device.
     // Archived and latched like r_fullscreen: applied at startup or by vid_restart.
@@ -886,7 +890,7 @@ void __cdecl R_RegisterDvars()
                                                              0x240u,
                                                              "Light ambient color");
     r_lightTweakSunColor = _Dvar_RegisterLinearRGB(
-                                                     (char*)"r_lightTweakSunColor",
+                                                     "r_lightTweakSunColor",
                                                      1.0,
                                                      1.0,
                                                      0.0,
@@ -946,9 +950,9 @@ void __cdecl R_RegisterDvars()
                                                              "Toggles the display of particle outdoor volume debug");
     r_materialXYZ = _Dvar_RegisterColorXYZ(
                                         "r_materialXYZ",
-                                        3.8599999,
-                                        3.98,
-                                        4.5500002,
+                                        3.8599999f,
+                                        3.98f,
+                                        4.5500002f,
                                         0.0,
                                         100.0,
                                         0,
@@ -997,6 +1001,12 @@ void __cdecl R_RegisterDvars()
                             1,
                             0x21u,
                             "Enable v-sync before drawing the next frame to avoid 'tearing' artifacts.");
+    // portable build: build the shader pipelines earlier runs used on background threads at start (Vulkan)
+    r_shaderCachePrebuild = _Dvar_RegisterBool(
+                            "r_shaderCachePrebuild",
+                            1,
+                            0x21u,
+                            "Build every shader pipeline from earlier runs in the background at start, so they are ready before first use.");
     r_clear = _Dvar_RegisterEnum("r_clear", r_clearNames, 2, 0, "Controls how the color buffer is cleared");
     r_clearColor = _Dvar_RegisterColor(
                                      "r_clearColor",
@@ -2208,6 +2218,8 @@ void __cdecl R_RegisterDvars()
                                     "lut data");
     r_exposureTweak = _Dvar_RegisterBool("r_exposureTweak", 0, 0x5000u, "enable the exposure dvar tweak");
     r_exposureValue = _Dvar_RegisterFloat("r_exposureValue", 1.0, 0.0, 16.0, 0x5000u, "exposure");
+    r_t4OutputScale = _Dvar_RegisterFloat("r_t4OutputScale", 1.0, 0.0, 64.0, 0,
+        "World at War maps: scale of World at War shaders' colour output into the engine's HDR scene");
     r_bloomTweaks = _Dvar_RegisterBool("r_bloomTweaks", 0, 0x5000u, "enbale bloom tweaks");
     r_bloomBlurRadius = _Dvar_RegisterFloat("r_bloomBlurRadius", 1.75, 1.0, 3.0, 0x5000u, "bloom blur radius");
     r_bloomTintWeights = _Dvar_RegisterVec4(
@@ -2640,7 +2652,7 @@ void __cdecl R_RegisterDvars()
                                 0,
                                 8,
                                 0x21u,
-                                "Index of the monitor to use in a multi monitor system; 0 picks automatically.");
+                                "Monitor to use: 0 = the desktop's main monitor (KDE's primary on Plasma), n = display n in the desktop's priority order");
     r_aspectRatio = _Dvar_RegisterEnum(
                                         "r_aspectRatio",
                                         s_aspectRatioNames,
@@ -2884,32 +2896,6 @@ void __cdecl R_RegisterDvars()
                                                                              0x80u,
                                                                              "smodel's with in this range will show burn values");
     r_useHidePartbits = _Dvar_RegisterBool("r_useHidePartbits", 1, 0x80u, "toggles hide partbits usage");
-    // zombies L5: headless test switch - RB_SwapBuffers takes the lost-device path (the same code a full-screen
-    // exclusive D3D9 device takes when the window loses focus) for this many ms, then resets the device for real
-    bo1_testlostdevice = _Dvar_RegisterInt(
-        "bo1_testlostdevice",
-        0,
-        0,
-        0x7FFFFFFF,
-        0,
-        "zombies: test - simulate a lost D3D device for this many ms (TestCooperativeLevel reports DEVICELOST), then reset it");
-    bo1_testlostdevice_close = _Dvar_RegisterInt(
-        "bo1_testlostdevice_close",
-        0,
-        0,
-        0x7FFFFFFF,
-        0,
-        "zombies: test - with bo1_testlostdevice, post WM_CLOSE to the game window this many ms into the simulated loss (0 = off)");
-    // borderless: headless test switch - the game window gets the messages of a focus loss (WM_ACTIVATEAPP 0,
-    // WM_ACTIVATE WA_INACTIVE, WM_KILLFOCUS) for this many ms, then those of a return; RB_SwapBuffers logs whether the
-    // device, the window or the display mode changed meanwhile
-    bo1_testfocusloss = _Dvar_RegisterInt(
-        "bo1_testfocusloss",
-        0,
-        0,
-        0x7FFFFFFF,
-        0,
-        "borderless: test - simulate a focus loss of the game window for this many ms and log device / window state");
 }
 
 const dvar_s *__cdecl R_RegisterWorkerThreadDvar(char *name, unsigned int workerIndex)

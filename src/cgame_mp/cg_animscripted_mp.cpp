@@ -13,30 +13,30 @@ void __cdecl CG_GetTagMatrix(int localClientNum, int linkEntNum, unsigned __int1
     DObj *objLink; // [esp+18h] [ebp-4h]
 
     centLink = CG_GetEntity(localClientNum, linkEntNum);
-    if ( ((*((unsigned int *)centLink + 201) >> 1) & 1) != 0 )
+    if ( ((centLink->flagBits >> 1) & 1) != 0 )
     {
         objLink = GetLinkEntDObj(localClientNum, centLink);
-        if ( !objLink || !CG_DObjGetWorldTagMatrix(&centLink->pose, objLink, tagName, resultTagMat, &(*resultTagMat)[9]) )
+        if ( !objLink || !CG_DObjGetWorldTagMatrix(&centLink->pose, objLink, tagName, resultTagMat, &resultTagMat[3][0]) )
         {
             MatrixIdentity33(resultTagMat);
-            (*resultTagMat)[9] = 0.0f;
-            (*resultTagMat)[10] = 0.0f;
-            (*resultTagMat)[11] = 0.0f;
+            resultTagMat[3][0] = 0.0f;
+            resultTagMat[3][1] = 0.0f;
+            resultTagMat[3][2] = 0.0f;
         }
     }
     else
     {
         Com_PrintWarning(14, "An actor is linking to an entity that was not included in latest snapshot.\n");
         MatrixIdentity33(resultTagMat);
-        (*resultTagMat)[9] = 0.0f;
-        (*resultTagMat)[10] = 0.0f;
-        (*resultTagMat)[11] = 0.0f;
+        resultTagMat[3][0] = 0.0f;
+        resultTagMat[3][1] = 0.0f;
+        resultTagMat[3][2] = 0.0f;
     }
 }
 
 DObj *__cdecl GetLinkEntDObj(int localClientNum, centity_s *centLink)
 {
-    if ( ((*((unsigned int *)centLink + 201) >> 1) & 1) == 0
+    if ( ((centLink->flagBits >> 1) & 1) == 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_animscripted_mp.cpp",
                     12,
@@ -69,9 +69,9 @@ void __cdecl CG_CalcTagParentAxis(int localClientNum, centity_s *cent, float (*p
     {
         centLink = CG_GetEntity(localClientNum, linkInfo->linkEnt);
         AnglesToAxis(centLink->pose.angles, parentAxis);
-        (*parentAxis)[9] = centLink->pose.origin[0];
-        (*parentAxis)[10] = centLink->pose.origin[1];
-        (*parentAxis)[11] = centLink->pose.origin[2];
+        parentAxis[3][0] = centLink->pose.origin[0];
+        parentAxis[3][1] = centLink->pose.origin[1];
+        parentAxis[3][2] = centLink->pose.origin[2];
     }
     else
     {
@@ -89,9 +89,9 @@ void __cdecl CG_CalcTagParentAxis(int localClientNum, centity_s *cent, float (*p
     {
         __debugbreak();
     }
-    if ( ((LODWORD((*parentAxis)[3]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[4]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[5]) & 0x7F800000) == 0x7F800000)
+    if ( ((LODWORD(parentAxis[1][0]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[1][1]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[1][2]) & 0x7F800000) == 0x7F800000)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_animscripted_mp.cpp",
                     72,
@@ -101,9 +101,9 @@ void __cdecl CG_CalcTagParentAxis(int localClientNum, centity_s *cent, float (*p
     {
         __debugbreak();
     }
-    if ( ((LODWORD((*parentAxis)[6]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[7]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[8]) & 0x7F800000) == 0x7F800000)
+    if ( ((LODWORD(parentAxis[2][0]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[2][1]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[2][2]) & 0x7F800000) == 0x7F800000)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_animscripted_mp.cpp",
                     73,
@@ -113,9 +113,9 @@ void __cdecl CG_CalcTagParentAxis(int localClientNum, centity_s *cent, float (*p
     {
         __debugbreak();
     }
-    if ( ((LODWORD((*parentAxis)[9]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[10]) & 0x7F800000) == 0x7F800000
-         || (LODWORD((*parentAxis)[11]) & 0x7F800000) == 0x7F800000)
+    if ( ((LODWORD(parentAxis[3][0]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[3][1]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(parentAxis[3][2]) & 0x7F800000) == 0x7F800000)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_animscripted_mp.cpp",
                     74,
@@ -181,7 +181,7 @@ void __cdecl CG_GenerateLinkInfo(int localClientNum, centity_s *cent, int attach
 
     if ( !cent->linkInfo )
     {
-        cent->linkInfo = (cLinkInfo_s *)MT_Alloc(72, 18, SCRIPTINSTANCE_SERVER);
+        cent->linkInfo = (cLinkInfo_s *)MT_Alloc(sizeof(cLinkInfo_s), 18, SCRIPTINSTANCE_SERVER);
         cent->linkInfo->linkEnt = 1023;
         relative_angles = cent->linkInfo->relative_angles;
         *relative_angles = 0.0f;
@@ -281,7 +281,7 @@ void __cdecl CG_UpdateFakeEntityLink(int localClientNum, centity_s *cent, int pa
     {
         if ( linkInfo )
         {
-            MT_Free((unsigned char*)linkInfo, 72, SCRIPTINSTANCE_SERVER);
+            MT_Free((unsigned char*)linkInfo, sizeof(cLinkInfo_s), SCRIPTINSTANCE_SERVER);
             cent->linkInfo = 0;
         }
     }
@@ -314,9 +314,9 @@ void __cdecl CG_UpdateFakeEntityLink(int localClientNum, centity_s *cent)
     linkInfo = cent->linkInfo;
     if ( linkInfo
         && linkInfo->linkEnt != 1023
-        && ((*((unsigned int *)CG_GetEntity(localClientNum, cent->linkInfo->linkEnt) + 201) >> 1) & 1) == 0 )
+        && (((CG_GetEntity(localClientNum, cent->linkInfo->linkEnt))->flagBits >> 1) & 1) == 0 )
     {
-        MT_Free((unsigned char*)linkInfo, 72, SCRIPTINSTANCE_SERVER);
+        MT_Free((unsigned char*)linkInfo, sizeof(cLinkInfo_s), SCRIPTINSTANCE_SERVER);
         cent->linkInfo = 0;
     }
 }
@@ -378,7 +378,7 @@ centity_s *__cdecl CG_EntGetLinkToParent(int localClientNum, centity_s *cent)
     {
         __debugbreak();
     }
-    if ( ((*((unsigned int *)centParent + 201) >> 1) & 1) != 0 )
+    if ( ((centParent->flagBits >> 1) & 1) != 0 )
         return centParent;
     Com_PrintWarning(
         14,

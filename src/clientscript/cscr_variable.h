@@ -121,6 +121,12 @@ union VariableUnion // sizeof=0x4
     unsigned int entityOffset;
 };
 
+// A waiting thread's saved stack (VariableStackBuffer::buf) holds `size` entries of a type byte followed by the
+// value: 5-byte entries behind a 13-byte header in the 32-bit build, 1 + sizeof(VariableUnion) behind
+// offsetof(VariableStackBuffer, buf) here. Values are unaligned: read and write them with memcpy.
+#define SCR_STACK_ENTRY_SIZE (1 + sizeof(VariableUnion))
+#define SCR_STACK_BUFFER_SIZE(entryCount) ((int)(offsetof(VariableStackBuffer, buf) + SCR_STACK_ENTRY_SIZE * (entryCount)))
+
 union VariableValueInternal_u // sizeof=0x8
 {                                                                             // XREF: VariableValueInternal/r
         unsigned int next;
@@ -430,7 +436,7 @@ struct VariableDebugInfo // sizeof=0x10
 
 
 void __cdecl Scr_DumpScriptThreads(scriptInstance_t inst);
-int __cdecl ThreadInfoCompare(unsigned int *info1, unsigned int *info2);
+int __cdecl ThreadInfoCompare(const ThreadDebugInfo *info1, const ThreadDebugInfo *info2);
 void __cdecl Scr_DumpScriptVariables(
                 scriptInstance_t inst,
                 bool spreadsheet,
@@ -441,10 +447,12 @@ void __cdecl Scr_DumpScriptVariables(
                 const char *fileName,
                 const char *functionName,
                 int minCount);
-int __cdecl VariableInfoFileNameCompare(unsigned int *info1, unsigned int *info2);
-int __cdecl VariableInfoFunctionCompare(unsigned int *info1, unsigned int *info2);
-int __cdecl VariableInfoCountCompare(unsigned int *info1, unsigned int *info2);
-int __cdecl VariableInfoFileLineCompare(unsigned int *info1, unsigned int *info2);
+int __cdecl VariableInfoFileNameCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2);
+int __cdecl VariableInfoFunctionCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2);
+int __cdecl VariableInfoCountCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2);
+int __cdecl VariableInfoFileLineCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2);
+// orders by code position (the 32-bit build used CompareThreadIndices, a uint subtraction of the pointers)
+int __cdecl VariableInfoPosCompare(const VariableDebugInfo *info1, const VariableDebugInfo *info2);
 void __cdecl Scr_DumpScriptVariablesDefault(scriptInstance_t inst);
 void __cdecl Scr_InitVariables(scriptInstance_t inst);
 void __cdecl Scr_InitVariableRange(scriptInstance_t inst, unsigned int begin, unsigned int end);

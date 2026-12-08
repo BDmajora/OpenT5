@@ -38,7 +38,7 @@ void __cdecl Ragdoll_DoControllers(const cpose_t *pose, const DObj *obj, int *pa
     if ( pose->isRagdoll && (pose->ragdollHandle || pose->killcamRagdollHandle) )
     {
         body = (pose->killcamRagdollHandle ? Ragdoll_HandleBody(pose->killcamRagdollHandle) : Ragdoll_HandleBody(pose->ragdollHandle));
-        if ( Ragdoll_BodyPoseValid(body) )
+        if ( body && Ragdoll_BodyPoseValid(body) )
         {
             skel = DObjGetRotTransArray(obj);
             if ( skel )

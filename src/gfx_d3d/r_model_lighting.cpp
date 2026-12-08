@@ -57,8 +57,9 @@ struct $ACD36BF6C142509D89D5FAE1478EBC2D // sizeof=0x64
                                         // R_InitModelLightingGlobals(void)+155/w
     unsigned int pixelFreeRover;        // XREF: R_AllocModelLighting:loc_AF575E/r
                                         // R_AllocModelLighting+319/r ...
-    _D3DLOCKED_BOX lockedBox;           // XREF: RB_PatchModelLighting(GfxModelLightingPatch const * const,uint):loc_AF6351/r
-                                        // RB_PatchModelLighting(GfxModelLightingPatch const * const,uint)+44/o ...
+    unsigned __int8 *lockedPixels;      // the atlas while RB_PatchModelLighting writes it
+    unsigned int lockedRowPitch;
+    unsigned int lockedSlicePitch;
 };
 
 struct GfxSmodelLightGlob // sizeof=0xA080
@@ -806,22 +807,23 @@ void __cdecl RB_PatchModelLighting(const GfxModelLightingPatch *patchList, unsig
 
     if ( patchCount )
     {
-        iassert(modelLightGlob.lockedBox.pBits == NULL);
-        //((void (__stdcall *)(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int))modelLightGlob.image->texture.basemap->__vftable[1].Release)(
-        //    (GfxTexture)modelLightGlob.image->texture.basemap,
-        //    0,
-        //    &modelLightGlob.lockedBox,
-        //    0,
-        //    0);
-        modelLightGlob.image->texture.volmap->LockBox(0, &modelLightGlob.lockedBox, 0, 0);
+        iassert(modelLightGlob.lockedPixels == NULL);
+        // the volume keeps its contents between locks: only the patched blocks change
+        GfxTextureObj *atlas = modelLightGlob.image->texture.volmap;
+        uint32_t rowPitch;
+        modelLightGlob.lockedPixels = (unsigned __int8 *)Gfx_LockTexture(atlas, 0, 0, &rowPitch);
+        if ( !modelLightGlob.lockedPixels )
+            return;
+        modelLightGlob.lockedRowPitch = rowPitch;
+        modelLightGlob.lockedSlicePitch = Gfx_LevelSize(atlas->format, atlas->width, atlas->height);
         R_SetModelLightingSampleDeltas();
-        R_SetLightGridSampleDeltas(modelLightGlob.lockedBox.RowPitch, modelLightGlob.lockedBox.SlicePitch);
+        R_SetLightGridSampleDeltas(modelLightGlob.lockedRowPitch, modelLightGlob.lockedSlicePitch);
         for ( patchIter = 0; patchIter < patchCount; ++patchIter )
         {
             patch = &patchList[patchIter];
-            pixels = (unsigned __int8 *)modelLightGlob.lockedBox.pBits
+            pixels = modelLightGlob.lockedPixels
                          + 16 * (patch->modelLightingIndex & 0x3F)
-                         + modelLightGlob.lockedBox.RowPitch * ((patch->modelLightingIndex >> 4) & 0xFFFFFFFC);
+                         + modelLightGlob.lockedRowPitch * ((patch->modelLightingIndex >> 4) & 0xFFFFFFFC);
             if ( patch->colorsCount )
             {
                 R_ApplyLightGridColorsPatch(patch, pixels);
@@ -832,19 +834,8 @@ void __cdecl RB_PatchModelLighting(const GfxModelLightingPatch *patchList, unsig
                     *(unsigned int *)&pixels[s_modelLightingSampleDelta[sampleIndex]] = *(unsigned int *)patch->groundLighting;
             }
         }
-        if ( !modelLightGlob.lockedBox.pBits
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_model_lighting.cpp",
-                        1074,
-                        0,
-                        "%s",
-                        "modelLightGlob.lockedBox.pBits") )
-        {
-            __debugbreak();
-        }
-        //modelLightGlob.image->texture.basemap->__vftable[1].GetDevice(modelLightGlob.image->texture.basemap, 0);
-        modelLightGlob.image->texture.volmap->UnlockBox(0);
-        modelLightGlob.lockedBox.pBits = 0;
+        Gfx_UnlockTexture(atlas, 0, 0);
+        modelLightGlob.lockedPixels = 0;
     }
 }
 
@@ -862,8 +853,8 @@ unsigned int R_SetModelLightingSampleDeltas()
         for ( dy = 0; dy < 4; ++dy )
         {
             for ( i = 0; i < 4; ++i )
-                s_modelLightingSampleDelta[sampleIndex++] = modelLightGlob.lockedBox.SlicePitch * dz
-                                                                                                    + modelLightGlob.lockedBox.RowPitch * dy
+                s_modelLightingSampleDelta[sampleIndex++] = modelLightGlob.lockedSlicePitch * dz
+                                                                                                    + modelLightGlob.lockedRowPitch * dy
                                                                                                     + 4 * i;
         }
         result = dz + 1;
@@ -1064,14 +1055,10 @@ void __cdecl R_InitModelLightingImage()
         __debugbreak();
     }
     modelLightGlob.image = Image_AllocProg(12, 4u, 1u);
-    // mod: query the actual volume-texture cap, not the 2D texture-size cap.
-    D3DCAPS9 caps;
-    if (FAILED(dx.device->GetDeviceCaps(&caps)) || caps.MaxVolumeExtent < modelLightGlob.imageHeight)
-        Com_Error(ERR_FATAL, "Model lighting atlas height %u is unsupported by the volume texture device", modelLightGlob.imageHeight);
-    Image_SetupAndLoad(modelLightGlob.image, 256, modelLightGlob.imageHeight, 4, 10, D3DFMT_A8R8G8B8);
-    Com_Printf(8, "MODEL_LIGHTING_ATLAS: dynamic=%u static=%u total=%u entryBitsY=%u image=256x%ux4 A8R8G8B8 bytes=%u MaxVolumeExtent=%u\n",
+    Image_SetupAndLoad(modelLightGlob.image, 256, modelLightGlob.imageHeight, 4, 10, GFX_FORMAT_A8R8G8B8);
+    Com_Printf(8, "MODEL_LIGHTING_ATLAS: dynamic=%u static=%u total=%u entryBitsY=%u image=256x%ux4 A8R8G8B8 bytes=%u\n",
         modelLightGlob.xmodelEntryLimit, smodelLightGlob.local.entryLimit, modelLightGlob.totalEntryLimit,
-        modelLightGlob.entryBitsY, modelLightGlob.imageHeight, 256 * modelLightGlob.imageHeight * 4 * 4, caps.MaxVolumeExtent);
+        modelLightGlob.entryBitsY, modelLightGlob.imageHeight, 256 * modelLightGlob.imageHeight * 4 * 4);
 }
 
 void __cdecl R_ShutdownModelLightingImage()

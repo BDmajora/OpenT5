@@ -361,7 +361,7 @@ void __cdecl R_Rope_GenerateVerts_Internal(
         }
 
         // Set up lighting args
-        float4 *meshArgs = (float4 *)R_GetCodeMeshArgs(argOffset);
+        float4 *meshArgs = (float4 *)R_GetCodeMeshArgs(argOffset); // audit:align-ok GfxBackEndData::codeMeshArgs is alignas(16)
         meshArgs->u[0] = lightHandle;
         meshArgs->u[1] = lightHandle;
         meshArgs->u[2] = lightHandle;

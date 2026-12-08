@@ -1,7 +1,7 @@
 #pragma once
 #include <xanim/xanim.h>
 
-struct GfxFilm // sizeof=0x94
+struct GfxFilm
 {                                                                             // XREF: GfxVisionSet/r
                                                                                 // GfxViewInfo/r ...
         float filmMidStart;
@@ -28,6 +28,8 @@ struct GfxFilm // sizeof=0x94
         float sCurveToeStrength;
         float sCurveToeNumerator;
         float sCurveToeDenominator;
+        float brightness;
+        float invert;
 };
 
 struct GfxBloom // sizeof=0x1B4
@@ -97,7 +99,7 @@ struct GfxVisionSet // sizeof=0x288
         GfxLightScale charPrimaryLightScale;
 };
 
-struct visionSetVars_t // sizeof=0x2E0
+struct visionSetVars_t
 {                                                                             // XREF: cg_s/r cg_s/r ...
         bool filmEnable;                                        // XREF: CG_VisionSetUpdateTweaksFromFile_Film(void)+5E/r
         // padding byte
@@ -213,6 +215,8 @@ struct visionSetVars_t // sizeof=0x2E0
         float bloomStreakYTint[3];                    // XREF: CG_VisionSetUpdateTweaksFromFile_Bloom(void)+5B1/r
                                                                                 // CG_VisionSetUpdateTweaksFromFile_Bloom(void)+5B8/r ...
         char name[64];
+        float filmBrightness;
+        float filmInvert;
 };
 
 enum visionSetLerpStyle_t : __int32
@@ -301,4 +305,4 @@ bool __cdecl CG_InFlareVision(int localClientNum);
 char __cdecl CG_LookingThroughNightVision(int localClientNum);
 void __cdecl DrawVisionSetDebug(int localClientNum, visionSetMode_t curChannel);
 void __cdecl CG_VisionSetApplyToRefdef(int localClientNum, bool isExtracam);
-void __cdecl CG_InitExposure(int localClientNum, char *mapname);
+void __cdecl CG_InitExposure(int localClientNum, const char *mapname);

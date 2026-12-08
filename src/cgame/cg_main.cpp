@@ -63,7 +63,7 @@ int __cdecl CG_rand()
 
 float __cdecl CG_random()
 {
-    return random();
+    return Com_Random01();
 }
 
 bool __cdecl CG_HasClientSystemBeenInitialzed()
@@ -88,35 +88,23 @@ int __cdecl CG_GetWeaponIndexForName(char *name)
 
 void __cdecl CG_RegisterVehicle(const char *name, __int16 index)
 {
-    double v2; // xmm0_8
     int WeaponIndexForName; // eax
-    long double v4; // [esp+0h] [ebp-406Ch]
-    unsigned __int8 *v5; // [esp+8h] [ebp-4064h]
-    const char *v6; // [esp+Ch] [ebp-4060h]
     int j; // [esp+14h] [ebp-4058h]
     int i; // [esp+18h] [ebp-4054h]
     char string[64]; // [esp+1Ch] [ebp-4050h] BYREF
     char *pszBuffer; // [esp+5Ch] [ebp-4010h]
-    unsigned __int8 *dst; // [esp+60h] [ebp-400Ch]
+    vehicle_info_t *info; // [esp+60h] [ebp-400Ch]
     char loadBuffer[16388]; // [esp+64h] [ebp-4008h] BYREF
 
     if ( name && *name )
     {
         sprintf(string, "vehicles/%s", name);
         pszBuffer = Com_LoadInfoString(string, "vehicle file", "VEHICLEFILE", loadBuffer);
-        dst = (unsigned __int8 *)&bg_vehicleInfos[index];
-        memset(dst, 0, 0x1DD8u);
-        v6 = name;
-        v5 = dst;
-        HIDWORD(v4) = (int)dst;
-        do
-        {
-            BYTE3(v4) = *v6;
-            *v5++ = *v6++;
-        }
-        while ( BYTE3(v4) );
+        info = &bg_vehicleInfos[index];
+        memset(info, 0, sizeof(*info));
+        strcpy(info->name, name);
         if ( ParseConfigStringToStruct(
-                     dst,
+                     (unsigned __int8 *)info,
                      s_vehicleFields,
                      s_numVehicleFields,
                      pszBuffer,
@@ -124,18 +112,13 @@ void __cdecl CG_RegisterVehicle(const char *name, __int16 index)
                      (int (__cdecl *)(unsigned __int8 *, const char *, const int, const int))VEH_ParseSpecificField,
                      BG_StringCopy) )
         {
+            // mantle angles are stored as the cosine of the half angle
             for ( i = 0; i < 4; ++i )
-            {
-                v2 = (float)((float)(*(float *)&dst[4 * i + 2788] * 0.5) * 0.017453292);
-                //__libm_sse2_cos(v4);
-                //*(float *)&v2 = v2;
-                //*(unsigned int *)&dst[4 * i + 2788] = LODWORD(v2);
-                *(float *)&dst[4 * i + 2788] = cos(v2);
-            }
+                info->mantleAngles[i] = cos((float)((float)(info->mantleAngles[i] * 0.5) * 0.017453292));
             for ( j = 0; j < 4; ++j )
             {
-                WeaponIndexForName = CG_GetWeaponIndexForName((char *)&dst[64 * j + 772]);
-                AssignToSmallerType<unsigned short>((unsigned __int16 *)&dst[2 * j + 1028], WeaponIndexForName);
+                WeaponIndexForName = CG_GetWeaponIndexForName(info->gunnerWeapon[j]);
+                AssignToSmallerType<unsigned short>(&info->gunnerWeaponIndex[j], WeaponIndexForName);
             }
             ++bg_numVehicleInfos;
         }
@@ -262,6 +245,11 @@ void __cdecl CG_ModFov_Update()
     if ( !bo1_mod_fov || !cg_fov )
         return;
     modFov = bo1_mod_fov->current.value;
+    if ( modFov > 0.0f && modFov != floorf(modFov + 0.5f) ) // whole degrees (the slider steps in fractions)
+    {
+        modFov = floorf(modFov + 0.5f);
+        Dvar_SetFloat((dvar_s *)bo1_mod_fov, modFov);
+    }
     changed = modFov != lastModFov;
     if ( changed )
     {
@@ -272,6 +260,14 @@ void __cdecl CG_ModFov_Update()
         return;
     if ( modFov < 65.0f )
         modFov = 65.0f;
+    // the front end (the interrogation room) is a scripted camera framed for the retail field of view: it keeps it,
+    // and a value this function set there earlier goes back
+    if ( Com_IsSPFrontEndRunning() )
+    {
+        if ( cg_fov->current.value == modFov && cg_fov->current.value != cg_fov->reset.value )
+            Dvar_SetFloat((dvar_s *)cg_fov, cg_fov->reset.value);
+        return;
+    }
     cur = cg_fov->current.value;
     if ( cur == modFov )
         return;

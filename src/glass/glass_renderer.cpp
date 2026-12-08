@@ -77,10 +77,10 @@ GlassRenderer::GlassRenderer(const Glasses *glasses)
     this->smallAllocator.memory = 0;
     smallAllocatorBlocks = glasses->smallAllocatorBlocks;
     v2 = GlassesClient::Allocate(
-                 16 * smallAllocatorBlocks,
+                 GlassSmallBlockBytes * smallAllocatorBlocks,
                  "C:\\projects_pc\\cod\\codsrc\\src\\glass\\glass_renderer.cpp",
                  70);
-    this->smallAllocator.Init(v2, 0x10u, smallAllocatorBlocks);
+    this->smallAllocator.Init(v2, GlassSmallBlockBytes, smallAllocatorBlocks);
 
 
     //v23 = GlassesClient::Allocate(28, "C:\\projects_pc\\cod\\codsrc\\src\\glass\\glass_renderer.cpp", 72);
@@ -166,7 +166,7 @@ GlassRenderer::GlassRenderer(const Glasses *glasses)
     //{
     //    this->physicsAllocator = 0;
     //}
-    v5 = (GlassPhysics*)GlassesClient::Allocate(sizeof(GlassPhysics) * glasses->maxPhysics, "grug", 21354);
+    v5 = (GlassPhysics*)GlassesClient::Allocate(sizeof(GlassPhysics) * glasses->maxPhysics, "grug", 21354); // audit:align-ok Z_Malloc keeps 16-byte alignment
     this->physicsAllocator = new FixedSizeAllocator<GlassPhysics *>(v5, glasses->maxPhysics, &this->smallAllocator);
 
     shardMemorySize = glasses->shardMemorySize;
@@ -1338,7 +1338,7 @@ GlassPhysics *GlassRenderer::GetShardGroup(
     {
         if (grp->packedPos == packedPos && grp->glassDef == glassDef)
         {
-            return (GlassPhysics *)grp;
+            return (GlassPhysics *)grp; // audit:align-ok opaque handle: callers cast it back to ShardGroup
         }
     }
 
@@ -1351,7 +1351,7 @@ GlassPhysics *GlassRenderer::GetShardGroup(
     grp->Init(packedPos, glassDef);
 
 
-    return (GlassPhysics *)grp;
+    return (GlassPhysics *)grp; // audit:align-ok opaque handle: callers cast it back to ShardGroup
 }
 
 void __thiscall GlassRenderer::FreeShardGroup(ShardGroup *grp)

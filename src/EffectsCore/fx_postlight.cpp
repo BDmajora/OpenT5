@@ -101,10 +101,10 @@ void __cdecl FX_PostLight_GenerateVerts(FxPostLightInfo *postLightInfoAddr, FxSy
             (*args)[1] = v12;
             (*args)[2] = v13;
             (*args)[3] = v14;
-            v9 = &(*args)[4];
+            v9 = &args[1][0];
             v10 = posDelta[1];
             v11 = posDelta[2];
-            (*args)[4] = posDelta[0];
+            args[1][0] = posDelta[0];
             v9[1] = v10;
             v9[2] = v11;
             v9[3] = 1.0 / posDeltaLenSq;

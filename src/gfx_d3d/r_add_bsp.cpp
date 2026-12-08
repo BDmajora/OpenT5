@@ -10,9 +10,11 @@
 #include "r_drawsurf.h"
 #include "r_world_lod.h"
 
-void __cdecl R_InitBspDrawSurf(GfxSModelDrawSurfLightingData *surfData)
+void __cdecl R_InitBspDrawSurf(GfxDelayedCmdBuf *delayedCmdBuf)
 {
-    R_InitDelayedCmdBuf(&surfData->delayedCmdBuf);
+    // The three draw-surface bundles start with the same command buffer and differ after it; the decompile called this with
+    // each of them cast to the largest, a bigger object than the caller had (a 32-byte struct viewed as a 64-byte one).
+    R_InitDelayedCmdBuf(delayedCmdBuf);
 }
 
 void __cdecl R_AddBspDrawSurfs(
@@ -169,7 +171,7 @@ void __cdecl R_AddAllBspDrawSurfacesRangeCamera(
 
     surfaceVisData = rgp.world->dpvs.surfaceVisData[0];
     dynamicSpotLightPlanes = scene.dynamicSpotLightPlanes;
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&surfData);
+    R_InitBspDrawSurf(&surfData.delayedCmdBuf);
     surfData.drawSurfList.current = scene.drawSurfs[stage];
 
     iassert((int)maxDrawSurfCount == scene.maxDrawSurfCount[stage]);
@@ -328,7 +330,7 @@ void __cdecl R_AddAllBspDrawSurfacesCameraNonlit(
     }
     surfaceVisData = rgp.world->dpvs.surfaceVisData[0];
     surfaceMaterials = rgp.world->dpvs.surfaceMaterials;
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&surfData);
+    R_InitBspDrawSurf(&surfData.delayedCmdBuf);
     surfData.drawSurfList.current = scene.drawSurfs[stage];
     surfData.drawSurfList.end = &scene.drawSurfs[stage][scene.maxDrawSurfCount[stage]];
     prevDrawSurf.packed = -1;
@@ -460,7 +462,7 @@ void __cdecl R_AddAllBspDrawSurfacesRangeSunShadow(
         __debugbreak();
     }
     surfaceVisData = rgp.world->dpvs.surfaceVisData[partitionIndex + 1];
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&surfData);
+    R_InitBspDrawSurf(&surfData.delayedCmdBuf);
     stage = 4 * partitionIndex + 19;
     surfData.drawSurfList.current = scene.drawSurfs[stage];
     if ( maxDrawSurfCount != scene.maxDrawSurfCount[stage]
@@ -609,7 +611,7 @@ void __cdecl R_AddAllBspDrawSurfacesSpotShadow(unsigned int spotShadowIndex, uns
     }
     surfaceMaterials = rgp.world->dpvs.surfaceMaterials;
     stage = 3 * spotShadowIndex + 27;
-    R_InitBspDrawSurf((GfxSModelDrawSurfLightingData *)&surfData);
+    R_InitBspDrawSurf(&surfData.delayedCmdBuf);
     drawSurfs = &scene.drawSurfs[stage][scene.drawSurfCount[stage]];
     surfData.drawSurfList.current = drawSurfs;
     surfData.drawSurfList.end = &scene.drawSurfs[stage][scene.maxDrawSurfCount[stage]];
@@ -655,3 +657,25 @@ void __cdecl R_AddAllBspDrawSurfacesSpotShadow(unsigned int spotShadowIndex, uns
     scene.drawSurfCount[stage] += drawSurfCount;
 }
 
+
+// test evidence ('bo1_worldstats', headless client): why world surfaces are or are not drawn this frame
+void R_DebugWorldSurfaceStats()
+{
+    if (!rgp.world)
+        return;
+    const GfxWorld *w = rgp.world;
+    unsigned int vis = 0, lodZero = 0, skip8 = 0, sky4 = 0, visDrawable = 0;
+    const unsigned int count = w->models[0].surfaceCount;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        const bool v = w->dpvs.surfaceVisData[0][i] != 0;
+        vis += v;
+        const unsigned char flags = w->dpvs.surfaces[i].flags;
+        lodZero += s_lodVals && !s_lodVals[i];
+        skip8 += (flags & 8) != 0;
+        sky4 += (flags & 4) != 0;
+        visDrawable += v && !(flags & 8) && (!s_lodVals || s_lodVals[i]);
+    }
+    Com_Printf(16, "bo1_worldstats: %u world surfs: %u visible, %u visible+drawable, %u lod 0, %u flag 8, %u flag 4 (skybox model %d), lod chains %u, cells %d\n",
+               count, vis, visDrawable, lodZero, skip8, sky4, R_MapGetSkyboxModel() != 0, w->worldLodChainCount, w->dpvsPlanes.cellCount);
+}

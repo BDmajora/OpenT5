@@ -2,6 +2,9 @@
 #include "r_image.h"
 #include "r_stream.h"
 
+#include <cfloat>
+#include <cstdint>
+
 StreamAllocGlob s_allocGlob;
 int list_count;
 
@@ -22,7 +25,7 @@ void __cdecl R_StreamAlloc_InitTempImages()
 }
 
 GfxImage *__cdecl R_StreamAlloc_SetupTempImage(
-    _D3DFORMAT format,
+    GfxFormat format,
     bool linear,
     unsigned __int16 width,
     unsigned __int16 height)
@@ -102,7 +105,7 @@ void __cdecl R_StreamAlloc_Unlock()
 char __cdecl R_StreamAlloc_CanAllocate(int size, float importance, GfxImage **unloadImage)
 {
     *unloadImage = 0;
-    if ( size + Image_TrackBytes <= streamFrontendGlob.mainBufferSize )
+    if ( int64_t{size} + Image_TrackBytes <= streamFrontendGlob.mainBufferSize )
         return 1;
     else
         return R_StreamAlloc_FreeImageByImportance(size, importance, unloadImage);
@@ -120,7 +123,7 @@ char __cdecl R_StreamAlloc_FreeImageByImportance(int size, float importance, Gfx
     {
         imagePartIndex = s_streamImages.sorted[sortIndex];
         if ( (s_streamImages.use[imagePartIndex >> 5] & (1 << (imagePartIndex & 0x1F))) != 0
-            && (importance == 3.4028235e38
+            && (importance == FLT_MAX
              || (s_streamImages.force[imagePartIndex >> 5] & (1 << (imagePartIndex & 0x1F))) == 0) )
         {
             if ( s_streamImages.importance[imagePartIndex] >= importance )

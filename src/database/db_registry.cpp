@@ -1,3 +1,6 @@
+#include <qcommon/com_custommaps.h>
+#include <setjmp.h>
+#include <platform/pcompat_paths.h>
 #include "db_registry.h"
 #include <universal/profile.h>
 #include <clientscript/cscr_parsetree.h>
@@ -39,6 +42,8 @@
 #include <client/cl_keys.h>
 #include <win32/win_input.h>
 #include <client_mp/cl_scrn_mp.h>
+#include <database/t4/t4_convert.h>
+#include <database/t6/t6_convert.h>
 
 
 #define POOLSIZE_XMODELPIECES      64
@@ -50,8 +55,7 @@
 #define POOLSIZE_DESTRUCTIBLEDEF_MOD 128 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 #define POOLSIZE_XANIM            6000 // zombies: SP g_poolSize (.data 0x00B73EF8); MP was 5100, and a resident common_mp (3355) + common_zombie (1893) + Five (215) + code zones (12) = 5475
 #define POOLSIZE_XANIM_MOD 8000 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
-#define POOLSIZE_XMODEL           1000
-#define POOLSIZE_XMODEL_MOD 2000 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
+#define POOLSIZE_XMODEL           2000 // imported map models coexist with the base zones
 #define POOLSIZE_MATERIAL         4096
 #define POOLSIZE_MATERIAL_MOD 6144 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 #define POOLSIZE_TECHSET          2048
@@ -72,7 +76,7 @@
 #define POOLSIZE_LIGHTDEF         32
 #define POOLSIZE_LIGHTDEF_MOD 64 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 #define POOLSIZE_UI_MAP            0
-#define POOLSIZE_FONT              16
+#define POOLSIZE_FONT              32 // Base and mod font overrides can be resident together.
 //#define POOLSIZE_MENUFILE          128
 #define POOLSIZE_MENUFILE          164
 //#define POOLSIZE_MENU              850
@@ -83,8 +87,7 @@
 #define POOLSIZE_WEAPONVARIANT     0
 #define POOLSIZE_SNDDRIVERGLOBALS  1
 //#define POOLSIZE_FX                450
-#define POOLSIZE_FX               500
-#define POOLSIZE_FX_MOD 1600 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets). L60: 800 ran out with a client and temple+coast+moon on Five ("Exceeded limit of 800 'fx' assets"; a dedicated server loads no fx)
+#define POOLSIZE_FX              1600 // imported effects and additional zones coexist with the base zones
 #define POOLSIZE_IMPACTFX         4
 #define POOLSIZE_IMPACTFX_MOD 8 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 #define POOLSIZE_AITYPE            0
@@ -233,7 +236,7 @@ XAssetPool<PhysPreset, POOLSIZE_PHYSPRESET_MOD>             g_PhysPresetPool;
 XAssetPool<PhysConstraints, POOLSIZE_PHYSCONSTRAINTS_MOD>   g_PhysConstraintsPool;
 XAssetPool<DestructibleDef, POOLSIZE_DESTRUCTIBLEDEF_MOD>   g_DestructibleDefPool;
 XAssetPool<XAnimParts, POOLSIZE_XANIM_MOD>                  g_XAnimPartsPool;
-XAssetPool<XModel, POOLSIZE_XMODEL_MOD>                     g_XModelPool;
+XAssetPool<XModel, POOLSIZE_XMODEL>                         g_XModelPool;
 XAssetPool<Material, POOLSIZE_MATERIAL_MOD>                 g_MaterialPool;
 XAssetPool<MaterialTechniqueSet, POOLSIZE_TECHSET_MOD>      g_MaterialTechniqueSetPool;
 XAssetPool<GfxImage, POOLSIZE_IMAGE_MOD>                    g_GfxImagePool;
@@ -247,7 +250,7 @@ XAssetPool<menuDef_t, POOLSIZE_MENU>                    g_MenuPool;
 XAssetPool<LocalizeEntry, POOLSIZE_LOCALIZE>            g_LocalizeEntryPool;
 XAssetPool<WeaponVariantDef, POOLSIZE_WEAPON>           g_WeaponVariantDefPool;
 XAssetPool<SndDriverGlobals, POOLSIZE_SNDDRIVERGLOBALS> g_SndDriverGlobalsPool;
-XAssetPool<FxEffectDef, POOLSIZE_FX_MOD>                    g_FxEffectDefPool;
+XAssetPool<FxEffectDef, POOLSIZE_FX>                        g_FxEffectDefPool;
 XAssetPool<FxImpactTable, POOLSIZE_IMPACTFX_MOD>            g_FxImpactTablePool;
 XAssetPool<RawFile, POOLSIZE_RAWFILE_MOD>                   g_RawFilePool;
 XAssetPool<StringTable, POOLSIZE_STRINGTABLE_MOD>           g_StringTablePool;
@@ -525,7 +528,11 @@ int s_usageCounts[43];
 unsigned int g_zoneIndex;
 int g_sync;
 bool s_inuseCacheEnabled;
-unsigned __int16 *s_inuseCache;
+// One slot per 8192 pointer-hash buckets, holding the whole pointer that last hit it. The retail executable kept the high
+// 16 bits of a 32-bit pointer here; HIWORD of a 64-bit pointer is always zero, so every lookup would have counted as a hit
+// and no asset would ever have been marked in use.
+uintptr_t *s_inuseCache;
+static constexpr unsigned s_inuseCacheSlots = 0x2000;
 unsigned int s_inuseCacheHits;
 unsigned int s_inuseCacheMisses;
 volatile unsigned int g_zoneInfoCount;
@@ -1370,7 +1377,7 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, char *name, bool error
                 assEntry = DB_FindXAssetEntry(type, so_name);
             else
                 assEntry = DB_FindXAssetEntry(type, name);
-            assetEntry = &assEntry->entry;
+            assetEntry = assEntry ? &assEntry->entry : nullptr;
             Sys_LeaveCriticalSection(CRITSECT_DBHASH);
             if (use_so_name)
                 DB_RegisteredReorderAsset(type, so_name, assetEntry);
@@ -1406,8 +1413,7 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, char *name, bool error
         }
         if (Sys_IsDatabaseReady2() || DB_IsMinimumFastFileLoaded() && DB_GetInitializing())
             break;
-        if (Sys_IsDatabaseReady()
-            && (Sys_IsMainThread() || Sys_IsRenderThread() && R_IsInRemoteScreenUpdate() && Sys_QueryRGRegisteredEvent()))
+        if ((Sys_IsMainThread() || R_IsInRemoteScreenUpdate() && Sys_QueryRGRegisteredEvent()) && Sys_IsDatabaseReady())
         {
             DB_PostLoadXZone();
         }
@@ -1459,9 +1465,9 @@ LABEL_62:
         v8 = DB_FindXAssetEntry(type, so_name);
     else
         v8 = DB_FindXAssetEntry(type, name);
-    assetEntry = &v8->entry;
     if (v8)
     {
+        assetEntry = &v8->entry;
         if (!assetEntry->asset.header.xmodelPieces
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp",
@@ -1475,7 +1481,7 @@ LABEL_62:
         Sys_LeaveCriticalSection(CRITSECT_DBHASH);
         goto returnAsset;
     }
-    if (errorIfMissing && type != ASSET_TYPE_XANIMPARTS && com_developer->current.enabled)
+    if (errorIfMissing && type != ASSET_TYPE_XANIMPARTS && com_developer->current.integer)
     {
         if (use_so_name)
             DB_LogMissingAsset(type, so_name);
@@ -1631,7 +1637,7 @@ void DB_EndReorderZone()
         Com_sprintf(csvName, 0x100u, "..\\share\\zone_source\\%s.csv", s_dbReorder.zoneName);
         Com_sprintf(bakName, 0x100u, "%s.bak", csvName);
         DeleteFileA(bakName);
-        rename(csvName, bakName);
+        Sys_PlatRename(csvName, bakName);
         file = CreateFileA(csvName, 0x40000000u, 0, 0, 2u, 0, 0);
         if ( file != (HANDLE)-1 )
         {
@@ -1977,7 +1983,7 @@ XAssetEntryPoolEntry *__cdecl DB_FindXAssetEntry(XAssetType type, const char *na
     return 0;
 }
 
-XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name)
+XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name, XAssetHeader fallback)
 {
     const char *XAssetTypeName; // eax
     unsigned int String; // eax
@@ -1989,7 +1995,7 @@ XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name)
     XAsset asset; // [esp+Ch] [ebp-Ch] BYREF
     XAssetEntry *newEntry; // [esp+14h] [ebp-4h]
 
-    asset.header = DB_FindXAssetDefaultHeaderInternal(type);
+    asset.header = fallback.data ? fallback : DB_FindXAssetDefaultHeaderInternal(type);
     if ( !asset.header.xmodelPieces )
     {
         Sys_LeaveCriticalSection(CRITSECT_DBHASH);
@@ -2017,7 +2023,7 @@ XAssetEntry *__cdecl DB_CreateDefaultEntry(XAssetType type, const char *name)
     DB_CloneXAssetInternal(&asset, &newEntry->asset);
     hash = DB_HashForName(name, type);
     newEntry->nextHash = db_hashTable[hash % 0x8000u];
-    db_hashTable[hash % 0x8000u] = ((char *)newEntry - (char *)g_assetEntryPool) >> 4;
+    db_hashTable[hash % 0x8000u] = DB_AssetEntryPoolIndex(g_assetEntryPool, newEntry);
     String = SL_GetString((char*)name, 4u, SCRIPTINSTANCE_SERVER);
     v4 = SL_ConvertToString(String, SCRIPTINSTANCE_SERVER);
     DB_SetXAssetName(&newEntry->asset, v4);
@@ -2053,7 +2059,7 @@ XAssetEntryPoolEntry *__cdecl DB_AllocXAssetEntry(XAssetType type, unsigned __in
     }
     if ( ++XAssetEntryHighCount > XAssetEntryHighWaterMark )
         XAssetEntryHighWaterMark = XAssetEntryHighCount;
-    g_freeAssetEntryHead = (XAssetEntryPoolEntry *)freeHead->entry.asset.type;
+    g_freeAssetEntryHead = freeHead->next; // the free list link overlays the entry (a pointer is 8 bytes: asset.type holds only half)
     freeHead->entry.asset.type = type;
     freeHead->entry.asset.header = DB_AllocXAssetHeader(type);
     freeHead->entry.zoneIndex = zoneIndex;
@@ -2527,6 +2533,8 @@ static bool DB_IsModExtraZone(unsigned int zoneIndex)
 
     if ( !g_modExtraZones[0] || !zoneIndex || zoneIndex >= 0x21 || !g_zoneNames[zoneIndex].name[0] )
         return false;
+    if ( T4_IsZone(zoneIndex) && !I_stricmp(g_zoneNames[zoneIndex].name, "mod_ex") )
+        return false;
     for ( p = g_modExtraZones; *p; )
     {
         while ( *p == ' ' )
@@ -2746,7 +2754,7 @@ XAssetEntryPoolEntry *__cdecl DB_LinkXAssetEntry(XAssetEntry *newEntry, int allo
             }
         }
         newEntry->nextHash = db_hashTable[hash % 0x8000];
-        db_hashTable[hash % 0x8000] = ((char *)newEntry - (char *)g_assetEntryPool) >> 4;
+        db_hashTable[hash % 0x8000] = DB_AssetEntryPoolIndex(g_assetEntryPool, newEntry);
         if ( db_xassetdebug->current.enabled )
         {
             if ( db_xassetdebugtype->current.integer == -1
@@ -2796,14 +2804,14 @@ XAssetEntryPoolEntry *__cdecl DB_LinkXAssetEntry(XAssetEntry *newEntry, int allo
                 g_zoneNames[existingEntrya->entry.zoneIndex].name,
                 g_zoneNames[newEntry->zoneIndex].name);
         }
-        if ( !DB_OverrideAsset(newEntry->zoneIndex, existingEntrya->entry.zoneIndex) )
+        if ( !DB_OverrideAsset(type, name, newEntry->zoneIndex, existingEntrya->entry.zoneIndex) )
         {
             for ( pOverrideAssetEntryIndex = &existingEntrya->entry.nextOverride;
                         *pOverrideAssetEntryIndex;
                         pOverrideAssetEntryIndex = &overrideAssetEntry->entry.nextOverride )
             {
                 overrideAssetEntry = &g_assetEntryPool[*pOverrideAssetEntryIndex];
-                if ( DB_OverrideAsset(newEntry->zoneIndex, overrideAssetEntry->entry.zoneIndex) )
+                if ( DB_OverrideAsset(type, name, newEntry->zoneIndex, overrideAssetEntry->entry.zoneIndex) )
                     break;
             }
             if ( db_xassetdebug->current.enabled )
@@ -2817,7 +2825,7 @@ XAssetEntryPoolEntry *__cdecl DB_LinkXAssetEntry(XAssetEntry *newEntry, int allo
                 }
             }
             newEntry->nextOverride = *pOverrideAssetEntryIndex;
-            *pOverrideAssetEntryIndex = ((char *)newEntry - (char *)g_assetEntryPool) >> 4;
+            *pOverrideAssetEntryIndex = DB_AssetEntryPoolIndex(g_assetEntryPool, newEntry);
             return existingEntrya;
         }
         goto LABEL_106;
@@ -2891,7 +2899,7 @@ LABEL_106:
                 }
             }
             newEntry->nextOverride = existingEntrya->entry.nextOverride;
-            existingEntrya->entry.nextOverride = ((char *)newEntry - (char *)g_assetEntryPool) >> 4;
+            existingEntrya->entry.nextOverride = DB_AssetEntryPoolIndex(g_assetEntryPool, newEntry);
             DB_SwapXAsset(&newEntry->asset, &existingEntrya->entry.asset);
             zoneIndex = existingEntrya->entry.zoneIndex;
             existingEntrya->entry.zoneIndex = newEntry->zoneIndex;
@@ -3059,10 +3067,8 @@ void __cdecl DB_DelayedCloneXAsset(XAssetEntry *newEntry)
     }
 }
 
-bool __cdecl DB_OverrideAsset(unsigned int newZoneIndex, unsigned int existingZoneIndex)
+bool __cdecl DB_OverrideAsset(XAssetType type, const char *name, unsigned int newZoneIndex, unsigned int existingZoneIndex)
 {
-    int newPriority; // [esp+0h] [ebp-8h]
-
     if ( !newZoneIndex
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp", 3865, 0, "%s", "newZoneIndex") )
     {
@@ -3078,8 +3084,36 @@ bool __cdecl DB_OverrideAsset(unsigned int newZoneIndex, unsigned int existingZo
     {
         __debugbreak();
     }
-    newPriority = DB_GetZonePriority(g_zoneNames[newZoneIndex].flags & 0x17FFFFFF);
-    return newPriority >= DB_GetZonePriority(g_zoneNames[existingZoneIndex].flags & 0x17FFFFFF);
+    if (type == ASSET_TYPE_RAWFILE && T4_IsZone(newZoneIndex) != T4_IsZone(existingZoneIndex))
+    {
+        // A converted map's scripts and vision files are authored together.
+        // A native shared patch can have the same path with different arguments.
+        if (const char *ext = strrchr(name, '.'); ext &&
+            (!I_stricmp(ext, ".gsc") || !I_stricmp(ext, ".csc") || !I_stricmp(ext, ".vision")))
+            return T4_IsZone(newZoneIndex);
+    }
+    const auto priority = [type, name](unsigned int index)
+    {
+        const int flags = g_zoneNames[index].flags & 0x17FFFFFF;
+        // A T4M overlay wins conflicts with the converted map and its patch.
+        if (T4_IsZone(index) && !I_stricmp(g_zoneNames[index].name, "mod_ex"))
+            return 63;
+        if (type == ASSET_TYPE_RAWFILE && T4_IsZone(index))
+        {
+            // Native AI scripts still use this shared blend tree. Legacy
+            // clips are added when the tree is assembled for the level.
+            if (!I_stricmp(name, "animtrees/generic_human.atr"))
+                return 49;
+            // Use the map patch's scripts with the rest of the map. A shared
+            // patch may carry the same path with different function signatures.
+            if (flags == 0x40000)
+                return 61;
+            if (flags == 0x4000 && !I_stricmp(name, "maps/_spawner.gsc"))
+                return 61;
+        }
+        return DB_GetZonePriority(flags);
+    };
+    return priority(newZoneIndex) >= priority(existingZoneIndex);
 }
 
 void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header)
@@ -3090,7 +3124,7 @@ void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header)
     XAssetEntry *assetEntry; // [esp+14h] [ebp-4h]
 
     if ( s_inuseCacheEnabled
-        && s_inuseCache[((unsigned int)header.xmodelPieces >> 2) & 0x1FFF] == HIWORD(header.physPreset) )
+        && s_inuseCache[((uintptr_t)header.xmodelPieces >> 2) & (s_inuseCacheSlots - 1)] == (uintptr_t)header.xmodelPieces )
     {
         ++s_inuseCacheHits;
     }
@@ -3109,7 +3143,7 @@ void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header)
             {
                 assetEntry->inuse = 1;
                 if ( s_inuseCacheEnabled )
-                    s_inuseCache[((unsigned int)header.xmodelPieces >> 2) & 0x1FFF] = HIWORD(header.physPreset);
+                    s_inuseCache[((uintptr_t)header.xmodelPieces >> 2) & (s_inuseCacheSlots - 1)] = (uintptr_t)header.xmodelPieces;
                 return;
             }
         }
@@ -3449,40 +3483,12 @@ void __cdecl DB_LoadXAssets(XZoneInfo *zoneInfo, unsigned int zoneCount, int syn
     {
         DB_FreeUnusedResources();
         // zombies: the SP level patch zone (<map>_patch, flag 0x40000, DB_LoadXAssets below) is allocated BEFORE its
-        // level zones (0x4000 / 0x8000), so the physical memory stack must free it after them: freeing it first
-        // was the "free does not match allocation" fatal error on any level unload. SP's own free order
-        // (DB_LoadXAssets, SP 0x00631E1F / 0x00631E58 / 0x00631E8F) is level 0x800, its localized 0x1000, then the
-        // level patch 0x2000 (and common 0x100, 0x200, then its patch 0x400, which KB's 256 / 512 / 1024 already
-        // follow). Only when a 0x40000 zone sits below a 0x4000 zone in load order, so MP keeps its order.
-        bool levelPatchFirst = false;
-        {
-            int patchIndex = -1;
-            int levelIndex = -1;
-            for ( i = 0; i < g_zoneCount; ++i )
-            {
-                if ( (g_zones[i].flags & 0x40000) != 0 && patchIndex < 0 )
-                    patchIndex = i;
-                if ( (g_zones[i].flags & 0x4000) != 0 )
-                    levelIndex = i;
-            }
-            levelPatchFirst = patchIndex >= 0 && levelIndex > patchIndex;
-        }
+        // level zones. The custom mod fastfile can also be allocated before the patch. Free the whole level
+        // group in reverse allocation order so the grouping by flags cannot skip over a patch or a localized zone.
+        constexpr int levelZoneFlags = 0xFC000;
         for ( j = 0; j < zoneCount; ++j )
         {
-            if ( !levelPatchFirst )
-            {
-                DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x40000);
-                DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x80000);
-            }
-            DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x10000);
-            DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x20000);
-            DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x4000);
-            DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x8000);
-            if ( levelPatchFirst )
-            {
-                DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x80000);
-                DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x40000);
-            }
+            DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, levelZoneFlags & zoneInfo[j].freeFlags);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 4096);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x2000);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 256);
@@ -3530,7 +3536,8 @@ void __cdecl DB_LoadXAssets(XZoneInfo *zoneInfo, unsigned int zoneCount, int syn
         // or level (SP 0x800) zone whose name is in its patch table, with SP flags 0x400 / 0x2000. Here common is
         // 256 and a level is 0x4000; their patch zones take 1024 and 0x40000, the unused slots whose
         // DB_GetZonePriority (60, 57) is above the base zone's (52, 55), so patched assets override the originals.
-        if ( (allocFlags == 256 || allocFlags == 0x4000) && DB_ZoneHasSpPatch(zoneInfo[k].name) )
+        if ( ((allocFlags == 256 || allocFlags == 0x4000) && DB_ZoneHasSpPatch(zoneInfo[k].name))
+            || (allocFlags == 0x4000 && Com_CustomMaps_HasPatch(zoneInfo[k].name)) )
         {
             if ( count + 3 > (unsigned int)maxZones )
                 Com_Error(ERR_DROP, "DB_LoadXAssets: too many zones with '%s_patch'", zoneInfo[k].name);
@@ -3667,7 +3674,7 @@ void(__cdecl *DB_InitPoolHeaderHandler[43])(void *, int) =
   DB_InitPool<XAssetPool<PhysConstraints, POOLSIZE_PHYSCONSTRAINTS_MOD>>,
   DB_InitPool<XAssetPool<DestructibleDef, POOLSIZE_DESTRUCTIBLEDEF_MOD>>,
   DB_InitPool<XAssetPool<XAnimParts, POOLSIZE_XANIM_MOD>>,
-  DB_InitPool<XAssetPool<XModel, POOLSIZE_XMODEL_MOD>>,
+  DB_InitPool<XAssetPool<XModel, POOLSIZE_XMODEL>>,
   DB_InitPool<XAssetPool<Material, POOLSIZE_MATERIAL_MOD>>,
   DB_InitPool<XAssetPool<MaterialTechniqueSet, POOLSIZE_TECHSET_MOD>>,
   DB_InitPool<XAssetPool<GfxImage, POOLSIZE_IMAGE_MOD>>, // image
@@ -3690,7 +3697,7 @@ void(__cdecl *DB_InitPoolHeaderHandler[43])(void *, int) =
   NULL, // weapondef
   NULL, // weaponvariant
   DB_InitPool<XAssetPool<SndDriverGlobals, POOLSIZE_SNDDRIVERGLOBALS>>, // snddriverglobals
-  DB_InitPool<XAssetPool<FxEffectDef, POOLSIZE_FX_MOD>>, // fx
+  DB_InitPool<XAssetPool<FxEffectDef, POOLSIZE_FX>>, // fx
   DB_InitPool<XAssetPool<FxImpactTable, POOLSIZE_IMPACTFX_MOD>>, // impactfx
   NULL, // aitype
   NULL, // mptype
@@ -3732,13 +3739,11 @@ void DB_Init()
         g_poolSize[ASSET_TYPE_PHYSCONSTRAINTS] = POOLSIZE_PHYSCONSTRAINTS_MOD;
         g_poolSize[ASSET_TYPE_DESTRUCTIBLEDEF] = POOLSIZE_DESTRUCTIBLEDEF_MOD;
         g_poolSize[ASSET_TYPE_XANIMPARTS] = POOLSIZE_XANIM_MOD;
-        g_poolSize[ASSET_TYPE_XMODEL] = POOLSIZE_XMODEL_MOD;
         g_poolSize[ASSET_TYPE_MATERIAL] = POOLSIZE_MATERIAL_MOD;
         g_poolSize[ASSET_TYPE_TECHNIQUE_SET] = POOLSIZE_TECHSET_MOD;
         g_poolSize[ASSET_TYPE_IMAGE] = POOLSIZE_IMAGE_MOD;
         g_poolSize[ASSET_TYPE_SOUND] = POOLSIZE_SOUND_MOD;
         g_poolSize[ASSET_TYPE_LIGHT_DEF] = POOLSIZE_LIGHTDEF_MOD;
-        g_poolSize[ASSET_TYPE_FX] = POOLSIZE_FX_MOD;
         g_poolSize[ASSET_TYPE_IMPACT_FX] = POOLSIZE_IMPACTFX_MOD;
         g_poolSize[ASSET_TYPE_RAWFILE] = POOLSIZE_RAWFILE_MOD;
         g_poolSize[ASSET_TYPE_STRINGTABLE] = POOLSIZE_STRINGTABLE_MOD;
@@ -4024,7 +4029,7 @@ void __cdecl    DB_Thread(unsigned int threadContext)
     }
     Value = (int*)Sys_GetValue(2);
     //if ( _setjmp3(Value, 0) )
-    if ( _setjmp(Value) )
+    if ( setjmp(*(jmp_buf *)Value) )
         Com_ErrorAbort();
     while ( 1 )
     {
@@ -4138,14 +4143,23 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
         __debugbreak();
     }
     zoneFile = (void *)-1;
-    if ((zoneFlags & 0x2AAAAAA) != 0
-        || (DB_BuildOSPath_Unlocalized(zoneName, ".ff", 0x100u, filename), GetFileAttributesA(filename) == -1) )
+    const bool t4ModZone = (!I_stricmp(zoneName, "mod_ex") || !I_stricmp(zoneName, "localized_common"))
+        && Com_CustomMaps_ZonePath(zoneName, filename, sizeof(filename));
+    if (!t4ModZone)
     {
-        DB_BuildOSPath(zoneName, ".ff", 0x100u, filename);
+        if ((zoneFlags & 0x2AAAAAA) != 0
+            || (DB_BuildOSPath_Unlocalized(zoneName, ".ff", 0x100u, filename), GetFileAttributesA(filename) == -1))
+        {
+            DB_BuildOSPath(zoneName, ".ff", 0x100u, filename);
+        }
     }
     zoneFile = CreateFileA(filename, 0x80000000, 1u, 0, 3u, 0x60000000u, 0);
+    if (t4ModZone && zoneFile != (void *)-1)
+        zoneDir = Com_CustomMaps_Active()->isMod ? FFD_MOD_DIR : FFD_USER_MAP;
     if ( zoneFile == (void *)-1 )
         DB_ModXFileHandle(zoneName, &zoneFile, &zoneDir);
+    if ( zoneFile == (void *)-1 )
+        zoneFile = T6_OpenZoneFile(zoneName, filename, sizeof(filename)); // mod (T6 maps): the Black Ops II install
     if ( zoneFile == (void *)-1 )
     {
         v2 = strstr(filename, "_load");
@@ -4260,26 +4274,27 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
             __debugbreak();
         }
         skipLoadingMaterialsHack = -1;
-        if ( dx.vendorId == 4098
-            && dx.d3d9
-            && dx.d3d9->CheckDeviceFormat(
-                     dx.adapterIndex,
-                     D3DDEVTYPE_HAL,
-                     D3DFMT_X8R8G8B8,
-                     0x100000u,
-                     D3DRTYPE_TEXTURE,
-                     D3DFMT_R32F) )
+        if ( T6_ZoneFileVersion(zoneFile) == 147 )
         {
-            Com_Printf(8, "Detected ATI card that doesn't support vertex textures.");
-            if ( !strcmp(g_zoneNames[g_zoneIndex].name, "fullahead") )
-            {
-                skipLoadingMaterialsHack = 1205;
-            }
-            else if ( !strcmp(g_zoneNames[g_zoneIndex].name, "rebirth") )
-            {
-                skipLoadingMaterialsHack = 542;
-            }
+            // mod (T6 maps): a Black Ops II fastfile: decrypted, parsed and converted by src/database/t6
+            T6_LoadZoneFile(zoneFile, g_zoneNames[g_zoneIndex].name, g_zoneIndex);
+            CloseHandle(zoneFile);
+            --g_loadingAssets;
+            DB_MarkAssetTypeUsageDirty();
+            DB_LoadDelayedImages();
+            succeeded = 1;
         }
+        else if ( T4_ZoneFileVersion(zoneFile) == 0x183 )
+        {
+            // mod (T4 maps): a World at War fastfile (custom map zones): parsed and converted by t4_convert.cpp
+            T4_LoadZoneFile(zoneFile, g_zoneNames[g_zoneIndex].name, g_zoneIndex);
+            CloseHandle(zoneFile);
+            --g_loadingAssets;
+            DB_MarkAssetTypeUsageDirty();
+            DB_LoadDelayedImages();
+            succeeded = 1;
+        }
+        else
         succeeded = DB_LoadXFile(
                                     filename,
                                     zoneFile,
@@ -4499,10 +4514,10 @@ void __cdecl DB_ModXFileHandle(const char *zoneName, void **zoneFile, FF_DIR *zo
     bool v6; // [esp+4h] [ebp-10Ch]
     char filename[260]; // [esp+8h] [ebp-108h] BYREF
 
-    v6 = fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer;
+    v6 = fs_gameDirVar && *fs_gameDirVar->current.string;
     if ( !v6 || I_stricmp(zoneName, "mod") )
     {
-        if ( fs_usermapDir && *(_BYTE *)fs_usermapDir->current.integer )
+        if ( fs_usermapDir && *fs_usermapDir->current.string )
         {
             String = Dvar_GetString("fs_usermapDir");
             v4 = va("%s\\%s", String, zoneName);
@@ -4519,6 +4534,22 @@ void __cdecl DB_ModXFileHandle(const char *zoneName, void **zoneFile, FF_DIR *zo
         if ( *zoneFile != (void *)-1 )
             *zoneDir = FFD_MOD_DIR;
     }
+    // mod: custom maps (com_custommaps.h): a zone in a mods/<name>/ or usermaps/<map>/ folder beside the executable or
+    // in the profile folder, the loaded custom map's folder first.
+    if ( *zoneFile == (void *)-1 && Com_CustomMaps_ZonePath(zoneName, filename, sizeof(filename)) )
+    {
+        *zoneFile = CreateFileA(filename, 0x80000000, 1u, 0, 3u, 0x60000000u, 0);
+        if ( *zoneFile != (void *)-1 )
+        {
+            // a mods/<name> map's zones are mod-folder zones (named "<fs_game>/<zone>" in the referenced list), a
+            // usermap's are user-map zones ("usermaps/<map>/<zone>")
+            const CustomMapInfo *custom = Com_CustomMaps_Active();
+            const bool fromMod = !I_stricmp(zoneName, "mod") || (custom && custom->isMod && fs_gameDirVar
+                                                                  && !I_stricmp(fs_gameDirVar->current.string, custom->gameDir));
+            *zoneDir = fromMod ? FFD_MOD_DIR : FFD_USER_MAP;
+            Com_Printf(10, "custom maps: zone '%s' from %s\n", zoneName, filename);
+        }
+    }
 }
 
 void __cdecl DB_BuildOSPath_FromSource(const char *zoneName, FF_DIR source, unsigned int size, char *filename)
@@ -4529,7 +4560,7 @@ void __cdecl DB_BuildOSPath_FromSource(const char *zoneName, FF_DIR source, unsi
     {
         if ( source == FFD_MOD_DIR )
         {
-            v4 = fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer;
+            v4 = fs_gameDirVar && *fs_gameDirVar->current.string;
             if ( !v4
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp",
@@ -4540,11 +4571,25 @@ void __cdecl DB_BuildOSPath_FromSource(const char *zoneName, FF_DIR source, unsi
             {
                 __debugbreak();
             }
-            Com_sprintf(filename, size, "%s\\%s\\%s.ff", fs_homepath->current.string, fs_gameDirVar->current.string, zoneName);
+            // mod: the mods folder beside the executable (fs_basepath) first, as the search path has it (FS_Startup adds
+            // fs_game from fs_basepath); retail looked only in fs_homepath, which is the same folder on Windows.
+            if ((!I_stricmp(zoneName, "mod_ex") || !I_stricmp(zoneName, "localized_common"))
+                && Com_CustomMaps_ZonePath(zoneName, filename, size))
+                return;
+            Com_sprintf(filename, size, "%s/%s/%s.ff", fs_basepath->current.string, fs_gameDirVar->current.string, zoneName);
+            if ( GetFileAttributesA(filename) == -1 )
+                Com_sprintf(filename, size, "%s/%s/%s.ff", fs_homepath->current.string, fs_gameDirVar->current.string, zoneName);
+            // and a mods/<name>/zone/ folder (BO3 layout); custom map registry last
+            if ( GetFileAttributesA(filename) == -1 )
+                Com_sprintf(filename, size, "%s/%s/zone/%s.ff", fs_basepath->current.string, fs_gameDirVar->current.string, zoneName);
+            if ( GetFileAttributesA(filename) == -1 )
+                Com_CustomMaps_ZonePath(zoneName, filename, size);
         }
         else if ( source == FFD_USER_MAP )
         {
-            Com_sprintf(filename, size, "%s\\%s\\%s\\%s.ff", fs_homepath->current.string, "usermaps", zoneName, zoneName);
+            // mod: usermaps/<map>/[zone/]<map>.ff beside the executable or in the profile folder (com_custommaps.h)
+            if ( !Com_CustomMaps_ZonePath(zoneName, filename, size) )
+                Com_sprintf(filename, size, "%s/%s/%s/%s.ff", fs_homepath->current.string, "usermaps", zoneName, zoneName);
         }
         else if ( !Assert_MyHandler(
                                  "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp",
@@ -4565,7 +4610,13 @@ void __cdecl DB_BuildOSPath_FromSource(const char *zoneName, FF_DIR source, unsi
 
 void __cdecl DB_BuildOSPath_ForUsermap(const char *zoneName, unsigned int size, char *filename)
 {
-    Com_sprintf(filename, size, "%s\\%s\\%s.ff", fs_homepath->current.string, "usermaps", zoneName);
+    // mod: zoneName is "<usermapdir>\\<zone>"; the zone may sit in any custom map folder (com_custommaps.h)
+    const char *zone = zoneName;
+    for ( const char *p = zoneName; *p; ++p )
+        if ( *p == '\\' || *p == '/' )
+            zone = p + 1;
+    if ( !Com_CustomMaps_ZonePath(zone, filename, size) )
+        Com_sprintf(filename, size, "%s/%s/%s.ff", fs_homepath->current.string, "usermaps", zoneName);
 }
 
 void __cdecl DB_UnloadXZone(XZone *zone, bool createDefault)
@@ -4876,6 +4927,8 @@ void __cdecl DB_ShutdownXAssets()
 
 void __cdecl DB_UnloadXZoneMemory(XZone *zone)
 {
+    T4_UnloadZone(zone->index); // mod (T4 maps)
+    T6_UnloadZone(zone->index); // mod (T6 maps)
     DB_FreeXBlocks(zone->blocks, zone->flags);
     Com_Printf(16, "Unloaded fastfile '%s'\n", g_zoneNames[zone->index].name);
     if ( (zone->flags & 0x40000000) == 0 )
@@ -5065,24 +5118,25 @@ void DB_FreeUnusedResources()
     const char *XAssetTypeName; // eax
     const char *v3; // [esp-4h] [ebp-8024h]
     const char *XAssetName; // [esp-4h] [ebp-8024h]
-    unsigned __int16 data[16386]; // [esp+0h] [ebp-8020h] BYREF
+    uintptr_t data[s_inuseCacheSlots]; // the in-use cache
     unsigned int i; // [esp+8008h] [ebp-18h]
-    _WORD *v7; // [esp+800Ch] [ebp-14h]
+    unsigned __int16 *link; // the hash-chain slot that refers to the entry being visited
     int j; // [esp+8010h] [ebp-10h]
     char *name; // [esp+8014h] [ebp-Ch]
     char *str; // [esp+8018h] [ebp-8h]
+    XAssetEntry *entry; // the chain entry (the decompile reached its fields as asset[1], past the end of the XAsset)
     XAsset *asset; // [esp+801Ch] [ebp-4h]
 
     SL_TransferSystem(4u, 8u, SCRIPTINSTANCE_SERVER);
     DB_EnableInUseCache(data);
     for ( i = 0; i < 0x8000; ++i )
     {
-        for ( j = db_hashTable[i]; j; j = HIWORD(asset[1].type) )
+        for ( j = db_hashTable[i]; j; j = entry->nextHash )
         {
-            asset = &g_assetEntryPool[j].entry.asset;
-            if ( LOBYTE(asset[1].type) )
+            entry = &g_assetEntryPool[j].entry;
+            if ( entry->zoneIndex )
             {
-                varXAsset = asset;
+                varXAsset = &entry->asset;
                 Mark_XAsset();
             }
         }
@@ -5090,26 +5144,27 @@ void DB_FreeUnusedResources()
     DB_DisableInUseCache();
     for ( i = 0; i < 0x8000; ++i )
     {
-        v7 = &db_hashTable[i];
-        while ( *v7 )
+        link = &db_hashTable[i];
+        while ( *link )
         {
-            j = (unsigned __int16)*v7;
-            asset = &g_assetEntryPool[j].entry.asset;
-            if ( LOBYTE(asset[1].type) )
+            j = *link;
+            entry = &g_assetEntryPool[j].entry;
+            asset = &entry->asset;
+            if ( entry->zoneIndex )
             {
-                v7 = (_WORD *)&asset[1].type + 1;
+                link = &entry->nextHash;
             }
-            else if ( BYTE1(asset[1].type) )
+            else if ( entry->inuse )
             {
                 str = (char *)DB_GetXAssetName(asset);
                 String = SL_GetString(str, 4u, SCRIPTINSTANCE_SERVER);
                 name = SL_ConvertToString(String, SCRIPTINSTANCE_SERVER);
                 DB_SetXAssetName(asset, name);
-                v7 = (_WORD *)&asset[1].type + 1;
+                link = &entry->nextHash;
             }
             else
             {
-                if ( LOWORD(asset[1].header.xmodelPieces)
+                if ( entry->nextOverride
                     && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp",
                                 5847,
@@ -5119,7 +5174,7 @@ void DB_FreeUnusedResources()
                 {
                     __debugbreak();
                 }
-                *v7 = HIWORD(asset[1].type);
+                *link = entry->nextHash;
                 if ( !g_defaultAssetCount
                     && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\database\\db_registry.cpp",
@@ -5143,14 +5198,14 @@ void DB_FreeUnusedResources()
                         Com_Printf(16, "DB_FreeUnusedResources: freed asset: '%s','%s'\n", XAssetTypeName, XAssetName);
                     }
                 }
-                DB_FreeXAssetEntry((XAssetEntryPoolEntry *)asset);
+                DB_FreeXAssetEntry(&g_assetEntryPool[j]);
             }
         }
     }
     SL_ShutdownSystem(SCRIPTINSTANCE_SERVER, 8u);
 }
 
-void __cdecl DB_EnableInUseCache(unsigned __int16 *data)
+void __cdecl DB_EnableInUseCache(uintptr_t *data)
 {
     if ( s_inuseCacheEnabled
         && !Assert_MyHandler(
@@ -5166,7 +5221,7 @@ void __cdecl DB_EnableInUseCache(unsigned __int16 *data)
     s_inuseCacheHits = 0;
     s_inuseCacheMisses = 0;
     s_inuseCache = data;
-    *(unsigned int *)data = -1;
+    memset(data, 0, s_inuseCacheSlots * sizeof(*data)); // retail cleared only the first slot pair of a stack buffer
 }
 
 bool DB_DisableInUseCache()
@@ -5345,8 +5400,13 @@ char *__cdecl DB_ReferencedFFNameList()
                     I_strncat(g_zoneNameList, 2080, "usermaps");
                     I_strncat(g_zoneNameList, 2080, "/");
                     String = Dvar_GetString("fs_usermapdir");
-                    I_strncat(g_zoneNameList, 2080, String);
-                    I_strncat(g_zoneNameList, 2080, "/");
+                    // mod: never an empty segment: "usermaps//<zone>" starts a // comment for the client's
+                    // tokenizer (FS_ServerSetReferencedFiles), which then counts fewer names than sums
+                    if ( String && *String )
+                    {
+                        I_strncat(g_zoneNameList, 2080, String);
+                        I_strncat(g_zoneNameList, 2080, "/");
+                    }
                 }
                 I_strncat(g_zoneNameList, 2080, g_zoneNames[i].name);
             }
@@ -5391,7 +5451,7 @@ char __cdecl DB_ModFileExists()
     char filename[256]; // [esp+4h] [ebp-108h] BYREF
     void *zoneFile; // [esp+108h] [ebp-4h]
 
-    if ( !fs_gameDirVar || !*(_BYTE *)fs_gameDirVar->current.integer )
+    if ( !fs_gameDirVar || !*fs_gameDirVar->current.string )
         return 0;
     DB_BuildOSPath_FromSource("mod", FFD_MOD_DIR, 0x100u, filename);
     zoneFile = CreateFileA(filename, 0x80000000, 1u, 0, 3u, 0x60000000u, 0);
@@ -5408,12 +5468,25 @@ void __cdecl DB_AddUserMapDir(char *zoneName)
     if ( DB_FileExists(zoneName, FFD_DEFAULT) || !DB_FileExists(zoneName, FFD_USER_MAP) )
     {
         Dvar_SetStringByName("fs_usermapdir", (char *)"");
+        Com_CustomMaps_SetActive(0);
     }
     else
     {
-        Dvar_SetStringByName("fs_usermapdir", zoneName);
-        v1 = va("%s/%s", "usermaps", zoneName);
-        FS_AddUserMapDirIWDs(v1);
+        // mod: a custom map (com_custommaps.h): its folder's .iwd files from wherever it lives (beside the executable or
+        // in the profile folder; retail: fs_homepath/usermaps/<map> only)
+        Com_CustomMaps_SetActive(zoneName);
+        const CustomMapInfo *custom = Com_CustomMaps_Active();
+        Dvar_SetStringByName("fs_usermapdir", custom && custom->isMod ? (char *)"" : zoneName);
+        if ( custom )
+        {
+            v1 = va("%s/%s", custom->isMod ? "mods" : "usermaps", custom->folder);
+            FS_AddCustomMapIWDs(custom->root, v1);
+        }
+        else
+        {
+            v1 = va("%s/%s", "usermaps", zoneName);
+            FS_AddUserMapDirIWDs(v1);
+        }
     }
 }
 

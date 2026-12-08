@@ -6,7 +6,7 @@
 #include "rb_stats.h"
 #include <physics/phys_render.h>
 
-IDirect3DQuery9 *SuperFlareQuery[5][2][4][4];
+GfxQueryObj *SuperFlareQuery[5][2][4][4];
 bool SuperFlareQueryIssued[5][4][4];
 
 void __cdecl RB_AllocSuperFlareQueries()
@@ -34,7 +34,6 @@ void __cdecl RB_AllocSuperFlareQueries()
 
 void __cdecl RB_FreeSuperFlareQueries()
 {
-    IDirect3DQuery9 *varCopy; // [esp+0h] [ebp-14h]
     int iFrame; // [esp+4h] [ebp-10h]
     int iPass; // [esp+8h] [ebp-Ch]
     int iType; // [esp+Ch] [ebp-8h]
@@ -48,22 +47,8 @@ void __cdecl RB_FreeSuperFlareQueries()
             {
                 for ( iFrame = 0; iFrame < 5; ++iFrame )
                 {
-                    do
-                    {
-                        if ( r_logFile )
-                        {
-                            if ( r_logFile->current.integer )
-                                RB_LogPrint("SuperFlareQuery[iFrame][iType][iClient][iPass]->Release()\n");
-                        }
-                        varCopy = SuperFlareQuery[iFrame][iType][iClient][iPass];
-                        SuperFlareQuery[iFrame][iType][iClient][iPass] = 0;
-                        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                            (IDirect3DSurface9 *)varCopy,
-                            "SuperFlareQuery[iFrame][iType][iClient][iPass]",
-                            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_superflare.cpp",
-                            77);
-                    }
-                    while ( alwaysfails );
+                    Gfx_Release(SuperFlareQuery[iFrame][iType][iClient][iPass]);
+                    SuperFlareQuery[iFrame][iType][iClient][iPass] = nullptr;
                 }
             }
         }
@@ -167,7 +152,7 @@ void __cdecl RB_DrawSuperFlareOccluders(const GfxViewInfo *viewInfo)
                             RB_SetIdentity();
                             RB_DrawSuperFlareOccluder(FilterInfo, iFilter, iPass);
                             RB_EndTessSurface();
-                            SuperFlareQuery[iFrame][iOccluder][viewInfo->localClientNum][iPass]->Issue(1);
+                            Gfx_EndQuery(SuperFlareQuery[iFrame][iOccluder][viewInfo->localClientNum][iPass]);
                             SuperFlareQueryIssued[iFrame][viewInfo->localClientNum][iPass] = 1;
                         }
                     }

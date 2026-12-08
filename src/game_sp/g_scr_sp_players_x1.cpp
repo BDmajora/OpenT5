@@ -663,15 +663,7 @@ void PlayerCmdSP_setvolfog(scr_entref_t entref)
     else
     {
         Com_Printf(1, "setVolFog: Old syntax used. Please update script.\n");
-        colorScale = red;
-        if (red < green)
-            colorScale = green;
-        if (colorScale < blue)
-            colorScale = blue;
-        float inv = 1.0f / colorScale;
-        red = inv * red;
-        green = inv * green;
-        blue = inv * blue;
+        colorScale = Scr_SplitLegacyFogColor(red, green, blue);
         time = (float)Scr_GetFloat(7, SCRIPTINSTANCE_SERVER);
         maxFogOpacity = 1.0f;
     }

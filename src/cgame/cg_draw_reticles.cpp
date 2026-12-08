@@ -276,23 +276,6 @@ void __cdecl CG_DrawCrosshair(int localClientNum)
                                     centerW = 1.0f;
                                     if ( !IsHardcoreMode(localClientNum) )
                                     {
-                                        if ( R_StereoActivated() )
-                                        {
-                                            start[0] = cgameGlob->refdef.vieworg[0];
-                                            start[1] = cgameGlob->refdef.vieworg[1];
-                                            start[2] = cgameGlob->refdef.vieworg[2];
-                                            end[0] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][0]) + start[0];
-                                            end[1] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][1]) + start[1];
-                                            end[2] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][2]) + start[2];
-                                            CG_LocationalTrace(&trace, start, end, cgameGlob->nextSnap->ps.clientNum, 0x280B001, 0, 0);
-                                            Vec3Lerp(start, end, trace.fraction, contact);
-                                            centerW = Vec3Distance(start, contact);
-                                            if ( centerW >= 10000.0 )
-                                                v1 = 10000.0f;
-                                            else
-                                                v1 = centerW;
-                                            centerW = v1;
-                                        }
                                         CG_DrawReticleCenter(localClientNum, weapDef, color, centerX, centerY, centerW, transScale);
                                         CG_DrawReticleSides(localClientNum, weapIndex, color, centerX, centerY, centerW, transScale);
                                         //if ( g_DXDeviceThread == GetCurrentThreadId() )
@@ -461,23 +444,6 @@ void __cdecl CG_DrawAdsOverlay(int localClientNum, int weaponIndex, const float 
         else
         {
             centerW = 1.0f;
-            if ( R_StereoActivated() )
-            {
-                start[0] = cgameGlob->refdef.vieworg[0];
-                start[1] = cgameGlob->refdef.vieworg[1];
-                start[2] = cgameGlob->refdef.vieworg[2];
-                end[0] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][0]) + start[0];
-                end[1] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][1]) + start[1];
-                end[2] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][2]) + start[2];
-                CG_LocationalTrace(&trace, start, end, cgameGlob->nextSnap->ps.clientNum, 0x280B001, 0, 0);
-                Vec3Lerp(start, end, trace.fraction, contact);
-                centerW = Vec3Distance(start, contact);
-                if ( centerW >= 10000.0 )
-                    v4 = 10000.0f;
-                else
-                    v4 = centerW;
-                centerW = v4;
-            }
             drawPos[0] = *crosshairPos - (float)(drawSize[0] * 0.5);
             drawPos[1] = crosshairPos[1] - (float)(drawSize[1] * 0.5);
             if ( !cg_debug_overlay_viewport->current.enabled )
@@ -542,20 +508,10 @@ void __cdecl CG_DrawFrameOverlay(
     CL_GetScreenDimensions(&displayWidth, &displayHeight, &displayAspect);
     screenWidth = (float)displayWidth;
     screenHeight = (float)displayHeight;
-    if ( R_StereoActivated() )
-    {
-        screenLeft = -screenWidth;
-        screenRight = 2.0 * screenWidth;
-        screenTop = -screenHeight;
-        screenBottom = 2.0 * screenHeight;
-    }
-    else
-    {
-        screenLeft = 0.0f;
-        screenRight = screenWidth;
-        screenTop = 0.0f;
-        screenBottom = screenHeight;
-    }
+    screenLeft = 0.0f;
+    screenRight = screenWidth;
+    screenTop = 0.0f;
+    screenBottom = screenHeight;
     if ( innerLeft > screenLeft )
         CL_DrawStretchPicPhysicalW(
             screenLeft,
@@ -642,11 +598,6 @@ double __cdecl CG_DrawWeapReticle(int localClientNum)
     {
         crossHairAlpha = 1.0f;
     }
-    if ( R_StereoActivated() )
-        Dvar_SetFloat(
-            (dvar_s*)r_convergence,
-            (float)((float)(1.0 - cgameGlob->predictedPlayerState.fWeaponPosFrac) * 6.06253)
-        + (float)(1.9224 * cgameGlob->predictedPlayerState.fWeaponPosFrac));
     if ( (crossHairAlpha < 0.0 || crossHairAlpha > 1.0)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_draw_reticles.cpp",
@@ -953,30 +904,6 @@ void __cdecl CG_DrawVehicleCrossHair(int localClientNum)
             horzAlign = 2;
             vertAlign = 2;
             centerW = 1.0f;
-            if ( R_StereoActivated() )
-            {
-                start[0] = cgameGlob->refdef.vieworg[0];
-                start[1] = cgameGlob->refdef.vieworg[1];
-                start[2] = cgameGlob->refdef.vieworg[2];
-                end[0] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][0]) + start[0];
-                end[1] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][1]) + start[1];
-                end[2] = (float)(15000.0 * cgameGlob->refdef.viewaxis[0][2]) + start[2];
-                CG_LocationalTrace(
-                    &trace,
-                    start,
-                    end,
-                    cgameGlob->nextSnap->ps.clientNum,
-                    0x280B001,
-                    0,
-                    0);
-                Vec3Lerp(start, end, trace.fraction, contact);
-                centerW = Vec3Distance(start, contact);
-                if ( centerW >= 10000.0 )
-                    v1 = 10000.0f;
-                else
-                    v1 = centerW;
-                centerW = v1;
-            }
             CL_DrawStretchPicW(
                 &scrPlaceView[localClientNum],
                 x,
@@ -1038,9 +965,8 @@ double __cdecl CG_GetVehicleCrossHairAlpha(int localClientNum)
             angleDiff_4 = (float)vehicle->currentState.u.vehicle.gunYaw * 0.0054931641;
             angleDiff = (float)vehicle->currentState.u.vehicle.gunPitch * 0.0054931641;
         }
-        if ( (float)(angleDiff_4 + s_arcEpsilon) < weapDef->leftArc
-            //&& COERCE_FLOAT(LODWORD(weapDef->rightArc) ^ _mask__NegFloat_) < (float)(angleDiff_4 - s_arcEpsilon) )
-            -(weapDef->rightArc) < (float)(angleDiff_4 - s_arcEpsilon) )
+        if ( angleDiff_4 + s_arcEpsilon < weapDef->leftArc
+            && -weapDef->rightArc < angleDiff_4 - s_arcEpsilon )
         {
             if ( (float)(angleDiff + s_arcEpsilon) < weapDef->bottomArc
                 //&& COERCE_FLOAT(LODWORD(weapDef->topArc) ^ _mask__NegFloat_) < (float)(angleDiff - s_arcEpsilon) )

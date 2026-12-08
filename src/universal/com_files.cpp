@@ -1,4 +1,5 @@
 #include "com_files.h"
+#include <platform/pcompat_paths.h>
 #include "assertive.h"
 #include "q_shared.h"
 
@@ -10,7 +11,13 @@
 #include "com_fileaccess.h"
 
 #include <cstring>
+#include <climits>
 #include <ctype.h>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <utility>
+#include <vector>
 #include "com_memory.h"
 #include <stringed/stringed_hooks.h>
 #include "mem_userhunk.h"
@@ -21,6 +28,7 @@
 #include <qcommon/cmd.h>
 #include <qcommon/com_profilemapload.h>
 #include <database/db_registry.h>
+#include <database/t4/t4_convert.h>
 #include <sound/snd_public_async.h>
 #include <win32/win_net.h>
 #include <sound/snd_stream.h>
@@ -43,6 +51,7 @@ const char *fs_serverReferencedFFNames[32];
 int fs_serverReferencedFFCheckSums[32];
 
 searchpath_s *fs_searchpaths;
+static searchpath_s *fs_t4AssetPaths;
 int fs_numServerIwds;
 int fs_serverIwds[1024];
 
@@ -123,7 +132,7 @@ int __cdecl FS_IwdIsPure(const iwd_t *iwd)
 
 void __cdecl FS_DisablePureCheck(bool disable)
 {
-    if ( fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer )
+    if ( fs_gameDirVar && *fs_gameDirVar->current.string )
         g_disablePureCheck = disable;
     if ( disable )
         FS_ShutdownServerIwdNames();
@@ -162,7 +171,7 @@ int __cdecl FS_HashFileName(const char *fname, int hashSize)
     hash = 0;
     for ( i = 0; fname[i]; ++i )
     {
-        letter = tolower(fname[i]);
+        letter = tolower(static_cast<unsigned char>(fname[i]));
         if ( letter == 46 )
             break;
         if ( letter == 92 )
@@ -351,8 +360,9 @@ int __cdecl FS_filelength(int f)
 
     if (fsh[f].zipFile)
     {
-        unz_s *zfi = (unz_s *)fsh[f].handleFiles.file.o;
-        return zfi->cur_file_info.uncompressed_size;
+        const auto *archive = reinterpret_cast<const unz_s *>(fsh[f].handleFiles.file.z);
+        const auto size = archive->cur_file_info.uncompressed_size;
+        return size <= INT_MAX ? static_cast<int>(size) : -1;
     }
 
     h = FS_FileForHandle(f);
@@ -395,10 +405,6 @@ void __cdecl FS_BuildOSPath(char *base, char *game, char *qpath, char *ospath)
 
 void __cdecl FS_BuildOSPathForThread(char *base, char *game, char *qpath, char *ospath, FsThread thread)
 {
-    unsigned int v5; // [esp+0h] [ebp-3Ch]
-    unsigned int v6; // [esp+10h] [ebp-2Ch]
-    unsigned int v7; // [esp+20h] [ebp-1Ch]
-
     if ( !base && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp", 1351, 0, "%s", "base") )
         __debugbreak();
     if ( !qpath
@@ -420,10 +426,10 @@ void __cdecl FS_BuildOSPathForThread(char *base, char *game, char *qpath, char *
     {
         game = (char *)"";
     }
-    v7 = strlen(base);
-    v6 = strlen(game);
-    v5 = strlen(qpath);
-    if ( (int)(v7 + v6 + 1 + v5 + 1) >= 256 )
+    const size_t baseLength = strlen(base);
+    const size_t gameLength = strlen(game);
+    const size_t pathLength = strlen(qpath);
+    if (baseLength >= 256 || gameLength >= 256 || pathLength >= 256 || baseLength + gameLength + pathLength + 2 >= 256)
     {
         if ( thread )
         {
@@ -431,12 +437,13 @@ void __cdecl FS_BuildOSPathForThread(char *base, char *game, char *qpath, char *
             return;
         }
         Com_Error(ERR_FATAL, "FS_BuildOSPath: os path length exceeded");
+        return;
     }
-    memcpy((unsigned __int8 *)ospath, (unsigned __int8 *)base, v7);
-    ospath[v7] = 47;
-    memcpy((unsigned __int8 *)&ospath[v7 + 1], (unsigned __int8 *)game, v6);
-    ospath[v7 + 1 + v6] = 47;
-    memcpy((unsigned __int8 *)&ospath[v7 + 2 + v6], (unsigned __int8 *)qpath, v5 + 1);
+    memcpy(ospath, base, baseLength);
+    ospath[baseLength] = '/';
+    memcpy(ospath + baseLength + 1, game, gameLength);
+    ospath[baseLength + gameLength + 1] = '/';
+    memcpy(ospath + baseLength + gameLength + 2, qpath, pathLength + 1);
     FS_ReplaceSeparators(ospath);
 }
 
@@ -455,11 +462,12 @@ int __cdecl FS_CreatePath(char *OSPath)
     {
         for ( ofs = OSPath + 1; *ofs; ++ofs )
         {
-            if ( *ofs == 92 )
+            if ( *ofs == 92 || *ofs == 47 ) // either separator: host paths use '/'
             {
+                const char separator = *ofs;
                 *ofs = 0;
                 Sys_Mkdir(OSPath);
-                *ofs = 92;
+                *ofs = separator;
             }
         }
         return 0;
@@ -468,10 +476,10 @@ int __cdecl FS_CreatePath(char *OSPath)
 
 int __cdecl FS_FileExists(char *file)
 {
-    _iobuf *f; // [esp+4h] [ebp-10Ch]
+    FILE *f; // [esp+4h] [ebp-10Ch]
     char testpath[260]; // [esp+8h] [ebp-108h] BYREF
 
-    FS_BuildOSPath((char *)fs_homepath->current.integer, fs_gamedir, file, testpath);
+    FS_BuildOSPath((char *)fs_homepath->current.string, fs_gamedir, file, testpath);
     f = FS_FileOpenReadBinary(testpath);
     if ( !f )
         return 0;
@@ -481,7 +489,7 @@ int __cdecl FS_FileExists(char *file)
 
 int __cdecl FS_OSFPathExists(const char *file)
 {
-    _iobuf *f; // [esp+0h] [ebp-4h]
+    FILE *f; // [esp+0h] [ebp-4h]
 
     f = FS_FileOpenReadBinary(file);
     if ( !f )
@@ -494,13 +502,18 @@ void __cdecl FS_CopyFile(char *fromOSPath, char *toOSPath)
 {
     unsigned __int8 *buf; // [esp+0h] [ebp-Ch]
     int len; // [esp+4h] [ebp-8h]
-    _iobuf *f; // [esp+8h] [ebp-4h]
-    _iobuf *fa; // [esp+8h] [ebp-4h]
+    FILE *f; // [esp+8h] [ebp-4h]
+    FILE *fa; // [esp+8h] [ebp-4h]
 
     f = FS_FileOpenReadBinary(fromOSPath);
     if ( f )
     {
         len = FS_FileGetFileSize(f);
+        if ( len < 0 )
+        {
+            FS_FileClose(f);
+            return;
+        }
         buf = (unsigned __int8 *)Z_Malloc(len, "FS_CopyFile", 3);
         if ( FS_FileRead(buf, len, f) != len )
             Com_Error(ERR_FATAL, "Short read in FS_CopyFile()");
@@ -521,13 +534,13 @@ void __cdecl FS_CopyFile(char *fromOSPath, char *toOSPath)
 
 void __cdecl FS_Remove(const char *osPath)
 {
-    remove(osPath);
+    Sys_PlatRemove(osPath);
 }
 
 void __cdecl FS_FCloseFile(int h)
 {
     const char *CurrentThreadName; // eax
-    _iobuf *f; // [esp+0h] [ebp-4h]
+    FILE *f; // [esp+0h] [ebp-4h]
 
     FS_CheckFileSystemStarted();
     if (fsh[h].streamed
@@ -564,7 +577,7 @@ void __cdecl FS_FCloseFile(int h)
             {
                 __debugbreak();
             }
-            fsh[h].zipFile->hasOpenFile = 0;
+            _InterlockedExchange(&fsh[h].zipFile->hasOpenFile, 0);
         }
     }
     else if (fsh[h].handleFiles.file.o)
@@ -572,7 +585,7 @@ void __cdecl FS_FCloseFile(int h)
         f = FS_FileForHandle(h);
         FS_FileClose(f);
     }
-    Com_Memset((unsigned int *)&fsh[h], 0, 284);
+    Com_Memset((unsigned int *)&fsh[h], 0, sizeof(fsh[h]));
 }
 
 void __cdecl FS_FCloseLogFile(int h)
@@ -604,7 +617,7 @@ int __cdecl FS_FOpenFileWriteToDirForThread(char *filename, char *dir, const cha
 int __cdecl FS_GetHandleAndOpenFile(const char *filename, const char *ospath, FsThread thread)
 {
     int f; // [esp+0h] [ebp-8h]
-    _iobuf *fp; // [esp+4h] [ebp-4h]
+    FILE *fp; // [esp+4h] [ebp-4h]
 
     fp = FS_FileOpenWriteBinary(ospath);
     if (!fp)
@@ -637,7 +650,7 @@ int __cdecl FS_FOpenTextFileWrite(char *filename)
 {
     char ospath[256]; // [esp+0h] [ebp-110h] BYREF
     const char *basepath; // [esp+104h] [ebp-Ch]
-    _iobuf *f; // [esp+108h] [ebp-8h]
+    FILE *f; // [esp+108h] [ebp-8h]
     int h; // [esp+10Ch] [ebp-4h]
 
     h = 0;
@@ -668,7 +681,7 @@ int __cdecl FS_FOpenFileAppend(char *filename)
 {
     char ospath[256]; // [esp+0h] [ebp-110h] BYREF
     const char *basepath; // [esp+104h] [ebp-Ch]
-    _iobuf *f; // [esp+108h] [ebp-8h]
+    FILE *f; // [esp+108h] [ebp-8h]
     int h; // [esp+10Ch] [ebp-4h]
 
     h = 0;
@@ -750,7 +763,7 @@ unsigned int __cdecl FS_FOpenFileReadCurrentThread(const char *filename, int *fi
     return -1;
 }
 
-unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, FsThread thread)
+static unsigned int FS_OpenFileReadFromSearchPaths(const char *filename, int *file, FsThread thread, bool t4ImageOnly)
 {
     const char *CurrentThreadName; // eax
     const char *v5; // eax
@@ -770,11 +783,10 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
     directory_t *dir; // [esp+218h] [ebp-120h]
     unz_s *zfi; // [esp+21Ch] [ebp-11Ch]
     const char *impureIwd; // [esp+220h] [ebp-118h]
-    file_in_zip_read_info_s *ziptemp; // [esp+224h] [ebp-114h]
     char netpath[256]; // [esp+228h] [ebp-110h] BYREF
     bool wasSkipped; // [esp+32Fh] [ebp-9h]
     searchpath_s *search; // [esp+330h] [ebp-8h]
-    _iobuf *filetemp; // [esp+334h] [ebp-4h]
+    FILE *filetemp; // [esp+334h] [ebp-4h]
 
     impureIwd = 0;
     wasSkipped = 0;
@@ -786,12 +798,22 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
     FS_CheckFileSystemStarted();
     if ( FS_SanitizeFilename(filename, sanitizedName, 256) )
     {
+        const char *extension = strrchr(sanitizedName, '.');
+        const bool image = !I_strnicmp(sanitizedName, "images/", 7) && extension
+                           && !I_stricmp(extension, ".iwi");
+        const bool sound = !I_strnicmp(sanitizedName, "sound/", 6) && extension
+                           && !I_stricmp(extension, ".wav");
+        const bool accuracyGraph = !I_strnicmp(sanitizedName, "accuracy/", 9) && extension
+                                    && !I_stricmp(extension, ".accu");
+        searchpath_s *first = t4ImageOnly ? (image ? fs_t4AssetPaths : nullptr) : fs_searchpaths;
+        searchpath_s *fallback = !t4ImageOnly && (image || sound || accuracyGraph) && T4_ScriptCompatActive()
+            ? fs_t4AssetPaths : nullptr;
         if ( file )
         {
             *file = FS_HandleForFile(filename, thread);
             if ( *file )
             {
-                for ( search = fs_searchpaths; search; search = search->next )
+                for ( search = first; search; search = search->next ? search->next : std::exchange(fallback, nullptr) )
                 {
                     if ( FS_UseSearchPath(search) )
                     {
@@ -826,7 +848,7 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
                                     if ( _InterlockedCompareExchange(&v14->hasOpenFile, 1, 0) == 1 )
                                     {
                                         fsh[*file].handleFiles.iwdIsClone = 1;
-                                        fsh[*file].handleFiles.file.o = (_iobuf *)unzReOpen(v14->iwdFilename, v14->handle);
+                                        fsh[*file].handleFiles.file.o = (FILE *)unzReOpen(v14->iwdFilename, v14->handle);
                                         if (!fsh[*file].handleFiles.file.o)
                                         {
                                             if (thread)
@@ -841,18 +863,20 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
                                     else
                                     {
                                         fsh[*file].handleFiles.iwdIsClone = 0;
-                                        fsh[*file].handleFiles.file.o = (_iobuf *)v14->handle;
+                                        fsh[*file].handleFiles.file.o = (FILE *)v14->handle;
                                     }
                                     I_strncpyz(fsh[*file].name, sanitizedName, 256);
                                     fsh[*file].zipFile = v14;
                                     zfi = (unz_s *)fsh[*file].handleFiles.file.o;
-                                    filetemp = zfi->file;
-                                    ziptemp = zfi->pfile_in_zip_read;
-                                    unzSetCurrentFileInfoPosition(v14->handle, i->pos);
-                                    Com_Memcpy(zfi, v14->handle, 128);
-                                    zfi->file = filetemp;
-                                    zfi->pfile_in_zip_read = ziptemp;
-                                    unzOpenCurrentFile(fsh[*file].handleFiles.file.z);
+                                    const unzFile archive = fsh[*file].handleFiles.file.z;
+                                    if (unzSetCurrentFileInfoPosition(archive, i->pos) != UNZ_OK ||
+                                        zfi->cur_file_info.uncompressed_size > INT_MAX ||
+                                        unzOpenCurrentFile(archive) != UNZ_OK)
+                                    {
+                                        FS_FCloseFile(*file);
+                                        *file = 0;
+                                        return -1;
+                                    }
                                     fsh[*file].zipFilePos = i->pos;
                                     if ( fs_debug->current.integer )
                                     {
@@ -866,7 +890,7 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
                                             sanitizedName,
                                             v14->iwdFilename);
                                     }
-                                    return zfi->cur_file_info.uncompressed_size;
+                                    return static_cast<int>(zfi->cur_file_info.uncompressed_size);
                                 }
                             }
                         }
@@ -882,10 +906,17 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
                                 fsh[*file].handleFiles.file.o = FS_FileOpenReadBinary(netpath);
                                 if ( fsh[*file].handleFiles.file.o )
                                 {
+                                    fsh[*file].zipFile = nullptr;
+                                    const int length = FS_filelength(*file);
+                                    if ( length < 0 )
+                                    {
+                                        FS_FCloseFile(*file);
+                                        *file = 0;
+                                        return -1;
+                                    }
                                     if (!search->bLocalized && !search->ignorePureCheck && !FS_PureIgnoreFiles(sanitizedName))
                                         fs_fakeChkSum = rand() + 1;
                                     I_strncpyz(fsh[*file].name, sanitizedName, 256);
-                                    fsh[*file].zipFile = 0;
                                     if ( fs_debug->current.integer )
                                     {
                                         gamedir = dir->gamedir;
@@ -904,14 +935,14 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
                                     if ( fs_copyfiles->current.enabled && !I_stricmp(dir->path, fs_cdpath->current.string) )
                                     {
                                         FS_BuildOSPathForThread(
-                                            (char *)fs_basepath->current.integer,
+                                            (char *)fs_basepath->current.string,
                                             dir->gamedir,
                                             sanitizedName,
                                             copypath,
                                             thread);
                                         FS_CopyFile(netpath, copypath);
                                     }
-                                    return FS_filelength(*file);
+                                    return length;
                                 }
                             }
                             else if ( !wasSkipped )
@@ -957,7 +988,7 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
         }
         else
         {
-            for ( search = fs_searchpaths; search; search = search->next )
+            for ( search = first; search; search = search->next ? search->next : std::exchange(fallback, nullptr) )
             {
                 if ( FS_UseSearchPath(search) )
                 {
@@ -1007,97 +1038,57 @@ unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, 
     }
 }
 
+unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, FsThread thread)
+{
+    return FS_OpenFileReadFromSearchPaths(filename, file, thread, false);
+}
+
+int __cdecl FS_FOpenT4ImageRead(const char *filename, int *file)
+{
+    const FsThread thread = FS_GetCurrentThread();
+    if (thread != FS_THREAD_INVALID)
+        return static_cast<int>(FS_OpenFileReadFromSearchPaths(filename, file, thread, true));
+    if (file)
+        *file = 0;
+    return -1;
+}
+
 char __cdecl FS_SanitizeFilename(const char *filename, char *sanitizedName, int sanitizedNameSize)
 {
-    const char *v4; // eax
-    char v7; // [esp+8h] [ebp-14h]
-    char v9; // [esp+10h] [ebp-Ch]
-    char v10; // [esp+11h] [ebp-Bh]
-    char v11; // [esp+12h] [ebp-Ah]
-    char v12; // [esp+13h] [ebp-9h]
-    int srcIndex; // [esp+14h] [ebp-8h]
-    int dstIndex; // [esp+18h] [ebp-4h]
+    if (!filename || !sanitizedName || sanitizedNameSize <= 0)
+        return 0;
 
-    if ( !filename
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp", 2102, 0, "%s", "filename") )
+    const auto isSeparator = [](char ch) { return ch == '/' || ch == '\\'; };
+    while (isSeparator(*filename))
+        ++filename;
+    char *out = sanitizedName;
+    char *const end = sanitizedName + sanitizedNameSize - 1;
+    bool componentStart = true;
+    while (*filename)
     {
-        __debugbreak();
-    }
-    if ( !sanitizedName
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp", 2103, 0, "%s", "sanitizedName") )
-    {
-        __debugbreak();
-    }
-    if ( sanitizedNameSize <= 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                    2104,
-                    0,
-                    "%s\n\t(sanitizedNameSize) = %i",
-                    "(sanitizedNameSize > 0)",
-                    sanitizedNameSize) )
-    {
-        __debugbreak();
-    }
-    for ( srcIndex = 0; ; ++srcIndex )
-    {
-        v12 = filename[srcIndex];
-        if ( v12 != 47 && v12 != 92 )
-            break;
-    }
-    dstIndex = 0;
-    while ( filename[srcIndex] )
-    {
-        if ( FS_IsBackupSubStr(&filename[srcIndex]) )
+        if (FS_IsBackupSubStr(filename))
             return 0;
-        if ( filename[srcIndex] != 46
-            || filename[srcIndex + 1] && ((v11 = filename[srcIndex + 1], v11 == 47) || v11 == 92 ? (v7 = 1) : (v7 = 0), !v7) )
+        if (componentStart && *filename == '.' && (!filename[1] || isSeparator(filename[1])))
         {
-            if ( dstIndex + 1 >= sanitizedNameSize )
-            {
-                v4 = va("%i + 1 > %i", dstIndex, sanitizedNameSize);
-                if ( !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                                2120,
-                                0,
-                                "%s\n\t%s",
-                                "dstIndex + 1 < sanitizedNameSize",
-                                v4) )
-                    __debugbreak();
-                return 0;
-            }
-            v10 = filename[srcIndex];
-            if ( v10 == 47 || v10 == 92 )
-            {
-                sanitizedName[dstIndex] = 47;
-                while ( 1 )
-                {
-                    v9 = filename[srcIndex + 1];
-                    if ( v9 != 47 && v9 != 92 )
-                        break;
-                    ++srcIndex;
-                }
-            }
-            else
-            {
-                sanitizedName[dstIndex] = filename[srcIndex];
-            }
-            ++dstIndex;
+            ++filename;
+            while (isSeparator(*filename))
+                ++filename;
+            continue;
         }
-        ++srcIndex;
+        if (out == end)
+            return 0;
+        componentStart = isSeparator(*filename);
+        if (componentStart)
+        {
+            *out++ = '/';
+            do
+                ++filename;
+            while (isSeparator(*filename));
+        }
+        else
+            *out++ = *filename++;
     }
-    if ( dstIndex > srcIndex
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                    2135,
-                    1,
-                    "dstIndex <= srcIndex\n\t%i, %i",
-                    dstIndex,
-                    srcIndex) )
-    {
-        __debugbreak();
-    }
-    sanitizedName[dstIndex] = 0;
+    *out = '\0';
     return 1;
 }
 
@@ -1110,22 +1101,13 @@ bool __cdecl FS_IsBackupSubStr(const char *filenameSubStr)
 
 char __cdecl FS_FilesAreLoadedGlobally(const char *filename)
 {
-    const char *extensions[8]; // [esp+20h] [ebp-28h]
-    int filenameLen; // [esp+40h] [ebp-8h]
-    int extensionNum; // [esp+44h] [ebp-4h]
-
-    extensions[0] = ".hlsl";
-    extensions[1] = ".txt";
-    extensions[2] = ".cfg";
-    extensions[3] = ".levelshots";
-    extensions[4] = ".menu";
-    extensions[5] = ".arena";
-    extensions[6] = ".str";
-    extensions[7] = "";
-    filenameLen = strlen(filename);
-    for ( extensionNum = 0; *extensions[extensionNum]; ++extensionNum )
+    constexpr const char *extensions[]{".hlsl", ".txt", ".cfg", ".levelshots", ".menu", ".arena", ".str"};
+    const char *suffix = strrchr(filename, '.');
+    if (!suffix)
+        return 0;
+    for (const char *extension : extensions)
     {
-        if ( !I_stricmp(&filename[filenameLen - strlen(extensions[extensionNum])], extensions[extensionNum]) )
+        if (!I_stricmp(suffix, extension))
             return 1;
     }
     return 0;
@@ -1151,7 +1133,7 @@ bool __cdecl FS_Delete(char *filename)
         return 0;
     basepath = fs_homepath->current.string;
     FS_BuildOSPath((char *)basepath, fs_gamedir, filename, ospath);
-    return remove(ospath) != -1;
+    return Sys_PlatRemove(ospath) != -1;
 }
 
 unsigned int __cdecl FS_Read(unsigned __int8 *buffer, unsigned int len, int h)
@@ -1159,7 +1141,7 @@ unsigned int __cdecl FS_Read(unsigned __int8 *buffer, unsigned int len, int h)
     int tries; // [esp+4h] [ebp-14h]
     unsigned int remaining; // [esp+8h] [ebp-10h]
     unsigned __int8 *buf; // [esp+Ch] [ebp-Ch]
-    _iobuf *f; // [esp+10h] [ebp-8h]
+    FILE *f; // [esp+10h] [ebp-8h]
     int read; // [esp+14h] [ebp-4h]
 
     FS_CheckFileSystemStarted();
@@ -1197,7 +1179,7 @@ unsigned int __cdecl FS_Write(char *buffer, unsigned int len, int h)
     int tries; // [esp+4h] [ebp-14h]
     unsigned int remaining; // [esp+8h] [ebp-10h]
     int written; // [esp+10h] [ebp-8h]
-    _iobuf *f; // [esp+14h] [ebp-4h]
+    FILE *f; // [esp+14h] [ebp-4h]
 
     FS_CheckFileSystemStarted();
     if (!h)
@@ -1231,22 +1213,17 @@ unsigned int __cdecl FS_WriteToDemo(char *buffer, unsigned int len, int h)
 
 void FS_Printf(int h, char *fmt, ...)
 {
-    char string[4100]; // [esp+14h] [ebp-1008h] BYREF
-    va_list va; // [esp+102Ch] [ebp+10h] BYREF
-
-    va_start(va, fmt);
-    _vsnprintf(string, 0x1000u, fmt, va);
-    FS_Write(string, &string[strlen(string) + 1] - &string[1], h);
+    char string[4096]{};
+    va_list args;
+    va_start(args, fmt);
+    _vsnprintf(string, sizeof(string), fmt, args);
+    va_end(args);
+    string[sizeof(string) - 1] = '\0';
+    FS_Write(string, static_cast<unsigned int>(strlen(string)), h);
 }
 
 int __cdecl FS_Seek(int f, int offset, int origin)
 {
-    unsigned int CurrentFile; // eax
-    const char *v5; // eax
-    _iobuf *v6; // eax
-    signed int iZipPos; // [esp+8h] [ebp-8h]
-    unsigned int iZipOffset; // [esp+Ch] [ebp-4h]
-
     FS_CheckFileSystemStarted();
     if (fsh[f].streamed
         && !Assert_MyHandler(
@@ -1259,76 +1236,20 @@ int __cdecl FS_Seek(int f, int offset, int origin)
         __debugbreak();
     }
     if (!fsh[f].zipFile)
-    {
-        v6 = FS_FileForHandle(f);
-        return FS_FileSeek(v6, offset, origin);
-    }
-    if (!offset && origin == 2)
-    {
-        unzSetCurrentFileInfoPosition(fsh[f].handleFiles.file.z, fsh[f].zipFilePos);
-        return unzOpenCurrentFile(fsh[f].handleFiles.file.z);
-    }
-    if (!offset && !origin)
-        return 0;
-    iZipPos = unztell(fsh[f].handleFiles.file.z);
+        return FS_FileSeek(FS_FileForHandle(f), offset, origin);
+
+    int zipOrigin;
     switch (origin)
     {
-    case 0:
-        if (!offset
-            && !Assert_MyHandler(
-                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                3347,
-                0,
-                "%s",
-                "offset != 0"))
-        {
+    case 0: zipOrigin = SEEK_CUR; break;
+    case 1: zipOrigin = SEEK_END; break;
+    case 2: zipOrigin = SEEK_SET; break;
+    default:
+        if (!Assert_MyHandler(__FILE__, __LINE__, 0, "Bad origin %i in FS_Seek", origin))
             __debugbreak();
-        }
-        if (offset >= 0)
-        {
-            CurrentFile = unzReadCurrentFile(fsh[f].handleFiles.file.z, 0, offset);
-        }
-        else
-        {
-            unzSetCurrentFileInfoPosition(fsh[f].handleFiles.file.z, fsh[f].zipFilePos);
-            unzOpenCurrentFile(fsh[f].handleFiles.file.z);
-            CurrentFile = unzReadCurrentFile(fsh[f].handleFiles.file.z, 0, offset + iZipPos);
-        }
-        goto LABEL_30;
-    case 1:
-        if (offset + FS_filelength(f) >= iZipPos)
-        {
-            iZipOffset = offset + FS_filelength(f) - iZipPos;
-        }
-        else
-        {
-            unzSetCurrentFileInfoPosition(fsh[f].handleFiles.file.z, fsh[f].zipFilePos);
-            unzOpenCurrentFile(fsh[f].handleFiles.file.z);
-            iZipOffset = offset + FS_filelength(f);
-        }
-        CurrentFile = unzReadCurrentFile(fsh[f].handleFiles.file.z, 0, iZipOffset);
-        goto LABEL_30;
-    case 2:
-        if (offset >= iZipPos)
-        {
-            CurrentFile = unzReadCurrentFile(fsh[f].handleFiles.file.z, 0, offset - iZipPos);
-        }
-        else
-        {
-            unzSetCurrentFileInfoPosition(fsh[f].handleFiles.file.z, fsh[f].zipFilePos);
-            unzOpenCurrentFile(fsh[f].handleFiles.file.z);
-            CurrentFile = unzReadCurrentFile(fsh[f].handleFiles.file.z, 0, offset);
-        }
-    LABEL_30:
-        if (CurrentFile)
-            return 0;
-        else
-            return -1;
+        return -1;
     }
-    v5 = va("Bad origin %i in FS_Seek", origin);
-    if (!Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp", 3391, 0, v5))
-        __debugbreak();
-    return -1;
+    return unzSeekCurrentFile(fsh[f].handleFiles.file.z, offset, zipOrigin) == UNZ_OK ? 0 : -1;
 }
 
 int __cdecl FS_ReadFile(const char *qpath, void **buffer)
@@ -1345,10 +1266,26 @@ int __cdecl FS_ReadFile(const char *qpath, void **buffer)
     {
         if ( buffer )
         {
-            ++fs_loadStack;
+            *buffer = nullptr;
+            if ( len < 0 || len == INT_MAX )
+            {
+                FS_FCloseFile(h);
+                return -1;
+            }
             buf = (unsigned __int8 *)FS_AllocMem(len + 1);
+            if ( !buf )
+            {
+                FS_FCloseFile(h);
+                return -1;
+            }
+            if ( FS_Read(buf, len, h) != static_cast<unsigned int>(len) )
+            {
+                FS_FreeMem(buf);
+                FS_FCloseFile(h);
+                return -1;
+            }
+            ++fs_loadStack;
             *buffer = buf;
-            FS_Read(buf, len, h);
             buf[len] = 0;
         }
         FS_FCloseFile(h);
@@ -1364,7 +1301,7 @@ int __cdecl FS_ReadFile(const char *qpath, void **buffer)
 
 char *__cdecl FS_AllocMem(int bytes)
 {
-    return Z_VirtualAlloc(bytes, "FS_AllocMem", 0);
+    return Z_TryVirtualAlloc(bytes, "FS_AllocMem", 0);
 }
 
 void __cdecl FS_ResetFiles()
@@ -1432,7 +1369,7 @@ int __cdecl FS_GetFileOsPath(const char *filename, char *ospath)
     char sanitizedName[256]; // [esp+0h] [ebp-110h] BYREF
     directory_t *dir; // [esp+104h] [ebp-Ch]
     searchpath_s *search; // [esp+108h] [ebp-8h]
-    _iobuf *fp; // [esp+10Ch] [ebp-4h]
+    FILE *fp; // [esp+10Ch] [ebp-4h]
 
     if ( !filename
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp", 3681, 0, "%s", "filename") )
@@ -1492,6 +1429,8 @@ int __cdecl FS_OpenFileOverwrite(const char *qpath)
     return FS_GetHandleAndOpenFile(qpath, ospath, FS_THREAD_MAIN);
 }
 
+static const int FS_MAX_LISTED_FILES = 0x3FFF; // names one listing can hold (the exe's limit)
+
 const char **__cdecl FS_ListFilteredFiles(
                 searchpath_s *searchPath,
                 const char *path,
@@ -1500,32 +1439,23 @@ const char **__cdecl FS_ListFilteredFiles(
                 FsListBehavior_e behavior,
                 int *numfiles)
 {
-    char v7; // [esp+13h] [ebp-3E1h]
-    char *v8; // [esp+18h] [ebp-3DCh]
-    char *v9; // [esp+1Ch] [ebp-3D8h]
-    char *v10; // [esp+5Ch] [ebp-398h]
     char netpath[256]; // [esp+64h] [ebp-390h] BYREF
     int numSysFiles; // [esp+164h] [ebp-290h] BYREF
     char **sysFiles; // [esp+168h] [ebp-28Ch]
-    char szTrimmedName[68]; // [esp+16Ch] [ebp-288h] BYREF
     int depth; // [esp+1B0h] [ebp-244h] BYREF
     char *name; // [esp+1B4h] [ebp-240h]
     int zpathLen; // [esp+1B8h] [ebp-23Ch]
     int pathDepth; // [esp+1BCh] [ebp-238h] BYREF
     iwd_t *iwd; // [esp+1C0h] [ebp-234h]
-    char zpath[259]; // [esp+1C4h] [ebp-230h] BYREF
     bool isDirSearch; // [esp+2C7h] [ebp-12Dh]
     const char **list; // [esp+2C8h] [ebp-12Ch]
-    int extensionLength; // [esp+2CCh] [ebp-128h]
     int nfiles; // [esp+2D0h] [ebp-124h]
     int pathLength; // [esp+2D4h] [ebp-120h]
     fileInIwd_s *buildBuffer; // [esp+2D8h] [ebp-11Ch]
     HunkUser *user; // [esp+2DCh] [ebp-118h]
-    int temp; // [esp+2E0h] [ebp-114h]
     char sanitizedPath[256]; // [esp+2E4h] [ebp-110h] BYREF
     searchpath_s *search; // [esp+3E8h] [ebp-Ch]
     int i; // [esp+3ECh] [ebp-8h]
-    int length; // [esp+3F0h] [ebp-4h]
 
     FS_CheckFileSystemStarted();
     if ( !path )
@@ -1541,17 +1471,18 @@ const char **__cdecl FS_ListFilteredFiles(
         return 0;
     }
     isDirSearch = I_stricmp(extension, "/") == 0;
-    v10 = &sanitizedPath[strlen(sanitizedPath) + 1];
-    pathLength = v10 - &sanitizedPath[1];
-    if ( v10 != &sanitizedPath[1] && (sanitizedPath[pathLength - 1] == 92 || sanitizedPath[pathLength - 1] == 47) )
+    pathLength = static_cast<int>(strlen(sanitizedPath));
+    if ( pathLength && (sanitizedPath[pathLength - 1] == '\\' || sanitizedPath[pathLength - 1] == '/') )
         --pathLength;
-    extensionLength = strlen(extension);
+    const size_t extensionLength = strlen(extension);
     nfiles = 0;
-    FS_ReturnPath(sanitizedPath, zpath, &pathDepth);
+    FS_ReturnPath(sanitizedPath, &pathDepth);
     if ( sanitizedPath[0] )
         ++pathDepth;
-    user = Hunk_UserCreate(0x20000, HU_SCHEME_DEFAULT, 0, 0, "FS_ListFilteredFiles", 3);
-    list = (const char **)Hunk_UserAlloc(user, 65540, 4, 0);
+    // The list is the hunk pointer, up to FS_MAX_LISTED_FILES names and a null terminator; the names are copied into
+    // the same hunk. Pointers are 8 bytes here (4 in the exe), so the list alone no longer fits the exe's 128 KB.
+    user = Hunk_UserCreate(0x40000, HU_SCHEME_DEFAULT, 0, 0, "FS_ListFilteredFiles", 3);
+    list = (const char **)Hunk_UserAlloc(user, sizeof(const char *) * (FS_MAX_LISTED_FILES + 2), alignof(const char *), 0);
     *list++ = (const char *)user;
     for ( search = searchPath; search; search = search->next )
     {
@@ -1572,70 +1503,21 @@ const char **__cdecl FS_ListFilteredFiles(
                                 nfiles = FS_AddFileToList(user, name, list, nfiles);
                             continue;
                         }
-                        zpathLen = FS_ReturnPath(name, zpath, &depth);
-                        if ( depth == pathDepth
-                            && pathLength <= zpathLen
-                            && (pathLength <= 0 || name[pathLength] == 47)
-                            && !I_strnicmp(name, sanitizedPath, pathLength) )
+                        zpathLen = FS_ReturnPath(name, &depth);
+                        if ( depth != pathDepth || pathLength > zpathLen ||
+                             (pathLength && (name[pathLength] != '/' || I_strnicmp(name, sanitizedPath, pathLength))) )
+                            continue;
+                        const size_t length = strlen(name);
+                        if ( isDirSearch )
                         {
-                            if ( !isDirSearch )
-                            {
-                                if ( extensionLength )
-                                {
-                                    length = strlen(name);
-                                    if ( length <= extensionLength
-                                        || name[length - extensionLength - 1] != 46
-                                        || I_stricmp(&name[length - extensionLength], extension) )
-                                    {
-                                        continue;
-                                    }
-                                }
-LABEL_46:
-                                temp = pathLength;
-                                if ( pathLength )
-                                    ++temp;
-                                if ( isDirSearch )
-                                {
-                                    v9 = &name[temp];
-                                    v8 = szTrimmedName;
-                                    do
-                                    {
-                                        v7 = *v9;
-                                        *v8++ = *v9++;
-                                    }
-                                    while ( v7 );
-                                    szTrimmedName[&szTrimmedName[strlen(szTrimmedName) + 1] - &szTrimmedName[1] - 1] = 0;
-                                    nfiles = FS_AddFileToList(user, szTrimmedName, list, nfiles);
-                                }
-                                else
-                                {
-                                    nfiles = FS_AddFileToList(user, &name[temp], list, nfiles);
-                                }
+                            if ( !length || name[length - 1] != '/' )
                                 continue;
-                            }
-                            if ( extensionLength != 1
-                                && !Assert_MyHandler(
-                                            "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                                            4129,
-                                            1,
-                                            "%s",
-                                            "extensionLength == 1") )
-                            {
-                                __debugbreak();
-                            }
-                            if ( (*extension != 47 || extension[1])
-                                && !Assert_MyHandler(
-                                            "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_files.cpp",
-                                            4130,
-                                            1,
-                                            "%s",
-                                            "extension[0] == '/' && extension[1] == '\\0'") )
-                            {
-                                __debugbreak();
-                            }
-                            if ( name[strlen(name) - 1] == 47 )
-                                goto LABEL_46;
                         }
+                        else if ( extensionLength && (length <= extensionLength ||
+                                  name[length - extensionLength - 1] != '.' ||
+                                  I_stricmp(&name[length - extensionLength], extension)) )
+                            continue;
+                        nfiles = FS_AddFileToList(user, name + pathLength + (pathLength != 0), list, nfiles);
                     }
                 }
             }
@@ -1662,47 +1544,29 @@ LABEL_46:
     }
 }
 
-int __cdecl FS_ReturnPath(const char *zname, char *zpath, int *depth)
+int __cdecl FS_ReturnPath(const char *name, int *depth)
 {
-    char v3; // cl
-    char *v5; // [esp+8h] [ebp-14h]
-    const char *v6; // [esp+Ch] [ebp-10h]
-    int at; // [esp+10h] [ebp-Ch]
-    int len; // [esp+14h] [ebp-8h]
-    int newdep; // [esp+18h] [ebp-4h]
-
-    newdep = 0;
-    *zpath = 0;
-    len = 0;
-    for ( at = 0; zname[at]; ++at )
+    int length = 0;
+    int separators = 0;
+    int at = 0;
+    for ( ; name[at]; ++at )
     {
-        if ( zname[at] == 47 || zname[at] == 92 )
+        if ( name[at] == '/' || name[at] == '\\' )
         {
-            len = at;
-            ++newdep;
+            length = at;
+            ++separators;
         }
     }
-    v6 = zname;
-    v5 = zpath;
-    do
-    {
-        v3 = *v6;
-        *v5++ = *v6++;
-    }
-    while ( v3 );
-    zpath[len] = 0;
-    if ( len + 1 == at )
-        --newdep;
-    *depth = newdep;
-    return len;
+    *depth = separators - (separators && length + 1 == at);
+    return length;
 }
 
 int __cdecl FS_AddFileToList(HunkUser *user, const char *name, const char **list, int nfiles)
 {
     int i; // [esp+0h] [ebp-4h]
 
-    if ( nfiles == 0x3FFF )
-        return 0x3FFF;
+    if ( nfiles == FS_MAX_LISTED_FILES )
+        return FS_MAX_LISTED_FILES;
     for ( i = 0; i < nfiles; ++i )
     {
         if ( !I_stricmp(name, list[i]) )
@@ -1768,12 +1632,12 @@ const char **__cdecl FS_ListFilteredFilesInLocation(
         {
             if ( locationSearchPath )
             {
-                locationSearch->next = (searchpath_s *)Hunk_UserAlloc(user, 28, 4, 0);
+                locationSearch->next = (searchpath_s *)Hunk_UserAlloc(user, sizeof(searchpath_s), alignof(searchpath_s), 0);
                 locationSearch = locationSearch->next;
             }
             else
             {
-                locationSearchPath = (searchpath_s *)Hunk_UserAlloc(user, 28, 4, 0);
+                locationSearchPath = (searchpath_s *)Hunk_UserAlloc(user, sizeof(searchpath_s), alignof(searchpath_s), 0);
                 locationSearch = locationSearchPath;
             }
             locationSearch->next = 0;
@@ -1813,39 +1677,26 @@ void __cdecl FS_FreeFileList(const char **list)
 
 int __cdecl FS_GetFileList(const char *path, char *extension, FsListBehavior_e behavior, char *listbuf, int bufsize)
 {
-    char v6; // [esp+3h] [ebp-35h]
-    char *v7; // [esp+8h] [ebp-30h]
-    const char *v8; // [esp+Ch] [ebp-2Ch]
     const char **fileNames; // [esp+24h] [ebp-14h]
-    int nLen; // [esp+28h] [ebp-10h]
-    int nTotal; // [esp+2Ch] [ebp-Ch]
-    int i; // [esp+30h] [ebp-8h]
-    int fileCount; // [esp+34h] [ebp-4h] BYREF
-
+    if (!listbuf || bufsize <= 0)
+        return 0;
     *listbuf = 0;
-    fileCount = 0;
-    nTotal = 0;
+    int fileCount = 0;
+    size_t remaining = static_cast<size_t>(bufsize);
     if ( !I_stricmp(path, "$modlist") )
         return FS_GetModList(listbuf, bufsize);
     fileNames = FS_ListFiles(path, extension, behavior, &fileCount);
-    for ( i = 0; i < fileCount; ++i )
+    for (int i = 0; i < fileCount; ++i)
     {
-        nLen = strlen(fileNames[i]) + 1;
-        if ( nTotal + nLen + 1 >= bufsize )
+        const size_t length = strlen(fileNames[i]) + 1;
+        if (length >= remaining - 1)
         {
             fileCount = i;
             break;
         }
-        v8 = fileNames[i];
-        v7 = listbuf;
-        do
-        {
-            v6 = *v8;
-            *v7++ = *v8++;
-        }
-        while ( v6 );
-        listbuf += nLen;
-        nTotal += nLen;
+        memcpy(listbuf, fileNames[i], length);
+        listbuf += length;
+        remaining -= length;
     }
     FS_FreeFileList(fileNames);
     return fileCount;
@@ -1893,21 +1744,21 @@ void __cdecl FS_SortFileList(const char **filelist, int numfiles)
     int k; // [esp+8h] [ebp-10h]
     int numsortedfiles; // [esp+Ch] [ebp-Ch]
     int i; // [esp+10h] [ebp-8h]
-    unsigned int *sortedlist; // [esp+14h] [ebp-4h]
+    const char **sortedlist; // [esp+14h] [ebp-4h]
 
-    sortedlist = Z_Malloc(4 * numfiles + 4, "FS_SortFileList", 3);
+    sortedlist = (const char **)Z_Malloc((int)(sizeof(char *) * (numfiles + 1)), "FS_SortFileList", 3);
     *sortedlist = 0;
     numsortedfiles = 0;
     for ( i = 0; i < numfiles; ++i )
     {
-        for ( j = 0; j < numsortedfiles && FS_PathCmp(filelist[i], (const char *)sortedlist[j]) >= 0; ++j )
+        for ( j = 0; j < numsortedfiles && FS_PathCmp(filelist[i], sortedlist[j]) >= 0; ++j )
             ;
         for ( k = numsortedfiles; k > j; --k )
             sortedlist[k] = sortedlist[k - 1];
-        sortedlist[j] = (unsigned int)filelist[i];
+        sortedlist[j] = filelist[i];
         ++numsortedfiles;
     }
-    Com_Memcpy(filelist, sortedlist, 4 * numfiles);
+    Com_Memcpy(filelist, sortedlist, sizeof(char *) * numfiles);
     Z_Free((char *)sortedlist, 3);
 }
 
@@ -1984,7 +1835,19 @@ void __cdecl FS_AddUserMapDirIWDs(char *pszGameFolder)
         if ( i->iwd && !I_stricmp(i->iwd->iwdGamename, pszGameFolder) )
             return;
     }
-    FS_AddIwdFilesForGameDirectory((char *)fs_homepath->current.integer, pszGameFolder);
+    FS_AddIwdFilesForGameDirectory((char *)fs_homepath->current.string, pszGameFolder);
+}
+
+// mod: a custom map folder's .iwd files (com_custommaps.h), from its own root (beside the executable or the profile
+// folder); skipped when that folder's archives are already on the search path (fs_game, an earlier load).
+void FS_AddCustomMapIWDs(const char *root, const char *pszGameFolder)
+{
+    for ( searchpath_s *i = fs_searchpaths; i; i = i->next )
+    {
+        if ( i->iwd && !I_stricmp(i->iwd->iwdGamename, pszGameFolder) )
+            return;
+    }
+    FS_AddIwdFilesForGameDirectory((char *)root, (char *)pszGameFolder);
 }
 
 int bLanguagesListed;
@@ -2044,7 +1907,7 @@ void __cdecl FS_AddIwdFilesForGameDirectory(char *path, char *pszGameFolder)
         if (!I_strncmp(s0[i], "localized_", 10))
             memcpy(s0[i], "          ", 10);
     }
-    qsort(s0, numfiles, 4u, (int(__cdecl *)(const void *, const void *))iwdsort);
+    qsort(s0, numfiles, sizeof(*(s0)), (int(__cdecl *)(const void *, const void *))iwdsort);
     for (i = 0; i < numfiles; ++i)
     {
         if (I_strncmp(s0[i], TEN_SPACE, 10))
@@ -2112,7 +1975,7 @@ void __cdecl FS_AddIwdFilesForGameDirectory(char *path, char *pszGameFolder)
                 *iwdGamename++ = *v7++;
                 //} while (HIBYTE(v5));
             } while (v5);
-            search = (searchpath_s *)Z_Malloc(28, "FS_AddIwdFilesForGameDirectory", 3);
+            search = (searchpath_s *)Z_Malloc(sizeof(searchpath_s), "FS_AddIwdFilesForGameDirectory", 3);
             search->iwd = ZipFile;
             search->bLocalized = v14;
             search->language = piLanguageIndex;
@@ -2122,133 +1985,128 @@ void __cdecl FS_AddIwdFilesForGameDirectory(char *path, char *pszGameFolder)
     FS_FreeFileList((const char **)list);
 }
 
+// Portable rewrite of the decompiled loaders (which addressed iwd_t as an array of 32-bit words). The hash table
+// lives right after the iwd_t in the same allocation, as before.
+static void FS_SetIwdBasename(iwd_t *iwd, const char *basename)
+{
+    I_strncpyz(iwd->iwdBasename, basename, sizeof(iwd->iwdBasename));
+    const size_t len = strlen(iwd->iwdBasename);
+    if ( len > 4 && !I_stricmp(&iwd->iwdBasename[len - 4], ".iwd") )
+        iwd->iwdBasename[len - 4] = 0;
+}
+
 iwd_t *__cdecl FS_LoadZipFile(char *zipfile, const char *basename)
 {
-    char v3; // [esp+17h] [ebp-1DDh]
-    char *name; // [esp+1Ch] [ebp-1D8h]
-    char *v5; // [esp+20h] [ebp-1D4h]
-    unsigned __int8 *uf; // [esp+70h] [ebp-184h]
-    char *namePtr; // [esp+74h] [ebp-180h]
-    int hash; // [esp+7Ch] [ebp-178h]
-    int fs_numHeaderLongs; // [esp+80h] [ebp-174h]
-    int *fs_headerLongs; // [esp+84h] [ebp-170h]
-    unsigned int *iwd; // [esp+88h] [ebp-16Ch]
-    unsigned int len; // [esp+8Ch] [ebp-168h]
-    fileInIwd_s *buildBuffer; // [esp+90h] [ebp-164h]
-    unz_file_info_s file_info; // [esp+94h] [ebp-160h] BYREF
-    char filename_inzip[256]; // [esp+E4h] [ebp-110h] BYREF
-    unsigned int i; // [esp+1E8h] [ebp-Ch]
-    unz_global_info_s gi; // [esp+1ECh] [ebp-8h] BYREF
+    struct ArchiveEntry
+    {
+        size_t nameOffset;
+        unsigned int position;
+    };
 
-    fs_numHeaderLongs = 0;
-    uf = (unsigned __int8 *)unzOpen(zipfile);
-    if ( unzGetGlobalInfo(uf, &gi) )
-        return 0;
-    fs_iwdFileCount += gi.number_entry;
-    len = 0;
-    unzGoToFirstFile(uf);
-    for ( i = 0; i < gi.number_entry && !unzGetCurrentFileInfo(uf, &file_info, filename_inzip, 0x100u, 0, 0, 0, 0); ++i )
+    std::unique_ptr<unsigned char, decltype(&unzClose)> archive(unzOpen(zipfile), unzClose);
+    unz_global_info_s gi;
+    if ( unzGetGlobalInfo(archive.get(), &gi) != UNZ_OK ||
+         (gi.number_entry && unzGoToFirstFile(archive.get()) != UNZ_OK) )
+        return nullptr;
+
+    std::vector<ArchiveEntry> entries;
+    std::vector<char> names;
+    std::vector<int> checksums;
+    for ( unsigned int i = 0; i < gi.number_entry; ++i )
     {
-        len += &filename_inzip[strlen(filename_inzip) + 1] - &filename_inzip[1] + 1;
-        unzGoToNextFile(uf);
-    }
-    buildBuffer = (fileInIwd_s *)Z_Malloc(len + 12 * gi.number_entry, "FS_LoadZipFile1", 3);
-    namePtr = (char *)&buildBuffer[gi.number_entry];
-    fs_headerLongs = (int *)Z_Malloc(4 * gi.number_entry, "FS_LoadZipFile2", 3);
-    for ( i = 1; i <= 0x400 && i <= gi.number_entry; i *= 2 )
-        ;
-    iwd = Z_Malloc(4 * i + 804, "FS_LoadZipFile3", 3);
-    iwd[198] = i;
-    iwd[199] = (unsigned int)(iwd + 201);
-    for ( i = 0; i < iwd[198]; ++i )
-        *(unsigned int *)(iwd[199] + 4 * i) = 0;
-    I_strncpyz((char *)iwd, zipfile, 256);
-    I_strncpyz((char *)iwd + 256, basename, 256);
-    if ( strlen((const char *)iwd + 256) > 4
-        && !I_stricmp((const char *)iwd + strlen((const char *)iwd + 256) + 252, ".iwd") )
-    {
-        *((_BYTE *)iwd + strlen((const char *)iwd + 256) + 252) = 0;
-    }
-    iwd[192] = (unsigned int)uf;
-    iwd[196] = gi.number_entry;
-    iwd[195] = 0;
-    unzGoToFirstFile(uf);
-    for ( i = 0; i < gi.number_entry && !unzGetCurrentFileInfo(uf, &file_info, filename_inzip, 0x100u, 0, 0, 0, 0); ++i )
-    {
-        if ( file_info.uncompressed_size )
-            fs_headerLongs[fs_numHeaderLongs++] = file_info.crc;
-        I_strlwr(filename_inzip);
-        hash = FS_HashFileName(filename_inzip, iwd[198]);
-        buildBuffer[i].name = namePtr;
-        v5 = filename_inzip;
-        name = buildBuffer[i].name;
-        do
+        unz_file_info_s info;
+        char name[256];
+        if ( unzGetCurrentFileInfo(archive.get(), &info, name, sizeof(name), nullptr, 0, nullptr, 0) != UNZ_OK )
+            return nullptr;
+        if ( info.uncompressed_size )
+            checksums.push_back(static_cast<int>(info.crc));
+
+        // A ZIP can store names longer than the virtual filesystem's 255-byte limit.
+        // Keep the archive checksum and index only names the filesystem can address.
+        if ( info.size_filename && info.size_filename < sizeof(name) &&
+             !memchr(name, '\0', info.size_filename) )
         {
-            v3 = *v5;
-            *name++ = *v5++;
+            unsigned long position;
+            if ( unzGetCurrentFileInfoPosition(archive.get(), &position) != UNZ_OK || position > UINT_MAX )
+                return nullptr;
+            I_strlwr(name);
+            entries.push_back({names.size(), static_cast<unsigned int>(position)});
+            names.insert(names.end(), name, name + info.size_filename + 1);
         }
-        while ( v3 );
-        namePtr += &filename_inzip[strlen(filename_inzip) + 1] - &filename_inzip[1] + 1;
-        unzGetCurrentFileInfoPosition(uf, (unsigned long*)&buildBuffer[i].pos);
-        buildBuffer[i].next = *(fileInIwd_s **)(iwd[199] + 4 * hash);
-        *(unsigned int *)(iwd[199] + 4 * hash) = (unsigned int)&buildBuffer[i];
-        unzGoToNextFile(uf);
+        if ( i + 1 < gi.number_entry && unzGoToNextFile(archive.get()) != UNZ_OK )
+            return nullptr;
     }
-    iwd[193] = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * fs_numHeaderLongs, 0);
-    if ( fs_checksumFeed )
-        iwd[194] = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * fs_numHeaderLongs, fs_checksumFeed);
-    else
-        iwd[194] = iwd[193];
-    iwd[193] = iwd[193];
-    iwd[194] = iwd[194];
-    Z_Free((char *)fs_headerLongs, 3);
-    iwd[200] = (unsigned int)buildBuffer;
-    return (iwd_t *)iwd;
+
+    const size_t indexBytes = sizeof(fileInIwd_s) * entries.size() + names.size();
+    auto *buildBuffer = reinterpret_cast<fileInIwd_s *>(Z_Malloc(static_cast<int>(indexBytes ? indexBytes : 1), "FS_LoadZipFile1", 3));
+    char *nameBase = reinterpret_cast<char *>(buildBuffer + entries.size());
+    if ( !names.empty() )
+        memcpy(nameBase, names.data(), names.size());
+    unsigned int hashSize;
+    for ( hashSize = 1; hashSize <= 0x400 && hashSize <= entries.size(); hashSize *= 2 )
+        ;
+    iwd_t *iwd = (iwd_t *)Z_Malloc((int)(sizeof(iwd_t) + sizeof(fileInIwd_s *) * hashSize), "FS_LoadZipFile3", 3);
+    iwd->hashSize = hashSize;
+    iwd->hashTable = (fileInIwd_s **)(iwd + 1);
+    for ( unsigned int i = 0; i < iwd->hashSize; ++i )
+        iwd->hashTable[i] = nullptr;
+    I_strncpyz(iwd->iwdFilename, zipfile, sizeof(iwd->iwdFilename));
+    FS_SetIwdBasename(iwd, basename);
+    iwd->numFiles = static_cast<int>(entries.size());
+    iwd->hasOpenFile = 0;
+    for ( size_t i = 0; i < entries.size(); ++i )
+    {
+        char *name = nameBase + entries[i].nameOffset;
+        const int hash = FS_HashFileName(name, iwd->hashSize);
+        buildBuffer[i] = {entries[i].position, name, iwd->hashTable[hash]};
+        iwd->hashTable[hash] = &buildBuffer[i];
+    }
+    const auto *checksumData = reinterpret_cast<const unsigned char *>(checksums.data());
+    const auto checksumBytes = static_cast<unsigned int>(checksums.size() * sizeof(int));
+    iwd->checksum = checksumBytes ? Com_BlockChecksumKey32(checksumData, checksumBytes, 0) : 0;
+    iwd->pure_checksum = checksumBytes ? Com_BlockChecksumKey32(checksumData, checksumBytes, fs_checksumFeed) : fs_checksumFeed;
+    iwd->buildBuffer = buildBuffer;
+    iwd->handle = archive.release();
+    fs_iwdFileCount += iwd->numFiles;
+    return iwd;
 }
 
 iwd_t *__cdecl FS_LoadFakeIwdFile(char *fakeiwdfile, const char *basename)
 {
-    unsigned int v3; // [esp+0h] [ebp-3Ch]
-    unsigned int len; // [esp+24h] [ebp-18h]
-    int *fs_headerLongs; // [esp+2Ch] [ebp-10h]
-    unsigned int *buf; // [esp+30h] [ebp-Ch]
-    unsigned int *iwd; // [esp+34h] [ebp-8h]
-    _iobuf *f; // [esp+38h] [ebp-4h]
+    unsigned int *buf = 0;
+    iwd_t *iwd = 0;
+    FILE *f = FS_FileOpenReadBinary(fakeiwdfile);
+    if ( !f )
+        return 0; // not a fake iwd either: nothing to load
+    const int len = FS_FileGetFileSize(f);
 
-    buf = 0;
-    f = FS_FileOpenReadBinary(fakeiwdfile);
-    iwd = 0;
-    len = FS_FileGetFileSize(f);
     if ( len >= 8 )
     {
-        buf = Z_Malloc(len, "FS_LoadFakeIwdFile1", 3);
-        if ( FS_FileRead(buf, len, f) == len && (int)*buf >= (int)buf[1] )
+        buf = (unsigned int *)Z_Malloc(len, "FS_LoadFakeIwdFile1", 3);
+        // a fake iwd file is: int total, int count, then count header longs
+        if ( FS_FileRead(buf, len, f) == static_cast<unsigned int>(len) &&
+             buf[0] >= buf[1] && buf[1] <= (static_cast<unsigned int>(len) - 8) / sizeof(*buf) )
         {
-            fs_headerLongs = (int *)(buf + 2);
-            iwd = Z_Malloc(804, "FS_LoadFakeIwdFile2", 3);
-            I_strncpyz((char *)iwd, fakeiwdfile, 256);
-            I_strncpyz((char *)iwd + 256, basename, 256);
-            v3 = strlen(basename);
-            if ( v3 > 4 && !I_stricmp((const char *)iwd + v3 + 252, ".iwd") )
-                *((_BYTE *)iwd + v3 + 252) = 0;
-            iwd[192] = 0;
-            iwd[196] = 0;
-            iwd[195] = 0;
-            *((_BYTE *)iwd + 788) = 0;
-            iwd[198] = 0;
-            iwd[193] = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * buf[1], 0);
+            const int *fs_headerLongs = (const int *)(buf + 2);
+            iwd = (iwd_t *)Z_Malloc(sizeof(iwd_t), "FS_LoadFakeIwdFile2", 3);
+            I_strncpyz(iwd->iwdFilename, fakeiwdfile, sizeof(iwd->iwdFilename));
+            FS_SetIwdBasename(iwd, basename);
+            iwd->handle = 0;
+            iwd->numFiles = 0;
+            iwd->hasOpenFile = 0;
+            iwd->referenced = 0;
+            iwd->hashSize = 0;
+            iwd->checksum = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * buf[1], 0);
             if ( fs_checksumFeed )
-                iwd[194] = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * buf[1], fs_checksumFeed);
+                iwd->pure_checksum = Com_BlockChecksumKey32((const unsigned __int8 *)fs_headerLongs, 4 * buf[1], fs_checksumFeed);
             else
-                iwd[194] = iwd[193];
-            iwd[193] = iwd[193];
-            iwd[194] = iwd[194];
+                iwd->pure_checksum = iwd->checksum;
         }
     }
     Z_Free((char *)buf, 3);
     if ( f )
         FS_FileClose(f);
-    return (iwd_t *)iwd;
+    return iwd;
 }
 
 int iString;
@@ -2357,7 +2215,9 @@ void __cdecl FS_Shutdown()
             FS_FCloseFile(i);
     }
     FS_ShutdownSearchPaths(fs_searchpaths);
+    FS_ShutdownSearchPaths(fs_t4AssetPaths);
     fs_searchpaths = 0;
+    fs_t4AssetPaths = nullptr;
     FS_RemoveCommands();
 }
 
@@ -2460,6 +2320,18 @@ int FS_ModStackNames(char (*names)[64], int max)
     return count;
 }
 
+const char *FS_StagedT4DataPath()
+{
+    static const auto path = [] {
+        char executable[4096];
+        const auto length = GetModuleFileNameA(nullptr, executable, sizeof(executable));
+        if (!length || length >= sizeof(executable))
+            return std::string{};
+        return (std::filesystem::path(executable).parent_path() / T4_STAGED_DATA_DIR).string();
+    }();
+    return path.c_str();
+}
+
 void __cdecl FS_Startup(const char *gameName, bool allow_devraw)
 {
     const char *v3; // eax
@@ -2467,69 +2339,78 @@ void __cdecl FS_Startup(const char *gameName, bool allow_devraw)
 
     Com_Printf(10, "----- FS_Startup -----\n");
     FS_RegisterDvars();
+    const char *staged = FS_StagedT4DataPath();
+    if (*staged)
+    {
+        // A mod fastfile can need these archives before the map is marked active.
+        // Keep them separate so only legacy asset lookups use the fallback.
+        FS_AddLocalizedGameDirectory((char *)staged, "main");
+        fs_t4AssetPaths = fs_searchpaths;
+        fs_searchpaths = nullptr;
+    }
     if ( fs_usedevdir->current.enabled )
     {
-        if ( *(_BYTE *)fs_basepath->current.integer )
-            FS_AddDevGameDirs((char *)fs_basepath->current.integer, allow_devraw);
-        if ( *(_BYTE *)fs_homepath->current.integer && I_stricmp(fs_basepath->current.string, fs_homepath->current.string) )
-            FS_AddDevGameDirs((char *)fs_homepath->current.integer, allow_devraw);
-        if ( *(_BYTE *)fs_cdpath->current.integer && I_stricmp(fs_basepath->current.string, fs_cdpath->current.string) )
-            FS_AddDevGameDirs((char *)fs_cdpath->current.integer, allow_devraw);
+        if ( *fs_basepath->current.string )
+            FS_AddDevGameDirs((char *)fs_basepath->current.string, allow_devraw);
+        if ( *fs_homepath->current.string && I_stricmp(fs_basepath->current.string, fs_homepath->current.string) )
+            FS_AddDevGameDirs((char *)fs_homepath->current.string, allow_devraw);
+        if ( *fs_cdpath->current.string && I_stricmp(fs_basepath->current.string, fs_cdpath->current.string) )
+            FS_AddDevGameDirs((char *)fs_cdpath->current.string, allow_devraw);
     }
-    if ( *(_BYTE *)fs_cdpath->current.integer && I_stricmp(fs_basepath->current.string, fs_cdpath->current.string) )
-        FS_AddLocalizedGameDirectory((char *)fs_cdpath->current.integer, gameName);
-    if ( *(_BYTE *)fs_basepath->current.integer )
-        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, "players");
+    if ( *fs_cdpath->current.string && I_stricmp(fs_basepath->current.string, fs_cdpath->current.string) )
+        FS_AddLocalizedGameDirectory((char *)fs_cdpath->current.string, gameName);
+    if ( *fs_basepath->current.string )
+        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.string, "players");
     // play-copy: SP FS_Startup adds "players" from fs_basepath only (SP 0x005C8346: push [fs_basepath+0x18],
     // edi = "players" 0x00A29054), same as MP. The shipped game runs with fs_homepath == fs_basepath; our Play
     // launch (fs_h != fs_b) writes the config to fs_homepath\players (Com_WriteConfiguration -> FS_WriteFile),
     // so also search fs_homepath\players, added last so it wins over the fs_basepath\players fallback.
-    if ( *(_BYTE *)fs_basepath->current.integer
-        && *(_BYTE *)fs_homepath->current.integer
+    if ( *fs_basepath->current.string
+        && *fs_homepath->current.string
         && I_stricmp(fs_homepath->current.string, fs_basepath->current.string) )
     {
-        FS_AddLocalizedGameDirectory((char *)fs_homepath->current.integer, "players");
+        FS_AddLocalizedGameDirectory((char *)fs_homepath->current.string, "players");
     }
-    if ( *(_BYTE *)fs_basepath->current.integer )
+    if ( *fs_basepath->current.string )
     {
         v3 = va("%s_shared", gameName);
-        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, v3);
-        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, gameName);
+        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.string, v3);
+        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.string, gameName);
     }
-    if ( *(_BYTE *)fs_basepath->current.integer && I_stricmp(fs_homepath->current.string, fs_basepath->current.string) )
+    if ( *fs_basepath->current.string && I_stricmp(fs_homepath->current.string, fs_basepath->current.string) )
     {
         v4 = va("%s_shared", gameName);
-        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, v4);
-        FS_AddLocalizedGameDirectory((char *)fs_homepath->current.integer, gameName);
+        FS_AddLocalizedGameDirectory((char *)fs_basepath->current.string, v4);
+        FS_AddLocalizedGameDirectory((char *)fs_homepath->current.string, gameName);
     }
-    if ( *(_BYTE *)fs_basegame->current.integer
+    if ( *fs_basegame->current.string
         && !I_stricmp(gameName, "main")
         && I_stricmp(fs_basegame->current.string, gameName)
-        && *(_BYTE *)fs_basepath->current.integer )
+        && *fs_basepath->current.string )
     {
-        FS_AddGameDirectory((char *)fs_basepath->current.integer, fs_basegame->current.string, 0, 0);
+        FS_AddGameDirectory((char *)fs_basepath->current.string, fs_basegame->current.string, 0, 0);
     }
-    if ( *(_BYTE *)fs_gameDirVar->current.integer
+    if ( *fs_gameDirVar->current.string
         && !I_stricmp(gameName, "main")
         && I_stricmp(fs_gameDirVar->current.string, gameName)
-        && *(_BYTE *)fs_basepath->current.integer )
+        && *fs_basepath->current.string )
     {
-        FS_AddGameDirectory((char *)fs_basepath->current.integer, "usermaps", 0, 0);
-        FS_AddGameDirectory((char *)fs_basepath->current.integer, fs_gameDirVar->current.string, 0, 0);
+        FS_AddGameDirectory((char *)fs_basepath->current.string, "usermaps", 0, 0);
+        FS_AddGameDirectory((char *)fs_basepath->current.string, fs_gameDirVar->current.string, 0, 0);
     }
     // mod: fs_mods "a b c" stacks mods/a, mods/b, mods/c on top of the above (later wins for plain files), then
     // mods/_stack: the hook files every mod may ship (maps/<map>_ffotd.gsc, maps/_zombiemode_ffotd.gsc) chained, so
     // each mod's maps/<name>/_hooks.gsc runs instead of one mod's file shadowing the others' (mods/_stack/README.md).
     // fs_gamedir (where config, logs and saves are written) stays fs_game's. Empty fs_mods = retail.
-    if ( FS_ModStackActive() && !I_stricmp(gameName, "main") && *(_BYTE *)fs_basepath->current.integer )
+    if ( FS_ModStackActive() && !I_stricmp(gameName, "main") && *fs_basepath->current.string )
     {
         char gamedir[256];
         char names[16][64];
         I_strncpyz(gamedir, fs_gamedir, 256);
         int count = FS_ModStackNames(names, 16);
         for ( int m = 0; m < count; ++m )
-            FS_AddGameDirectory((char *)fs_basepath->current.integer, va("mods/%s", names[m]), 0, 0);
-        FS_AddGameDirectory((char *)fs_basepath->current.integer, "mods/_stack", 0, 0);
+            FS_AddGameDirectory((char *)fs_basepath->current.string, va("mods/%s", names[m]), 0, 0);
+        FS_AddGameDirectory((char *)fs_basepath->current.string, "mods/_stack", 0, 0);
         I_strncpyz(fs_gamedir, gamedir, 256);
     }
     Com_ReadCDKey();
@@ -2602,7 +2483,7 @@ void __cdecl FS_AddGameDirectory(char *path, const char *dir, int bLanguageDirec
     {
         I_strncpyz(fs_gamedir, szGameFolder, 256);
     }
-    search = (searchpath_s *)Z_Malloc(28, "FS_AddGameDirectory", 3);
+    search = (searchpath_s *)Z_Malloc(sizeof(searchpath_s), "FS_AddGameDirectory", 3);
     v4 = Z_Malloc(512, "FS_AddGameDirectory", 3);
     search->dir = (directory_t *)v4;
     I_strncpyz(search->dir->path, path, 256);
@@ -2672,9 +2553,19 @@ void FS_RegisterDvars()
         "mod: mods stacked on the search path, e.g. \"mapkit horde zinfo\" = mods/mapkit, mods/horde, mods/zinfo (later wins)");
     fs_usermapDir = _Dvar_RegisterString("fs_usermapdir", (char *)"", 0x144u, "Usermap data directory.");
     fs_ignoreLocalized = _Dvar_RegisterBool("fs_ignoreLocalized", 0, 0xA0u, "Ignore localized files");
-    homePath = (char *)RETURN_ZERO32();
+    homePath = nullptr;
+#if !defined(_WIN32)
+    char dataHome[MAX_PATH];
+    char profilePath[MAX_PATH];
+    if (SHGetFolderPathA(nullptr, CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, dataHome) == S_OK)
+    {
+        const int length = snprintf(profilePath, sizeof(profilePath), "%s/openbo1", dataHome);
+        if (length > 0 && static_cast<size_t>(length) < sizeof(profilePath))
+            homePath = profilePath;
+    }
+#endif
     if ( !homePath || !*homePath )
-        homePath = (char *)fs_basepath->reset.integer;
+        homePath = (char *)fs_basepath->reset.string;
     fs_homepath = _Dvar_RegisterString("fs_h", homePath, 0x210u, "Game home path");
     FS_GetOsFolderPath(5, ospathPersonalDocuments);
     fs_userDocuments = _Dvar_RegisterString(
@@ -2749,7 +2640,7 @@ void __cdecl FS_AddIwdPureCheckReference(const searchpath_s *search)
             if ( p->checksum == search->iwd->checksum && !I_stricmp(p->iwdBasename, search->iwd->iwdBasename) )
                 return;
         }
-        pureCheckInfo = (iwd_pure_check_s *)Z_Malloc(520, "FS_AddIwdPureCheckReference", 3);
+        pureCheckInfo = (iwd_pure_check_s *)Z_Malloc(sizeof(iwd_pure_check_s), "FS_AddIwdPureCheckReference", 3);
         pureCheckInfo->next = 0;
         pureCheckInfo->checksum = search->iwd->checksum;
         I_strncpyz(pureCheckInfo->iwdBasename, search->iwd->iwdBasename, 256);
@@ -2930,16 +2821,18 @@ unsigned int __cdecl FS_FOpenFileByMode(char *qpath, int *f, fsMode_t mode)
     return r;
 }
 
-unsigned int __cdecl FS_FTell(int f)
+int64_t __cdecl FS_FTell(int f)
 {
+    if (f <= 0 || f >= ARRAY_COUNT(fsh))
+        return -1;
     if (fsh[f].zipFile)
         return unztell(fsh[f].handleFiles.file.z);
-    return ftell(FS_FileForHandle(f));
+    return FileWrapper_Tell(fsh[f].handleFiles.file.o);
 }
 
 void __cdecl FS_Flush(int f)
 {
-    _iobuf *v1; // eax
+    FILE *v1; // eax
 
     v1 = FS_FileForHandle(f);
     fflush(v1);

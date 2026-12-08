@@ -1,3 +1,6 @@
+#include <bgame/bg_animation.h>
+#include <game_mp/g_utils_mp.h>
+#include <server/sv_game.h>
 #include "win_main.h"
 #include "win_net.h"
 #include <game_mp/g_main_mp.h>
@@ -9,6 +12,7 @@
 #include <live/live_steam.h>
 #include "win_input.h"
 #include <client/cl_keys.h>
+#include <client/cl_console.h>
 #include <ui/ui_main.h>
 #include <client/client.h>
 #include <clientscript/cscr_stringlist.h>
@@ -43,6 +47,10 @@
 #include <ui/keycodes.h>
 #include <cgame_mp/cg_newDraw_mp.h>
 #include <ui_mp/ui_main_mp.h>
+#include <atomic>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 const dvar_t *sys_configureGHz;
 const dvar_t *sys_sysMB;
@@ -135,7 +143,11 @@ static void Sys_HeadlessEmergencyLog(const char *fmt, ...)
     _vsnprintf(msg, sizeof(msg) - 1, fmt, ap);
     va_end(ap);
     msg[sizeof(msg) - 1] = 0;
+#if defined(_WIN32)
     OutputDebugStringA(msg);
+#else
+    (void)write(STDERR_FILENO, msg, strlen(msg));
+#endif
     char consolePath[MAX_PATH + 32];
     Sys_EmergencyPath("console_mp.log", consolePath, sizeof(consolePath));
     HANDLE f = CreateFileA(consolePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -156,50 +168,6 @@ static void Sys_HeadlessEmergencyLog(const char *fmt, ...)
         WriteFile(f, msg, (DWORD)strlen(msg), &written, NULL);
         CloseHandle(f);
     }
-}
-
-// zombies L5 (BO1Zombies's own - the SP exe hangs here too): quitting while the D3D device is lost.
-// A full-screen exclusive D3D9 device is lost when its window loses focus (Alt+Tab, a click on another monitor); the
-// render thread then stays in RB_SwapBuffers' TestCooperativeLevel loop (SP 0x006EB3A8) until the window is active
-// again. Every quit path needs that thread (Com_Quit_f -> SV_Shutdown -> CL_FreePerLocalClientMemory -> DB_SyncXAssets
-// waits in R_EndRemoteScreenUpdate; R_Shutdown waits for the shutdown event; a map / front-end load waits in the
-// remote screen update), so a close from the taskbar or Task Manager never finished: Task Manager then killed the
-// process as hung. The render thread owns the window and keeps pumping it in that loop, so it sees the request
-// (WM_CLOSE, WM_QUIT, or Com_Quit_f) and, if the device is still lost, ends the process itself.
-static volatile LONG s_quitRequested;
-
-void __cdecl Sys_SetQuitRequested()
-{
-    InterlockedExchange(&s_quitRequested, 1);
-}
-
-bool __cdecl Sys_IsQuitRequested()
-{
-    return s_quitRequested != 0 || Sys_QueryWin32QuitEvent();
-}
-
-void __cdecl Sys_QuitWithLostDevice(int lostMs)
-{
-    // no Com_Printf / engine file writes here: the main thread may hold their locks while it waits for this thread
-    char msg[256];
-    _snprintf(msg, sizeof(msg) - 1,
-        "Quit requested while the Direct3D device is lost (%d ms): the renderer cannot finish the shutdown until the "
-        "window is active again; exiting now.\n", lostMs);
-    msg[sizeof(msg) - 1] = 0;
-    OutputDebugStringA(msg);
-    char consolePath[MAX_PATH + 32];
-    Sys_EmergencyPath("console_mp.log", consolePath, sizeof(consolePath));
-    HANDLE f = CreateFileA(consolePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f != INVALID_HANDLE_VALUE)
-    {
-        DWORD written;
-        WriteFile(f, msg, (DWORD)strlen(msg), &written, NULL);
-        CloseHandle(f);
-    }
-    // the desktop display mode is already back (D3D9 restores it when the exclusive window loses focus). No exit():
-    // its atexit handlers and DLL detach would run while the blocked main thread holds engine locks.
-    timeEndPeriod(1u);
-    TerminateProcess(GetCurrentProcess(), 0);
 }
 
 // headless thread dumps go to their own file: appending to console_mp.log while the process lives would be
@@ -228,13 +196,31 @@ static void Sys_HeadlessDie(unsigned int exitCode, const char *what)
     TerminateProcess(GetCurrentProcess(), exitCode);
 }
 
+#if !defined(_WIN32) && defined(__GLIBC__)
+#include <execinfo.h>
+
+static void Sys_LogPosixBacktrace()
+{
+    void *frames[64];
+    const int count = backtrace(frames, 64);
+    char **names = backtrace_symbols(frames, count);
+    for (int i = 0; names && i < count; ++i)
+        Sys_HeadlessEmergencyLog("BO1_HEADLESS FRAME %d: %s\n", i, names[i]);
+    free(names);
+}
+#endif
+
 // headless: an assert has no debugger or message box to report to; log its text before it breaks (assertive.cpp)
 // x6c38: every run logs it (a normal launch's assert breaks into the unhandled exception filter without its text)
 void __cdecl Sys_HeadlessLogAssert(const char *filename, int line, const char *message)
 {
     Sys_HeadlessEmergencyLog("BO1_HEADLESS ASSERT: %s(%d): %s\n", filename, line, message);
+#if !defined(_WIN32) && defined(__GLIBC__)
+    Sys_LogPosixBacktrace();
+#endif
 }
 
+#if defined(_WIN32)
 // headless: record where a crash happened, then let WER (no UI, see WinMain) write Application Error 1000 and end it
 static LONG __stdcall Sys_HeadlessExceptionFilter(_EXCEPTION_POINTERS *info)
 {
@@ -516,6 +502,50 @@ static DWORD __stdcall Sys_HeadlessThreadDumpThread(void *)
     Sys_HeadlessDumpThreads(2);
     return 0;
 }
+#else // !_WIN32
+// POSIX: a fatal signal logs the same BO1_HEADLESS CRASH / STACK lines (symbolized by the C library's backtrace),
+// then ends the process with headless.ps1's crash exit code 12. Thread dumps need ptrace and are Windows-only here.
+#include <signal.h>
+static unsigned int s_threadDumpMs;
+static DWORD s_mainThreadId;
+
+static void Sys_HeadlessDumpThreads(int pass)
+{
+    Sys_HeadlessThreadLog("BO1_HEADLESS THREADDUMP %d at %u ms: not available on this platform\n", pass, Sys_Milliseconds());
+}
+
+static void Sys_PosixCrashHandler(int sig, siginfo_t *info, void *)
+{
+    Sys_HeadlessEmergencyLog("BO1_HEADLESS CRASH: signal %d at %p, thread %u\n", sig, info ? info->si_addr : nullptr,
+                             (unsigned int)GetCurrentThreadId());
+#if defined(__GLIBC__)
+    Sys_LogPosixBacktrace();
+#endif
+    _exit(12);
+}
+
+static void Sys_PosixInstallCrashHandler()
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = Sys_PosixCrashHandler;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGBUS, &sa, nullptr);
+    sigaction(SIGILL, &sa, nullptr);
+    sigaction(SIGFPE, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+    signal(SIGPIPE, SIG_IGN); // a closed socket reports an error instead of ending the process
+}
+
+static DWORD __stdcall Sys_HeadlessThreadDumpThread(void *)
+{
+    Sleep(s_threadDumpMs);
+    Sys_HeadlessDumpThreads(1);
+    return 0;
+}
+#endif // _WIN32
 
 // k1: headless client hitch evidence - '+set bo1_hitchwatch <ms>' (command line, headless only): while the main
 // thread is inside one watched client frame (CG_DrawActiveFrame, see G_SP_MeasureClientCgBegin) for longer than <ms>,
@@ -529,32 +559,32 @@ unsigned int __cdecl Sys_FramePerfHitchMs()
 {
     return s_framePerfMs;
 }
-static volatile LONG s_hitchFrameSeq; // odd while the main thread is inside a watched frame
-static volatile DWORD s_hitchFrameStart;
+static std::atomic<unsigned int> s_hitchFrameSeq; // odd while the main thread is inside a watched frame
+static std::atomic<DWORD> s_hitchFrameStart;
 
 unsigned int __cdecl Sys_HitchWatchBegin()
 {
     if (!s_hitchWatchMs)
         return 0;
     s_hitchFrameStart = GetTickCount();
-    return (unsigned int)(InterlockedIncrement(&s_hitchFrameSeq) + 1) / 2;
+    return (++s_hitchFrameSeq / 2) + 1;
 }
 
 void __cdecl Sys_HitchWatchEnd()
 {
     if (s_hitchWatchMs && (s_hitchFrameSeq & 1))
-        InterlockedIncrement(&s_hitchFrameSeq);
+        ++s_hitchFrameSeq;
 }
 
 static DWORD __stdcall Sys_HitchWatchThread(void *)
 {
-    LONG dumpedSeq = -1;
+    unsigned int dumpedSeq = 0;
     int dumps = 0;
     int total = 0;
     while (total < 240)
     {
         Sleep(10);
-        const LONG seq = s_hitchFrameSeq;
+        const unsigned int seq = s_hitchFrameSeq;
         if (!(seq & 1))
             continue;
         if (seq != dumpedSeq)
@@ -565,9 +595,10 @@ static DWORD __stdcall Sys_HitchWatchThread(void *)
         dumpedSeq = seq;
         ++dumps;
         ++total;
-        Sys_HeadlessThreadLog("BO1_HEADLESS HITCH frame %u age %u ms dump %d\n", (unsigned int)(seq + 1) / 2, (unsigned int)age, dumps);
+        const unsigned int frameNumber = (seq / 2) + 1;
+        Sys_HeadlessThreadLog("BO1_HEADLESS HITCH frame %u age %u ms dump %d\n", frameNumber, (unsigned int)age, dumps);
         Sys_HeadlessDumpThreads(total);
-        Sys_HeadlessThreadLog("BO1_HEADLESS HITCH frame %u still_inside %d\n", (unsigned int)(seq + 1) / 2, seq == s_hitchFrameSeq ? 1 : 0);
+        Sys_HeadlessThreadLog("BO1_HEADLESS HITCH frame %u still_inside %d\n", frameNumber, seq == s_hitchFrameSeq ? 1 : 0);
     }
     return 0;
 }
@@ -730,6 +761,18 @@ static void Sys_HeadlessMenuDump()
                 item->window.dynamicFlags[0],
                 (item->type == 0 || item->type == 1) && item->typeData.textDef && item->typeData.textDef->text
                     ? item->typeData.textDef->text : "");
+            Com_Printf(16, "bo1_menudump: %s/%d look align %d/%d fore %g %g %g %g back %g %g %g %g border %d %g\n",
+                menu->window.name, i, item->window.rect.horzAlign, item->window.rect.vertAlign, item->window.foreColor[0],
+                item->window.foreColor[1], item->window.foreColor[2], item->window.foreColor[3], item->window.backColor[0],
+                item->window.backColor[1], item->window.backColor[2], item->window.backColor[3], item->window.border,
+                item->window.borderSize);
+            if ((item->type == 1 || item->type == 3) && item->typeData.textDef)
+            {
+                const textDef_s *t = item->typeData.textDef;
+                Com_Printf(16, "bo1_menudump: %s/%d textdef font %d align %d alignx %g aligny %g scale %g style %d text '%s' exp %d\n",
+                    menu->window.name, i, t->fontEnum, t->textAlignMode, t->textalignx, t->textaligny, t->textscale,
+                    t->textStyle, t->text ? t->text : "", t->textExpData != 0);
+            }
             if (item->visibleExp.filename)
                 Com_Printf(16, "bo1_menudump: %s/%d visible: %s\n", menu->window.name, i, Sys_HeadlessExpToString(&item->visibleExp));
             if (item->forecolorAExp.filename)
@@ -1170,7 +1213,7 @@ void __cdecl Sys_HeadlessLevelNotify(const char *name)
             *c = ' ';
     char want[64] = {};
     int count = 1, delay = 0;
-    if (sscanf_s(spec, "%63s %d %d", want, (unsigned int)sizeof(want), &count, &delay) < 1
+    if (sscanf(spec, "%63s %d %d", want, &count, &delay) < 1
         || strcmp(name, want))
         return;
     if (++s_quitNotifySeen < count)
@@ -1393,14 +1436,20 @@ void    Sys_Error(char *error, ...)
 {
     char string[4100]; // [esp+20h] [ebp-1008h] BYREF
     va_list va; // [esp+1034h] [ebp+Ch] BYREF
-    MSG Msg;
 
     va_start(va, error);
+    vsnprintf(string, sizeof(string), error, va);
+    va_end(va);
+#if !defined(_WIN32)
+    Sys_HeadlessEmergencyLog("BO1Zombies: %s\n", string);
+    _exit(EXIT_FAILURE);
+#else
+    MSG Msg;
+
     Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
     Com_PrintStackTrace();
     com_errorEntered = 1;
     Sys_SuspendOtherThreads();
-    _vsnprintf(string, 0x1000u, error, va);
 
     // zombies: headless ends here - no error console, no message box, and no FixWindowsDesktop (it resets the
     // display mode and the desktop gamma ramp)
@@ -1442,6 +1491,7 @@ void    Sys_Error(char *error, ...)
     }
     //BLOPS_NULLSUB();
     exit(0);
+#endif
 }
 
 void __cdecl    Sys_Quit()
@@ -1501,36 +1551,6 @@ void __cdecl Sys_Print(char *msg)
     Conbuf_AppendTextInMainThread(msg);
 }
 
-char *__cdecl Sys_GetClipboardData()
-{
-    SIZE_T v0; // eax
-    SIZE_T v1; // eax
-    HANDLE hClipboardData; // [esp+0h] [ebp-Ch]
-    char *data; // [esp+4h] [ebp-8h]
-    char *cliptext; // [esp+8h] [ebp-4h]
-
-    data = 0;
-    if ( OpenClipboard(0) )
-    {
-        hClipboardData = GetClipboardData(1u);
-        if ( hClipboardData )
-        {
-            cliptext = (char *)GlobalLock(hClipboardData);
-            if ( cliptext )
-            {
-                v0 = GlobalSize(hClipboardData);
-                data = (char *)Z_Malloc(v0 + 1, "Sys_GetClipboardData", 11);
-                v1 = GlobalSize(hClipboardData);
-                I_strncpyz(data, cliptext, v1);
-                GlobalUnlock(hClipboardData);
-                strtok(data, "\n\r\b");
-            }
-        }
-        CloseClipboard();
-    }
-    return data;
-}
-
 void __cdecl Sys_QueEvent(unsigned int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr)
 {
     sysEvent_t *ev; // [esp+0h] [ebp-4h]
@@ -1585,7 +1605,7 @@ void __cdecl Sys_LoadingKeepAlive()
     while ( v1.evType );
 }
 
-sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
+static sysEvent_t *Win_DequeueEvent(sysEvent_t *result)
 {
     int v2; // [esp+0h] [ebp-50h]
     char *b; // [esp+10h] [ebp-40h]
@@ -1619,9 +1639,10 @@ sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
         s = Sys_ConsoleInput();
         if ( s )
         {
-            v2 = strlen(s);
+            // The console readers return a line from a fixed-size buffer.
+            v2 = static_cast<int>(strlen(s));
             b = (char *)Com_AllocEvent(v2 + 1);
-            I_strncpyz(b, s, v2);
+            I_strncpyz(b, s, v2 + 1); // the size includes the terminator; v2 alone dropped the last character
             Sys_QueEvent(0, SE_CONSOLE, 0, 0, v2 + 1, b);
         }
         if ( eventHead <= eventTail )
@@ -1644,6 +1665,25 @@ sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
         *result = ev;
         return result;
     }
+}
+
+sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
+{
+#if defined(BO1_POSIX_SDL)
+    // Asset waits can run on worker threads. The main thread owns input and
+    // must consume the activation event in queue order with keyboard events.
+    if (!Sys_IsMainThread())
+    {
+        *result = {};
+        result->evTime = Sys_Milliseconds();
+        return result;
+    }
+    while (Win_DequeueEvent(result)->evType == SE_WINDOW_ACTIVATE)
+        VID_AppActivate(result->evValue, result->evValue2);
+    return result;
+#else
+    return Win_DequeueEvent(result);
+#endif
 }
 
 sysEvent_t *__cdecl Sys_GetEvent(sysEvent_t *result)
@@ -1684,6 +1724,49 @@ void __cdecl Sys_MjpegClose()
     mjpeg_close();
 }
 
+// zombies: headless evidence - 'bo1_view <x> <y> <z> <pitch> <yaw>' teleports the local player and turns its view
+// through the local server (TeleportPlayer), for camera sweeps at chosen spots; the headless client has no mouse.
+void __cdecl TeleportPlayer(gentity_s *player, float *origin, float *angles);
+static void Sys_HeadlessView_f()
+{
+    if (Cmd_Argc() < 6 || !g_entities[0].client)
+    {
+        Com_Printf(16, "bo1_view: usage bo1_view <x> <y> <z> <pitch> <yaw> (needs a running local server)\n");
+        return;
+    }
+    float origin[3] = { (float)atof(Cmd_Argv(1)), (float)atof(Cmd_Argv(2)), (float)atof(Cmd_Argv(3)) };
+    float angles[3] = { (float)atof(Cmd_Argv(4)), (float)atof(Cmd_Argv(5)), 0.0f };
+    TeleportPlayer(&g_entities[0], origin, angles);
+    Com_Printf(16, "bo1_view: %g %g %g / %g %g\n", origin[0], origin[1], origin[2], angles[0], angles[1]);
+}
+cmd_function_s Sys_HeadlessView_f_VAR;
+
+// 'bo1_ents' lists the server's actors and script models with their animation state (test evidence)
+static void Sys_HeadlessEnts_f()
+{
+    for (int i = 0; i < level.num_entities; ++i)
+    {
+        gentity_s *ent = &g_entities[i];
+        if (!ent->r.inuse)
+            continue;
+        const unsigned int modelName = ent->model && ent->s.eType == ET_SCRIPTMOVER ? G_ModelName(ent->model) : 0;
+        Com_Printf(16, "bo1_ents: %d type %d class %u '%s' model '%s' at %g %g %g\n", i, ent->s.eType, ent->classname,
+                   ent->s.eType == ET_SCRIPTMOVER && ent->classname ? SL_ConvertToString(ent->classname, SCRIPTINSTANCE_SERVER) : "",
+                   modelName ? SL_ConvertToString(modelName, SCRIPTINSTANCE_SERVER) : "", ent->r.currentOrigin[0], ent->r.currentOrigin[1],
+                   ent->r.currentOrigin[2]);
+        if (ent->s.eType == ET_ACTOR)
+        {
+            bgs_t *const saved = bgs; // XAnimDisplay picks the script instance from bgs
+            bgs = &level_bgs;
+            SV_DObjDisplayAnim(ent, "bo1_ents:   ");
+            bgs = saved;
+        }
+    }
+}
+cmd_function_s Sys_HeadlessEnts_f_VAR;
+void R_DebugWorldSurfaceStats(); // r_add_bsp.cpp
+cmd_function_s R_DebugWorldSurfaceStats_VAR;
+
 cmd_function_s Sys_In_Restart_f_VAR;
 cmd_function_s Sys_Net_Restart_f_VAR;
 cmd_function_s Sys_Mjpeg_VAR;
@@ -1721,8 +1804,10 @@ static void Sys_HeadlessMenuAction_f()
     Item_Action(0, dc, menu->items[index]);
 }
 
-// 'bo1_itemkey <menu> <item index> <keynum>' hands one key press to that item's own key handler (Item_HandleKey:
+// 'bo1_itemkey <menu> <item index> <keynum> [hold]' hands one key press to that item's own key handler (Item_HandleKey:
 // a multi / slider / yes-no item changes its dvar the way the focused item does for that key), then logs the dvar.
+// With 'hold' the key is left down: a mouse button then keeps the item captured (a slider drag), so the capture
+// callback runs from Menu_PaintAll every frame until the next key reaches the item.
 static void Sys_HeadlessItemKey_f()
 {
     if (Cmd_Argc() < 4)
@@ -1746,7 +1831,11 @@ static void Sys_HeadlessItemKey_f()
         item->window.rect.y + item->window.rect.h * 0.5f);
     Com_Printf(16, "bo1_itemkey: focus %d\n", focused);
     const int handled = Item_HandleKey(0, dc, item, key, 1);
-    Item_HandleKey(0, dc, item, key, 0);
+    const bool hold = Cmd_Argc() > 4 && !I_stricmp(Cmd_Argv(4), "hold");
+    if (!hold)
+        Item_HandleKey(0, dc, item, key, 0);
+    extern void(__cdecl *captureFunc)(int, UiContext *, void *);
+    Com_Printf(16, "bo1_itemkey: cursor %.1f %.1f capture %s\n", dc->cursor.x, dc->cursor.y, captureFunc ? "active" : "none");
     Com_Printf(16, "bo1_itemkey: %s item %d key %d handled %d dvar '%s' '%s' -> '%s'\n", Cmd_Argv(1), index, key,
         handled, item->dvar ? item->dvar : "", beforeCopy, item->dvar ? Dvar_GetVariantString(item->dvar) : "");
 }
@@ -1759,6 +1848,7 @@ static void Sys_HeadlessItemKey_f()
 //   'bo1_uimouse look <dx> <dy>' - a relative motion (what turns the view when CL_MouseEvent does not give it to the UI);
 //   'bo1_uimouse key <keynum>' - a key down + up queued like MainWndProc queues a key (Sys_QueEvent -> CL_KeyEvent);
 //   'bo1_uimouse state' - prints the cursor and the focused menu / item.
+//   'bo1_uimouse movearrow <menu> <index> left|right' - onto a focused choice row's left or right arrow.
 static void Sys_HeadlessUiMouseState(const char *what)
 {
     UiContext *dc = &UI_GetInfo(0)->uiDC;
@@ -1802,6 +1892,70 @@ static void Sys_HeadlessUiMouse_f()
         const float x0 = ScrPlace_ApplyX(scrPlace, 0.0f, 4), y0 = ScrPlace_ApplyY(scrPlace, 0.0f, 4);
         vx = (placed.x + placed.w * 0.5f - x0) / (ScrPlace_ApplyX(scrPlace, 1.0f, 4) - x0);
         vy = (placed.y + placed.h * 0.5f - y0) / (ScrPlace_ApplyY(scrPlace, 1.0f, 4) - y0);
+        move = true;
+    }
+    // 'movearrow <menu> <index> left|right': onto the left or right arrow a focused choice row draws beside its value
+    // (Item_Text_Paint drawArrows: arrowSize = text height, left arrow at textRect.x - arrowSize, right at the text end)
+    else if (!strcmp(op, "movearrow") && Cmd_Argc() >= 5)
+    {
+        UiContext *dc = &UI_GetInfo(0)->uiDC;
+        menuDef_t *menu = Menus_FindByName(dc, Cmd_Argv(2));
+        const int index = atoi(Cmd_Argv(3));
+        itemDef_s *item = menu && index >= 0 && index < menu->itemCount ? menu->items[index] : 0;
+        if (!item || (item->type != 10 && item->type != 11) || !item->typeData.textDef)
+        {
+            Com_Printf(16, "bo1_uimouse: no choice row %d in menu '%s'\n", index, Cmd_Argv(2));
+            return;
+        }
+        const rectDef_s &text = item->typeData.textDef->textRect[0];
+        const float size = text.h > 0.0f ? text.h : 10.0f;
+        rectDef_s arrow{};
+        arrow.x = strcmp(Cmd_Argv(4), "left") ? text.x + text.w + size * 0.5f : text.x - size * 0.5f;
+        arrow.y = text.y - size * 0.5f;
+        const ScreenPlacement *scrPlace = &scrPlaceView[dc->contextIndex];
+        ScrPlace_ApplyRect(scrPlace, &arrow.x, &arrow.y, &arrow.w, &arrow.h, item->window.rect.horzAlign,
+            item->window.rect.vertAlign);
+        const float x0 = ScrPlace_ApplyX(scrPlace, 0.0f, 4), y0 = ScrPlace_ApplyY(scrPlace, 0.0f, 4);
+        vx = (arrow.x - x0) / (ScrPlace_ApplyX(scrPlace, 1.0f, 4) - x0);
+        vy = (arrow.y - y0) / (ScrPlace_ApplyY(scrPlace, 1.0f, 4) - y0);
+        move = true;
+    }
+    // 'moveslider <menu> <index> [fraction]': onto that slider's thumb (where a mouse-1 press starts a drag), found with
+    // the game's own hit test (Item_Slider_OverSlider); fraction 0..1 picks a point along the first row it hits.
+    else if (!strcmp(op, "moveslider") && Cmd_Argc() >= 4)
+    {
+        UiContext *dc = &UI_GetInfo(0)->uiDC;
+        menuDef_t *menu = Menus_FindByName(dc, Cmd_Argv(2));
+        const int index = atoi(Cmd_Argv(3));
+        const float fraction = Cmd_Argc() >= 5 ? atof(Cmd_Argv(4)) : 0.5f;
+        if (!menu || index < 0 || index >= menu->itemCount || menu->items[index]->type != 8)
+        {
+            Com_Printf(16, "bo1_uimouse: no slider %d in menu '%s'\n", index, Cmd_Argv(2));
+            return;
+        }
+        itemDef_s *item = menu->items[index];
+        // the thumb's extent on screen (pixel rounding moves the cursor a little, so aim at the middle, not an edge)
+        float lo = -1.0f, hi = -1.0f, top = -1.0f, bottom = -1.0f;
+        for (float y = 0.0f; y <= 480.0f; y += 0.5f)
+            for (float x = 0.0f; x <= 640.0f; x += 0.5f)
+                if (Item_Slider_OverSlider(dc->contextIndex, item, x, y) & 0x400)
+                {
+                    if (lo < 0.0f || x < lo)
+                        lo = x;
+                    hi = x > hi ? x : hi;
+                    if (top < 0.0f)
+                        top = y;
+                    bottom = y;
+                }
+        const float rowY = (top + bottom) * 0.5f;
+        if (lo < 0.0f)
+        {
+            Com_Printf(16, "bo1_uimouse: slider %d in menu '%s' has no thumb on screen\n", index, Cmd_Argv(2));
+            return;
+        }
+        vx = lo + (hi - lo) * fraction;
+        vy = rowY;
+        Com_Printf(16, "bo1_uimouse: slider thumb x %.1f..%.1f y %.1f\n", lo, hi, rowY);
         move = true;
     }
     if (move)
@@ -1859,6 +2013,42 @@ static void Sys_HeadlessUiMouse_f()
     Sys_HeadlessUiMouseState(op);
 }
 
+// 'bo1_key <keynum>' queues a key down + up as the window's events do, so it is handled outside the command buffer
+// (a menu script that runs commands itself, like "Default System Settings", only works from there)
+static void Sys_HeadlessKey_f()
+{
+    if (Cmd_Argc() < 2)
+        return;
+    const int key = atoi(Cmd_Argv(1));
+    Sys_QueEvent(0, SE_KEY, key, 1, 0, nullptr);
+    Sys_QueEvent(0, SE_KEY, key, 0, 0, nullptr);
+}
+
+// 'bo1_console <line>' types a line into the console and presses Enter, as a player does
+static void Sys_HeadlessConsole_f()
+{
+    char line[256] = {};
+    for (int i = 1; i < Cmd_Argc(); ++i)
+    {
+        if (i > 1)
+            I_strncat(line, sizeof(line), " ");
+        I_strncat(line, sizeof(line), Cmd_Argv(i));
+    }
+    I_strncpyz(g_consoleField.buffer, line, sizeof(g_consoleField.buffer));
+    Console_Key(0, K_ENTER);
+}
+
+// 'bo1_menustate' logs the open menu stack and dumps the menus named by bo1_menudump
+static void Sys_HeadlessMenuState_f()
+{
+    const UiContext *dc = &UI_GetInfo(0)->uiDC;
+    for (int m = 0; m < dc->openMenuCount; ++m)
+        Com_Printf(16, "bo1_menustate: open menu %d '%s'\n", m, dc->menuStack[m].menu->window.name);
+    Com_Printf(16, "bo1_menustate: catchers 0x%x, top '%s'\n", clientUIActives[0].keyCatchers,
+        UI_GetTopActiveMenuName(0) ? UI_GetTopActiveMenuName(0) : "");
+    Sys_HeadlessMenuDump();
+}
+
 // zombies L5: 'bo1_wmclose' posts WM_CLOSE to the game window (what the window's close button, Alt+F4 or the taskbar's
 // "Close window" send), so a headless client can test closing through MainWndProc. The window is on the private desktop.
 static void Sys_HeadlessWmClose_f()
@@ -1869,6 +2059,9 @@ static void Sys_HeadlessWmClose_f()
 }
 
 static cmd_function_s Sys_HeadlessWmClose_f_VAR;
+static cmd_function_s Sys_HeadlessMenuState_f_VAR;
+static cmd_function_s Sys_HeadlessConsole_f_VAR;
+static cmd_function_s Sys_HeadlessKey_f_VAR;
 static cmd_function_s Sys_HeadlessUiMouse_f_VAR;
 static cmd_function_s Sys_HeadlessUiKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuAction_f_VAR;
@@ -1892,14 +2085,22 @@ void __cdecl Sys_Init()
     bo1_menusweep_stepms = _Dvar_RegisterInt("bo1_menusweep_stepms", 150, 1, 60000, 0, "x6c35: headless client - real ms between bo1_menusweep steps");
     bo1_menusweep_shotms = _Dvar_RegisterInt("bo1_menusweep_shotms", 0, 0, 60000, 0, "x6c35: headless client - ms each bo1_menusweep entry is open before its screenshot (0 = none)");
     bo1_clientCommands = _Dvar_RegisterString("bo1_clientCommands", "", 0, "Headless client commands at real ms after CA_ACTIVE (1000:+scores;2000:screenshotJpeg scores)");
-    if (Sys_IsHeadlessClient())
+    // '+set bo1_uidrive 1' offers the same menu-driving commands in a windowed run (scripted display tests)
+    const dvar_t *uidrive = _Dvar_RegisterBool("bo1_uidrive", false, 0, "test: register the bo1_ui* menu commands");
+    if (Sys_IsHeadlessClient() || uidrive->current.enabled)
     {
+        Cmd_AddCommandInternal("bo1_menustate", Sys_HeadlessMenuState_f, &Sys_HeadlessMenuState_f_VAR);
+        Cmd_AddCommandInternal("bo1_console", Sys_HeadlessConsole_f, &Sys_HeadlessConsole_f_VAR);
+        Cmd_AddCommandInternal("bo1_key", Sys_HeadlessKey_f, &Sys_HeadlessKey_f_VAR);
         Cmd_AddCommandInternal("bo1_uikey", Sys_HeadlessUiKey_f, &Sys_HeadlessUiKey_f_VAR);
         Cmd_AddCommandInternal("bo1_menuaction", Sys_HeadlessMenuAction_f, &Sys_HeadlessMenuAction_f_VAR);
         Cmd_AddCommandInternal("bo1_itemkey", Sys_HeadlessItemKey_f, &Sys_HeadlessItemKey_f_VAR);
         Cmd_AddCommandInternal("bo1_menusweep", Sys_HeadlessMenuSweep_f, &Sys_HeadlessMenuSweep_f_VAR);
         Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
         Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
+        Cmd_AddCommandInternal("bo1_view", Sys_HeadlessView_f, &Sys_HeadlessView_f_VAR);
+        Cmd_AddCommandInternal("bo1_ents", Sys_HeadlessEnts_f, &Sys_HeadlessEnts_f_VAR);
+        Cmd_AddCommandInternal("bo1_worldstats", R_DebugWorldSurfaceStats, &R_DebugWorldSurfaceStats_VAR);
     }
     Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
     Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);
@@ -1958,6 +2159,7 @@ void __cdecl Sys_Net_Restart_f()
     NET_Restart();
 }
 
+#if defined(_WIN32)
 int __cdecl Sys_CheckCrashOrRerun()
 {
 #ifdef BO1_PURE
@@ -2013,6 +2215,7 @@ int __cdecl Sys_CheckCrashOrRerun()
     return 1; // disable "do you wanna restart in safe mode?" prompt
 #endif
 }
+#endif
 
 void    Sys_NoFreeFilesError()
 {
@@ -2036,6 +2239,7 @@ void    Sys_NoFreeFilesError()
     exit(-1);
 }
 
+#if defined(_WIN32)
 int __cdecl Sys_IsGameProcess(unsigned int id)
 {
     //tagMODULEENTRY32 me; // [esp+0h] [ebp-350h] BYREF
@@ -2077,6 +2281,7 @@ LABEL_15:
     CloseHandle(snapshot);
     return isGame;
 }
+#endif
 
 void __cdecl Sys_NormalExit()
 {
@@ -2084,6 +2289,7 @@ void __cdecl Sys_NormalExit()
 }
 
 char g_ExceptionStr[32768];
+#if defined(_WIN32)
 int __cdecl PrivateUnhandledExceptionFilter(_EXCEPTION_POINTERS *ExceptionInfo)
 {
     char *v2; // eax
@@ -2236,10 +2442,11 @@ int __cdecl PrivateUnhandledExceptionFilter(_EXCEPTION_POINTERS *ExceptionInfo)
     Com_Error(ERR_FATAL, v2);
     return 1;
 }
+#endif
 
 char sys_cmdline[1024];
 char g_open_automate_benchmark[260];
-int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *lpCmdLine, int nCmdShow)
+static int Sys_Main(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *lpCmdLine)
 {
     char *v5; // eax
     //jpeg_decompress_struct *SCRIPT_DEBUGGER_SMOKE_TEST_SUCCESS_EXIT_CODE; // [esp+0h] [ebp-4h]
@@ -2247,6 +2454,7 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     // zombies: decide headless first, before anything can open a window
     s_headless = Sys_CmdlineIntValue(lpCmdLine, "bo1_headless") != 0;
     s_headlessClient = s_headless && Sys_CmdlineIntValue(lpCmdLine, "bo1_headless_client") != 0;
+#if defined(_WIN32)
     if ( s_headless )
     {
         typedef HRESULT(__stdcall *WerSetFlags_t)(DWORD);
@@ -2267,9 +2475,11 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
         if ( immDisableIme )
             immDisableIme((DWORD)-1);
     }
+#endif
     if ( !StartingDedicatedServer(lpCmdLine) && !s_headless && CheckRemoteSession() )
         return 0;
     g_allowMature = 1;
+#if defined(_WIN32)
     if ( I_stristr(lpCmdLine, "minidump") || !I_stristr(lpCmdLine, "nodump") )
         Sys_StartMiniDump(1);
     else
@@ -2278,6 +2488,9 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
         SetUnhandledExceptionFilter(Sys_HeadlessExceptionFilter);
     else // x6c38: a normal launch logs the crash too, then runs the filter set above
         s_prevExceptionFilter = SetUnhandledExceptionFilter(Sys_LoggingExceptionFilter);
+#else
+    Sys_PosixInstallCrashHandler();
+#endif
     s_mainThreadId = GetCurrentThreadId();
     {
         // zombies: Sys_HeadlessEmergencyLog's surviving copy, cleared at the start of every run (x6c38: not only headless)
@@ -2370,8 +2583,10 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
                 I_strncat(sys_cmdline, 1024, g_open_automate_benchmark);
             }
             Win_RegisterClass();
+#if defined(_WIN32)
             if ( !s_headless ) // zombies: headless keeps its error mode (set above)
                 SetErrorMode(1u);
+#endif
             Sys_Milliseconds();
             //BLOPS_NULLSUB(SCRIPT_DEBUGGER_SMOKE_TEST_SUCCESS_EXIT_CODE);
             tlPrintf("Hello from the wonderful world of TL\n"); // fuck you
@@ -2435,6 +2650,59 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     return 0;
 }
 
+#if defined(_WIN32)
+int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *lpCmdLine, int nCmdShow)
+{
+    return Sys_Main(hInstance, hPrevInstance, lpCmdLine);
+}
+#else
+#include <win32/win_common.h>
+// POSIX entry: the command line is rebuilt the way Windows hands it to WinMain (arguments after the program name,
+// space separated, arguments with spaces quoted), so Com_ParseCommandLine sees the same text on every OS.
+int main(int argc, char **argv)
+{
+    // Only the zombies boot is forced: video settings such as full screen come from the saved configuration.
+    char cmdline[sizeof(sys_cmdline)] = "+set bo1_zombies 1";
+    size_t len = strlen(cmdline);
+    for (int a = 1; a < argc; ++a)
+    {
+        const bool quote = argv[a][0] == '\0' || strpbrk(argv[a], " \t") != nullptr;
+        const int written = snprintf(cmdline + len, sizeof(cmdline) - len, quote ? " \"%s\"" : " %s", argv[a]);
+        if ( written < 0 || static_cast<size_t>(written) >= sizeof(cmdline) - len )
+        {
+            fprintf(stderr, "BO1Zombies: command line exceeds %zu bytes\n", sizeof(cmdline) - 1);
+            return EXIT_FAILURE;
+        }
+        len += static_cast<size_t>(written);
+    }
+    Sys_PlatSetExecutablePath(argv[0]);
+    // Localization and some assets are opened relative to the game directory.
+    const char *install = Sys_DefaultInstallPath();
+    if ( !install || !*install || chdir(install) != 0 )
+    {
+        fprintf(stderr, "BO1Zombies: cannot open game data directory '%s'\n", install ? install : "");
+        return EXIT_FAILURE;
+    }
+    if ( GetFileAttributesA("main") == INVALID_FILE_ATTRIBUTES
+        || GetFileAttributesA("zone\\common\\code_pre_gfx_mp.ff") == INVALID_FILE_ATTRIBUTES
+        || access("localization.txt", R_OK) != 0 )
+    {
+        fprintf(stderr, "BO1Zombies: game data is incomplete in '%s'. Expected main/, zone/, and localization.txt.\n"
+                        "Run ./run.sh linux to stage the data, or set BO1_GAME_DIR to your Black Ops data directory.\n", install);
+        return EXIT_FAILURE;
+    }
+    return Sys_Main(nullptr, nullptr, cmdline);
+}
+#endif
+
+#if !defined(_WIN32)
+// POSIX: no semaphore file / crash-rerun prompt, no window class, no Remote Desktop check
+int __cdecl Sys_CheckCrashOrRerun() { return 1; }
+int Sys_GetSemaphoreFileName() { return 0; }
+void Win_RegisterClass() {}
+char __cdecl CheckRemoteSession() { return 0; }
+#endif
+
 void Sys_FindInfo()
 {
     sys_info.logicalCpuCount = Sys_GetCpuCount();
@@ -2446,6 +2714,7 @@ void Sys_FindInfo()
     Sys_SetAutoConfigureGHz(&sys_info);
 }
 
+#if defined(_WIN32)
 int Sys_GetSemaphoreFileName()
 {
     char *i; // [esp+0h] [ebp-118h]
@@ -2468,7 +2737,9 @@ int Sys_GetSemaphoreFileName()
     }
     return sprintf(sys_processSemaphoreFile, "__%s", moduleName);
 }
+#endif
 
+#if defined(_WIN32)
 void Win_RegisterClass()
 {
     tagWNDCLASSEXA wce; // [esp+0h] [ebp-30h] BYREF
@@ -2484,6 +2755,7 @@ void Win_RegisterClass()
     if ( !RegisterClassExA(&wce) )
         Com_Error(ERR_FATAL, "EXE_ERR_COULDNT_REGISTER_WINDOW");
 }
+#endif
 
 void PrintWorkingDir()
 {
@@ -2493,6 +2765,7 @@ void PrintWorkingDir()
     Com_Printf(16, "Working directory: %s\n", cwd);
 }
 
+#if defined(_WIN32)
 char __cdecl CheckRemoteSession()
 {
     if ( !GetSystemMetrics(4096) )
@@ -2500,6 +2773,7 @@ char __cdecl CheckRemoteSession()
     MessageBoxA(0, "The game can not be run over a remote desktop connection.", "CoD", 0);
     return 1;
 }
+#endif
 
 bool __cdecl StartingDedicatedServer(char *cmdline)
 {

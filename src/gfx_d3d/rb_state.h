@@ -99,15 +99,7 @@ struct GfxFrameStats // sizeof=0x27C
 
 struct GfxCmdBufPrimState // sizeof=0x2BC
 {                                       // XREF: GfxCmdBufState/r
-    //$0548B6ED447A4690AAB8EE4D4B1790A5 ___u0;
-    union //$0548B6ED447A4690AAB8EE4D4B1790A5 // sizeof=0x4
-    {                                       // XREF: R_SetAndClearSceneTarget+6D/r
-        IDirect3DDevice9 *device;
-        IDirect3DDevice9 *localDevice;
-    };
-                                        // XREF: R_SetAndClearSceneTarget+6D/r
-                                        // R_SetAndClearSceneTarget+7F/r ...
-    IDirect3DIndexBuffer9 *indexBuffer; // XREF: RB_CallExecuteRenderCommands(void)+372/r
+    GfxBufferObj *indexBuffer; // XREF: RB_CallExecuteRenderCommands(void)+372/r
                                         // RB_SetInitialState(void)+1C5/r
     MaterialVertexDeclType vertDeclType;
                                         // XREF: RB_BeginSurface(Material const *,uchar)+126/w
@@ -116,7 +108,7 @@ struct GfxCmdBufPrimState // sizeof=0x2BC
     {                                       // XREF: GfxCmdBufPrimState/r
         unsigned int stride;                // XREF: RB_SetInitialState(void):loc_AC7AC9/r
         // RB_SetInitialState(void):loc_AC7B4D/r
-        IDirect3DVertexBuffer9 *vb;         // XREF: RB_SetInitialState(void):loc_AC7A71/r
+        GfxBufferObj *vb;         // XREF: RB_SetInitialState(void):loc_AC7A71/r
         // RB_SetInitialState(void):loc_AC7AF5/r
         unsigned int offset;                // XREF: RB_SetInitialState(void):loc_AC7A9D/r
         // RB_SetInitialState(void):loc_AC7B21/r
@@ -124,7 +116,7 @@ struct GfxCmdBufPrimState // sizeof=0x2BC
     //GfxCmdBufPrimState::<unnamed_type_streams> streams[3];
                                         // XREF: RB_SetInitialState(void):loc_AC7A71/r
                                         // RB_SetInitialState(void):loc_AC7A9D/r ...
-    IDirect3DVertexDeclaration9 *vertexDecl;
+    GfxVertexLayoutObj *vertexDecl;
                                         // XREF: RB_ClearVertexDecl(void)+6/r
                                         // RB_ClearVertexDecl(void):loc_AC6A5E/r
     GfxFrameStats frameStats;
@@ -161,10 +153,6 @@ struct GfxCmdBufState // sizeof=0x13D0
     // padding byte
     unsigned __int64 vertexShaderConstState[256];
     unsigned __int64 pixelShaderConstState[256];
-    unsigned __int8 alphaRef;           // XREF: RB_SetInitialState(void):loc_AC7BFD/r
-    // padding byte
-    // padding byte
-    // padding byte
     unsigned int refStateBits[2];
     unsigned int activeStateBits[2];    // XREF: RB_UpdateBackEndDvarOptions+FC/r
     const MaterialPixelShader *pixelShader;
@@ -189,10 +177,6 @@ struct GfxCmdBufState // sizeof=0x13D0
                                         // RB_BeginSurface(Material const *,uchar)+133/w ...
     unsigned __int8 origTechType;       // XREF: RB_SetTessTechnique(Material const *,uchar)+3A/r
                                         // RB_BeginSurface(Material const *,uchar)+13C/w ...
-    // padding byte
-    // padding byte
-    // padding byte
-    int stateOverride;
 };
 
 struct GfxCodeMatrices // sizeof=0x800
@@ -288,12 +272,6 @@ struct GfxCmdBufSourceState // sizeof=0x1A90
     // padding byte
     // padding byte
     unsigned int shadowableLightIndex;
-};
-
-struct GfxCmdBuf // sizeof=0x4
-{                                       // XREF: RB_FullbrightDrawCommands/r
-                                        // RB_DebugShaderDrawCommands/r ...
-    IDirect3DDevice9 *device;
 };
 
 struct GfxCmdBufContext // sizeof=0x8

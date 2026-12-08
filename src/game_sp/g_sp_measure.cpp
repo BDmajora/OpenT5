@@ -757,8 +757,8 @@ std::vector<double> s_fpIntervals;
 long long s_fpReportStart;
 unsigned int s_fpOver16, s_fpOver33, s_fpOverHitch, s_fpHitchLines;
 double s_fpTscPerMs;
-volatile long s_fpSvFrames, s_fpSvMaxUs, s_fpSvOver25; // server thread writes, main thread reads and clears
-long s_fpFirst[BO1_FIRST_KINDS], s_fpFirstPrev[BO1_FIRST_KINDS], s_fpFirstWindow[BO1_FIRST_KINDS]; // first-use counts
+volatile LONG s_fpSvFrames, s_fpSvMaxUs, s_fpSvOver25; // server thread writes, main thread reads and clears
+LONG s_fpFirst[BO1_FIRST_KINDS], s_fpFirstPrev[BO1_FIRST_KINDS], s_fpFirstWindow[BO1_FIRST_KINDS]; // first-use counts
 char s_fpFirstNames[512], s_fpFirstNamesPrev[512];
 int s_fpFirstDropped, s_fpFirstDroppedPrev;
 
@@ -780,23 +780,25 @@ void FramePerfFirstUse()
 // time is known. A frame with a long swap interval, Present or GPU time gets a BO1_RENDERFRAME line with the two
 // frames before it; every frame feeds the 5 s window totals of BO1_FRAMEPERF.
 std::string FramePerfJsonText(const char *s);
-long s_fpRenderNext = 1;
+LONG s_fpRenderNext = 1;
 std::vector<double> s_fpGpuMs;
 double s_fpPresentMax, s_fpGpuMax;
-long s_fpRcWindow[BO1_RC_KINDS];
+LONG s_fpRcWindow[BO1_RC_KINDS];
 unsigned int s_fpAvailMin = 0xFFFFFFFF, s_fpAvailMax;
 unsigned int s_fpRenderLines;
 
-std::string FramePerfRenderBrief(long f)
+std::string FramePerfRenderBrief(LONG f)
 {
+    if (f <= 0)
+        return "null";
     const BO1RenderFrame &e = g_bo1RenderRing[f % BO1_RENDER_RING];
     char item[160];
-    if (f <= 0 || e.frame != f)
+    if (e.frame != f)
         return "null";
     sprintf_s(item, "[%.1f,%.1f,%.1f,%.1f,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]", e.swapMs, e.presentMs, e.gpuMs, e.gpuEndDeltaMs,
-        e.counts[BO1_RC_TEX_CREATE], e.counts[BO1_RC_TEX_UPLOAD_KB], e.counts[BO1_RC_TEX_RELEASE],
-        e.counts[BO1_RC_STREAM_DONE], e.counts[BO1_RC_BUF_CREATE], e.counts[BO1_RC_BUF_LOCK], e.first[BO1_FIRST_PS],
-        e.first[BO1_FIRST_COMBO]);
+        long(e.counts[BO1_RC_TEX_CREATE]), long(e.counts[BO1_RC_TEX_UPLOAD_KB]), long(e.counts[BO1_RC_TEX_RELEASE]),
+        long(e.counts[BO1_RC_STREAM_DONE]), long(e.counts[BO1_RC_BUF_CREATE]), long(e.counts[BO1_RC_BUF_LOCK]),
+        long(e.first[BO1_FIRST_PS]), long(e.first[BO1_FIRST_COMBO]));
     return item;
 }
 
@@ -804,9 +806,9 @@ void FramePerfRender(unsigned int hitchMs)
 {
     for (;;)
     {
-        const long f = s_fpRenderNext;
+        const LONG f = s_fpRenderNext;
         BO1RenderFrame &e = g_bo1RenderRing[f % BO1_RENDER_RING];
-        const long have = e.frame;
+        const LONG have = e.frame;
         if (have > f || (have && have < f - BO1_RENDER_RING)) // overwritten before it was read
         {
             ++s_fpRenderNext;
@@ -838,12 +840,14 @@ void FramePerfRender(unsigned int hitchMs)
         // buf create, buf lock, buf lock KB]; prev: [swap, present, gpu, gpu_end_delta, tex create, upload KB,
         // tex release, stream done, buf create, buf lock, first ps, first combo] of frames f-1, f-2 (and next: f+1);
         // first: first uses [vs, ps, pair, pass, texture, combo] drawn in frame f
-        const long *c = e.counts;
+        const LONG *c = e.counts;
         Com_Printf(16, "BO1_RENDERFRAME {\"level_time\":%d,\"frame\":%ld,\"swap_ms\":%.1f,\"present_ms\":%.1f,\"gpu_ms\":%.1f,"
             "\"gpu_end_delta_ms\":%.1f,\"present_cpu_ms\":%.1f,\"present_proc_ms\":%.1f,\"present_main_ms\":%.1f,\"gpu_state\":%ld,\"avail_mb\":%u,\"counts\":[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld],"
             "\"threads\":\"%s\",\"first\":[%ld,%ld,%ld,%ld,%ld,%ld],\"gpu_seg\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f],\"prev\":[%s,%s],\"next\":%s}\n",
-            level.time, f, e.swapMs, e.presentMs, e.gpuMs, e.gpuEndDeltaMs, e.presentCpuMs, e.presentProcMs, e.presentMainMs, e.state, e.availMB, c[0], c[1], c[2], c[3], c[4],
-            c[5], c[6], c[7], c[8], c[9], FramePerfJsonText(e.threads).c_str(), e.first[0], e.first[1], e.first[2], e.first[3], e.first[4], e.first[5],
+            level.time, long(f), e.swapMs, e.presentMs, e.gpuMs, e.gpuEndDeltaMs, e.presentCpuMs, e.presentProcMs,
+            e.presentMainMs, long(e.state), e.availMB, long(c[0]), long(c[1]), long(c[2]), long(c[3]), long(c[4]),
+            long(c[5]), long(c[6]), long(c[7]), long(c[8]), long(c[9]), FramePerfJsonText(e.threads).c_str(),
+            long(e.first[0]), long(e.first[1]), long(e.first[2]), long(e.first[3]), long(e.first[4]), long(e.first[5]),
             e.gpuSeg[0], e.gpuSeg[1], e.gpuSeg[2], e.gpuSeg[3], e.gpuSeg[4], e.gpuSeg[5],
             e.gpuSeg[6], e.gpuSeg[7], FramePerfRenderBrief(f - 1).c_str(), FramePerfRenderBrief(f - 2).c_str(),
             FramePerfRenderBrief(f + 1).c_str());
@@ -989,10 +993,12 @@ void G_SP_FramePerfMark(int mark)
                 level.time, interval, (double)(p[FRAMEPERF_SV] - p[FRAMEPERF_BEGIN]) * toMs,
                 (double)(p[FRAMEPERF_PRE] - p[FRAMEPERF_SV]) * toMs, (double)(p[FRAMEPERF_CL] - p[FRAMEPERF_PRE]) * toMs,
                 (double)(p[FRAMEPERF_SCR] - p[FRAMEPERF_CL]) * toMs, (double)(p[FRAMEPERF_END] - p[FRAMEPERF_SCR]) * toMs,
-                (double)(now - p[FRAMEPERF_END]) * toMs, s_fpFirst[0], s_fpFirst[1], s_fpFirst[2], s_fpFirst[3], s_fpFirst[4],
-                s_fpFirstPrev[0], s_fpFirstPrev[1], s_fpFirstPrev[2], s_fpFirstPrev[3], s_fpFirstPrev[4],
+                (double)(now - p[FRAMEPERF_END]) * toMs, long(s_fpFirst[0]), long(s_fpFirst[1]), long(s_fpFirst[2]),
+                long(s_fpFirst[3]), long(s_fpFirst[4]), long(s_fpFirstPrev[0]), long(s_fpFirstPrev[1]),
+                long(s_fpFirstPrev[2]), long(s_fpFirstPrev[3]), long(s_fpFirstPrev[4]),
                 FramePerfJsonText(s_fpFirstNames).c_str(), FramePerfJsonText(s_fpFirstNamesPrev).c_str(),
-                s_fpFirstDropped + s_fpFirstDroppedPrev, s_fpFirst[BO1_FIRST_COMBO], s_fpFirstPrev[BO1_FIRST_COMBO], zones.c_str());
+                s_fpFirstDropped + s_fpFirstDroppedPrev, long(s_fpFirst[BO1_FIRST_COMBO]),
+                long(s_fpFirstPrev[BO1_FIRST_COMBO]), zones.c_str());
         }
     }
     else
@@ -1007,28 +1013,36 @@ void G_SP_FramePerfMark(int mark)
     const size_t frames = s_fpIntervals.size();
     // machine load over the window (the PC may run other work): all CPUs busy % and this process's share, in % of all CPUs
     FILETIME idleF, kernelF, userF, createdF, exitedF, pKernelF, pUserF;
-    GetSystemTimes(&idleF, &kernelF, &userF);
-    GetProcessTimes(GetCurrentProcess(), &createdF, &exitedF, &pKernelF, &pUserF);
-    auto u64 = [](const FILETIME &f) { return ((long long)f.dwHighDateTime << 32) + f.dwLowDateTime; };
-    static long long s_idle, s_total, s_proc;
-    const long long idle = u64(idleF), total = u64(kernelF) + u64(userF), proc = u64(pKernelF) + u64(pUserF);
-    const double span = s_total ? (double)(total - s_total) : 0.0;
-    const double sysBusy = span > 0.0 ? 100.0 * (1.0 - (double)(idle - s_idle) / span) : -1.0;
-    const double procPct = span > 0.0 ? 100.0 * (double)(proc - s_proc) / span : -1.0;
-    s_idle = idle;
-    s_total = total;
-    s_proc = proc;
+    double sysBusy = -1.0, procPct = -1.0;
+    if (GetSystemTimes(&idleF, &kernelF, &userF)
+        && GetProcessTimes(GetCurrentProcess(), &createdF, &exitedF, &pKernelF, &pUserF))
+    {
+        auto u64 = [](const FILETIME &f) { return (uint64_t{f.dwHighDateTime} << 32) | f.dwLowDateTime; };
+        static uint64_t s_idle, s_total, s_proc;
+        const uint64_t idle = u64(idleF), total = u64(kernelF) + u64(userF), proc = u64(pKernelF) + u64(pUserF);
+        if (s_total && total > s_total && idle >= s_idle && proc >= s_proc)
+        {
+            const double span = (double)(total - s_total);
+            sysBusy = 100.0 * (1.0 - (double)(idle - s_idle) / span);
+            procPct = 100.0 * (double)(proc - s_proc) / span;
+        }
+        s_idle = idle;
+        s_total = total;
+        s_proc = proc;
+    }
     Com_Printf(16, "BO1_FRAMEPERF {\"level_time\":%d,\"frames\":%u,\"fps\":%.1f,\"ms_p50\":%.2f,\"ms_p99\":%.2f,\"ms_max\":%.1f,"
         "\"over16\":%u,\"over33\":%u,\"hitches\":%u,\"sv_frames\":%ld,\"sv_ms_max\":%.1f,\"sv_over25\":%ld,"
         "\"sys_busy_pct\":%.0f,\"proc_pct\":%.0f,\"first\":[%ld,%ld,%ld,%ld,%ld,%ld],\"gpu_ms_p50\":%.2f,\"gpu_ms_p99\":%.2f,"
         "\"gpu_ms_max\":%.1f,\"present_ms_max\":%.1f,\"avail_mb\":[%u,%u],\"rc\":[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]}\n",
         level.time, (unsigned int)frames, frames * 1000.0 / elapsedMs, Percentile(s_fpIntervals, 0.5),
         Percentile(s_fpIntervals, 0.99), Percentile(s_fpIntervals, 1.0), s_fpOver16, s_fpOver33, s_fpOverHitch,
-        _InterlockedExchange(&s_fpSvFrames, 0), _InterlockedExchange(&s_fpSvMaxUs, 0) * 0.001, _InterlockedExchange(&s_fpSvOver25, 0),
-        sysBusy, procPct, s_fpFirstWindow[0], s_fpFirstWindow[1], s_fpFirstWindow[2], s_fpFirstWindow[3], s_fpFirstWindow[4], s_fpFirstWindow[5],
+        long(_InterlockedExchange(&s_fpSvFrames, 0)), _InterlockedExchange(&s_fpSvMaxUs, 0) * 0.001,
+        long(_InterlockedExchange(&s_fpSvOver25, 0)), sysBusy, procPct, long(s_fpFirstWindow[0]), long(s_fpFirstWindow[1]),
+        long(s_fpFirstWindow[2]), long(s_fpFirstWindow[3]), long(s_fpFirstWindow[4]), long(s_fpFirstWindow[5]),
         Percentile(s_fpGpuMs, 0.5), Percentile(s_fpGpuMs, 0.99), s_fpGpuMax, s_fpPresentMax,
-        s_fpAvailMin == 0xFFFFFFFF ? 0 : s_fpAvailMin, s_fpAvailMax, s_fpRcWindow[0], s_fpRcWindow[1], s_fpRcWindow[2],
-        s_fpRcWindow[3], s_fpRcWindow[4], s_fpRcWindow[5], s_fpRcWindow[6], s_fpRcWindow[7], s_fpRcWindow[8], s_fpRcWindow[9]);
+        s_fpAvailMin == 0xFFFFFFFF ? 0 : s_fpAvailMin, s_fpAvailMax, long(s_fpRcWindow[0]), long(s_fpRcWindow[1]),
+        long(s_fpRcWindow[2]), long(s_fpRcWindow[3]), long(s_fpRcWindow[4]), long(s_fpRcWindow[5]),
+        long(s_fpRcWindow[6]), long(s_fpRcWindow[7]), long(s_fpRcWindow[8]), long(s_fpRcWindow[9]));
     s_fpGpuMs.clear();
     s_fpGpuMax = s_fpPresentMax = 0.0;
     memset(s_fpRcWindow, 0, sizeof(s_fpRcWindow));
@@ -1060,8 +1074,8 @@ void G_SP_FramePerfServer(long long ticks)
         return;
     const double ms = (double)ticks * 1000.0 / (double)Frequency();
     _InterlockedIncrement(&s_fpSvFrames);
-    const long us = (long)(ms * 1000.0);
-    long old;
+    const LONG us = (LONG)(ms * 1000.0);
+    LONG old;
     while (us > (old = s_fpSvMaxUs) && _InterlockedCompareExchange(&s_fpSvMaxUs, us, old) != old)
         ;
     if (ms >= 25.0)

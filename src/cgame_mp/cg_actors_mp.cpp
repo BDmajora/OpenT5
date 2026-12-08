@@ -1,3 +1,4 @@
+#include <qcommon/common.h>
 #include <qcommon/actor_model_state.h>
 #include <clientscript/cscr_stringlist.h>
 #include <cgame_mp/cg_anim_commands.h>
@@ -43,7 +44,7 @@ void __cdecl CG_ActorProcessSnapshot(int localClientNum, centity_s *cent)
     if ( CL_LocalClient_IsFirstActive(localClientNum) )
     {
         if ( cent )
-            v2 = ((*((unsigned int *)cent + 201) >> 8) & 1) != 0;
+            v2 = ((cent->flagBits >> 8) & 1) != 0;
         else
             v2 = 0;
     }
@@ -54,7 +55,7 @@ void __cdecl CG_ActorProcessSnapshot(int localClientNum, centity_s *cent)
     if ( v2 && cent->currentState.u.turret.ownerNum != cent->nextState.lerp.u.turret.ownerNum )
         CScr_NotifyNum(localClientNum, cent->nextState.number, 0, cscr_const.enemy, 0);
     // zombies: SP CG_SetNextSnap (0x0053D2F0) calls 0x005D8BA0 right after CG_UpdateActorDObj (0x005F9920).
-    if ( zombiemode && zombiemode->current.enabled )
+    if ( Com_IsSPLevel() )
         CG_SP_ActorUseServerAnims(localClientNum, cent);
 }
 
@@ -128,11 +129,10 @@ static XAnimTree_s *CG_SP_GetServerAnimTree(int entnum, int eType)
     return 0;
 }
 
-// zombies: SP 0x005D8BA0 (unnamed). The brief said SP copies the server's actor anim state to the client after
-// every snapshot; the exe does that only on a listen server when ai_useServerAnims is set, or for the one entity
-// ai_useServerAnimsEntity names (defaults 0 / -1, SP 0x004A4E90). Retail SP instead replays the anim commands the
-// server stores (G_StoreAnimCommand 0x004E7D80) and sends in the snapshot (client side 0x00897660 / 0x00648830 ->
-// 0x00525AB0). The serialized snapshot replay now supplies those commands; the copy retains SP's debug gate.
+// The local front end uses the level's actor pose. Its scripted sequences
+// can start before the client has a DObj for the actor. Copy the current
+// state when the actor becomes visible and as later snapshots arrive.
+// Gameplay uses snapshot animation commands by default.
 void __cdecl CG_SP_ActorUseServerAnims(int localClientNum, centity_s *cent)
 {
     XAnimTree_s **clientTreeSlot;
@@ -148,7 +148,7 @@ void __cdecl CG_SP_ActorUseServerAnims(int localClientNum, centity_s *cent)
         return;
     if ( !CG_GetLocalClientStaticGlobals(localClientNum)->localServer )
         return;
-    if ( !ai_useServerAnims->current.enabled
+    if ( !Com_IsSPFrontEndRunning() && !ai_useServerAnims->current.enabled
         && ai_useServerAnimsEntity->current.integer != cent->nextState.number )
     {
         return;
@@ -189,7 +189,7 @@ void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t
     DObjModel_s dobjModels[32]; // [esp+130h] [ebp-100h] BYREF
     unsigned short numModels = 1;
 
-    if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+    if ( ((cent->flagBits >> 1) & 1) != 0 )
     {
         p_nextState = &cent->nextState;
         cgameGlob = CG_GetLocalClientGlobals(localClientNum);
@@ -210,7 +210,7 @@ void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t
         objExists = pDObj != 0;
         // zombies: SP CG_UpdateActorDObj (0x005F9920) takes the tree from 0x00454430, which rebuilds it for
         // es.animtreeIndex (dogs); ai is that same slot.
-        pAnimTree = zombiemode && zombiemode->current.enabled ? CG_SP_GetActorClientTree(localClientNum, cent) : ai->pXAnimTree;
+        pAnimTree = Com_IsSPLevel() ? CG_SP_GetActorClientTree(localClientNum, cent) : ai->pXAnimTree;
         model = CG_WhatModelShouldLocalPlayerSee(
                             localClientNum,
                             cgameGlob,
@@ -250,7 +250,7 @@ void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t
         dobjModels[0].boneName = 0;
         dobjModels[0].ignoreCollision = 0;
         // zombies: CG_UpdateActorDObj attachment loop (SP 0x005F9A3E..0x005F9A85).
-        if ( zombiemode && zombiemode->current.enabled )
+        if ( Com_IsSPLevel() )
         {
             const SPActorModelInfo *info = CG_SP_GetActorModels(localClientNum, ai);
             for ( int i = 0; i < 6 && info->attachModelNames[i][0]; ++i )
@@ -382,7 +382,9 @@ void __cdecl CG_SP_PlayAIFootstep(int localClientNum, centity_s *cent, int isLef
     float end[3];
     float footMatrix[4][3];
 
-    if ( !cg_scr_sp_data.playAIFootstep )
+    const bool legacy = !cg_scr_sp_data.playAIFootstep && cg_scr_sp_data.legacyAIFootstep;
+    const int callback = legacy ? cg_scr_sp_data.legacyAIFootstep : cg_scr_sp_data.playAIFootstep;
+    if (!callback)
         return;
     obj = Com_GetClientDObj(cent->nextState.number, localClientNum);
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
@@ -412,9 +414,9 @@ void __cdecl CG_SP_PlayAIFootstep(int localClientNum, centity_s *cent, int isLef
     end[2] = footMatrix[3][2] - 15.0f;
     surfType = CM_TracePointDown(start, end, 0x2820011, 0x3F00000, footMatrix[3], 0, 0);
     argCount = 5;
-    if ( isDog )
+    if (isDog || legacy)
     {
-        Scr_AddInt(1, SCRIPTINSTANCE_CLIENT);
+        Scr_AddInt(isDog, SCRIPTINSTANCE_CLIENT);
         argCount = 6;
     }
     // on_fire: the same test as the MP sibling CScr_PlayDogstepSound (burning eFlag or cent isBurning)
@@ -424,9 +426,10 @@ void __cdecl CG_SP_PlayAIFootstep(int localClientNum, centity_s *cent, int isLef
         Scr_AddInt(0, SCRIPTINSTANCE_CLIENT);
     Scr_AddString((char *)Com_SurfaceTypeToName((surfType >> 20) & 0x3F), SCRIPTINSTANCE_CLIENT);
     Scr_AddVector(footMatrix[3], SCRIPTINSTANCE_CLIENT);
-    CScr_AddEntity(cent, localClientNum);
+    if (!legacy)
+        CScr_AddEntity(cent, localClientNum);
     Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
-    t = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, cg_scr_sp_data.playAIFootstep, argCount);
+    t = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, callback, argCount - legacy);
     Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
 }
 
@@ -537,7 +540,7 @@ bool __cdecl CG_EntityNeedsScriptThread(int localClientNum, centity_s *cent)
     if ( !CL_LocalClient_IsFirstActive(localClientNum) )
         return 0;
     if ( cent )
-        return ((*((unsigned int *)cent + 201) >> 8) & 1) == 0;
+        return ((cent->flagBits >> 8) & 1) == 0;
     return 0;
 }
 

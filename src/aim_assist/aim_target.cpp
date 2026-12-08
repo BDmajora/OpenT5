@@ -138,7 +138,7 @@ void __cdecl AimTarget_ProcessEntityInternal(int localClientNum, const centity_s
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     if ( !ent && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\aim_assist\\aim_target.cpp", 902, 0, "%s", "ent") )
         __debugbreak();
-    if ( ((*((unsigned int *)ent + 201) >> 1) & 1) == 0
+    if ( ((ent->flagBits >> 1) & 1) == 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\aim_assist\\aim_target.cpp",
                     903,
@@ -227,7 +227,7 @@ bool __cdecl AimTarget_IsTargetValid(const cg_s *cgameGlob, const centity_s *tar
     {
         __debugbreak();
     }
-    if ( ((*((unsigned int *)targetEnt + 201) >> 1) & 1) == 0
+    if ( ((targetEnt->flagBits >> 1) & 1) == 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\aim_assist\\aim_target.cpp",
                     584,
@@ -464,8 +464,9 @@ void __cdecl AimTarget_GetTargetBounds(const centity_s *targetEnt, float *mins, 
         AimTarget_GetTagPos_0(targetEnt, scr_const.aim_highest_bone, highBonePos);
         //*(unsigned int *)mins = aim_target_sentient_radius->current.integer ^ _mask__NegFloat_;
         //*((unsigned int *)mins + 1) = aim_target_sentient_radius->current.integer ^ _mask__NegFloat_;
-        mins[0] = -aim_target_sentient_radius->current.integer;
-        mins[1] = -aim_target_sentient_radius->current.integer;
+        // was -current.integer: the float dvar's bits as a number; the commented originals negate the float
+        mins[0] = -aim_target_sentient_radius->current.value;
+        mins[1] = -aim_target_sentient_radius->current.value;
         mins[2] = 0.0f;
 
         maxs[0] = aim_target_sentient_radius->current.value;
@@ -792,7 +793,7 @@ void __cdecl AimTarget_UpdateClientTargets(int localClientNum)
     {
         cent = CG_GetEntity((int)localClientNum, cgameGlob->nextSnap->entities[snapEntIndex].number);
         if ( (cent->nextState.lerp.eFlags & 0x20) == 0
-            && ((*((unsigned int *)cent + 201) >> 1) & 1) != 0
+            && ((cent->flagBits >> 1) & 1) != 0
             && cgameGlob->predictedPlayerState.clientNum != cent->nextState.number )
         {
             eType = cent->nextState.eType;

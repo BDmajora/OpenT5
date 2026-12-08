@@ -2,7 +2,6 @@
 #include "r_state.h"
 #include "rb_backend.h"
 #include "rb_pixelcost.h"
-#include "r_cmdbuf.h"
 #include "r_dvars.h"
 #include "r_foliage.h"
 #include "r_state_utils.h"
@@ -23,7 +22,7 @@ void __cdecl R_DrawSpotShadowMapCallback(const void *userData, GfxCmdBufContext 
 
     R_SetRenderTarget(context, spotShadow->renderTargetId);
     if ( spotShadow->clearScreen )
-        R_ClearScreen(context.state->prim.device, 3u, shadowmapClearColor, 1.0, 0, 0);
+        R_ClearScreen(3u, shadowmapClearColor, 1.0, 0, 0);
     if ( !gfxMetrics.hasHardwareShadowmap )
         R_DrawQuadMesh(context, rgp.shadowClearMaterial, spotShadow->clearMesh);
     R_DrawSurfs(context, 0, drawList);
@@ -31,7 +30,6 @@ void __cdecl R_DrawSpotShadowMapCallback(const void *userData, GfxCmdBufContext 
 
 void __cdecl RB_SpotShadowMaps(const GfxBackEndData *data, const GfxViewInfo *viewInfo)
 {
-    GfxCmdBuf cmdBuf; // [esp+1Ch] [ebp-4h] BYREF
     int savedregs; // [esp+20h] [ebp+0h] BYREF
 
     PROF_SCOPED("RB_SpotShadowMaps");
@@ -47,14 +45,13 @@ void __cdecl RB_SpotShadowMaps(const GfxBackEndData *data, const GfxViewInfo *vi
         {
             __debugbreak();
         }
-        R_InitContext(data, &cmdBuf);
 
         PROF_SCOPED("Spot Shadow Maps");
-        R_DrawSpotShadowMapArray(viewInfo, &cmdBuf);
+        R_DrawSpotShadowMapArray(viewInfo);
     }
 }
 
-void    R_DrawSpotShadowMapArray(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void    R_DrawSpotShadowMapArray(const GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState state; // [esp+30h] [ebp-1AACh] BYREF
 
@@ -88,9 +85,7 @@ void    R_DrawSpotShadowMapArray(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
             &state,
             viewInfo,
             list,
-            &shadow->shadowViewParms,
-            cmdBuf,
-            0);
+            &shadow->shadowViewParms);
     }
 }
 

@@ -1,4 +1,12 @@
 #include "ui_main.h"
+#if !defined(_WIN32)
+#include <gfx_rhi/backend_selection.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+#endif
 #include <universal/assertive.h>
 #include <qcommon/com_clients.h>
 #include <universal/com_files.h>
@@ -51,7 +59,12 @@
 #include <game_mp/g_main_mp.h>
 #include <live/live_win.h>
 #include <stringed/stringed_hooks.h>
-static void UI_ModFov_PatchMenus(UiContext *dc); // mod: bo1_mod_fov
+static void UI_ModFov_PatchMenus(UiContext *dc);
+static void UI_ModRhi_PatchMenus(UiContext *dc); // portable build: r_rhi
+static void UI_ModConnect_PatchMenus(UiContext *dc);
+static void UI_ModZombiesMain_PatchMenus(UiContext *dc);
+static void UI_ModLiveGraphics_PatchMenus(UiContext *dc);
+static void UI_ModLoadTextMenus(int contextIndex, UiContext *dc);
 
 const dvar_t *ui_netGameType;
 const dvar_t *uiscript_debug;
@@ -125,7 +138,7 @@ const dvar_t *emblem_scroll_delay_first;
 const dvar_t *emblem_scroll_delay_rest;
 
 uiInfo_s uiInfoArray[1];
-const serverFilter_s serverFilters[1];
+const serverFilter_s serverFilters[1] = {};
 
 bool g_ingameMenusLoaded[1];
 
@@ -774,7 +787,7 @@ void __cdecl UI_Refresh(int localClientNum)
                             &uiInfo->uiDC,
                             0,
                             toastPopupMenu,
-                            (const ScreenPlacement *)0xFFFFFFFF);
+                            -1);
                         if ( (Window_GetDynamicFlags(contextIndex, &toastPopupMenu->window) & 0x42000) == 0 )
                         {
                             Window_RemoveDynamicFlags(contextIndex, &toastPopupMenu->window, 4);
@@ -790,7 +803,7 @@ void __cdecl UI_Refresh(int localClientNum)
                         &uiInfo->uiDC,
                         0,
                         toastPopupMenu,
-                        (const ScreenPlacement *)0xFFFFFFFF);
+                        -1);
                     if ( toastPopupMenu->closeSlideSpeed <= 0 || toastPopupMenu->closeSlideDirection >= 4u )
                     {
                         if ( toastPopupMenu->closeFadingTime > 0 )
@@ -829,7 +842,7 @@ void __cdecl UI_Refresh(int localClientNum)
                     &uiInfo->uiDC,
                     0,
                     toastPopupMenu,
-                    (const ScreenPlacement *)0xFFFFFFFF);
+                    -1);
             }
         }
         UI_BuildFindPlayerList();
@@ -1063,7 +1076,7 @@ int __cdecl UI_GetClientNumForPlayerListNum(int playerListIndex)
     return sharedUiInfo.playerClientNums[playerListIndex - 1];
 }
 
-void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args)
+void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, const char **args, const char *script)
 {
     int ControllerIndex; // eax
     char *v5; // eax
@@ -1106,7 +1119,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
     UiContext *dc; // [esp+193Ch] [ebp-40Ch]
     char out[1028]; // [esp+1940h] [ebp-408h] BYREF
 
-    if (String_Parse((const char **)args, out, 1024))
+    if (String_Parse(args, out, 1024))
     {
         dc = (UiContext *)UI_UIContext_GetInfo(contextIndex);
         if (!I_stricmp(out, "Quit"))
@@ -1121,7 +1134,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
         // CodeCallback_MenuMessage (SP 0x0054BBB0, KB ClientCommand). The SP front end's startlevel path.
         if (!I_stricmp(out, "sendMenuNotify"))
         {
-            if (ui_menuLvlNotify->current.enabled && String_Parse((const char **)args, buf, 1024))
+            if (ui_menuLvlNotify->current.enabled && String_Parse(args, buf, 1024))
                 Cbuf_AddText(localClientNum, va("cmd mlvl %s\n", buf));
             return;
         }
@@ -1230,8 +1243,8 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                                                                                                                                     localClientNum,
                                                                                                                                                                     contextIndex,
                                                                                                                                                                     out,
-                                                                                                                                                                    (const char **)args,
-                                                                                                                                                                    (const char *)HIDWORD(args));
+                                                                                                                                                                    args,
+                                                                                                                                                                    script);
                                                                                                                                                             else
                                                                                                                                                                 LB_OnSelect(localClientNum);
                                                                                                                                                         }
@@ -1251,7 +1264,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                                                                                                                 }
                                                                                                                                             }
                                                                                                                                             else if (UI_GetOpenOrCloseMenuOnDvarArgs(
-                                                                                                                                                (const char **)args,
+                                                                                                                                                args,
                                                                                                                                                 out,
                                                                                                                                                 v28,
                                                                                                                                                 128,
@@ -1270,7 +1283,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                                                                                                             }
                                                                                                                                         }
                                                                                                                                         else if (UI_GetOpenOrCloseMenuOnDvarArgs(
-                                                                                                                                            (const char **)args,
+                                                                                                                                            args,
                                                                                                                                             out,
                                                                                                                                             v31,
                                                                                                                                             128,
@@ -1322,12 +1335,12 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                                                                                         Cbuf_AddText(localClientNum, "startSingleplayer\n");
                                                                                                                     }
                                                                                                                 }
-                                                                                                                else if (Int_Parse((const char **)args, &status))
+                                                                                                                else if (Int_Parse(args, &status))
                                                                                                                 {
                                                                                                                     CLUI_SetPbClStatus(status);
                                                                                                                 }
                                                                                                             }
-                                                                                                            else if (String_Parse((const char **)args, name, 1024))
+                                                                                                            else if (String_Parse(args, name, 1024))
                                                                                                             {
                                                                                                                 UI_Update(name);
                                                                                                             }
@@ -1382,7 +1395,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                                                             Menus_CloseAll(localClientNum, dc);
                                                                                         }
                                                                                     }
-                                                                                    else if (Int_Parse((const char **)args, &column))
+                                                                                    else if (Int_Parse(args, &column))
                                                                                     {
                                                                                         if (column == sharedUiInfo.serverStatus.sortKey)
                                                                                             sharedUiInfo.serverStatus.sortDir = sharedUiInfo.serverStatus.sortDir == 0;
@@ -1469,7 +1482,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                                             Menus_OpenByName(localClientNum, dc, "main");
                                                         }
                                                     }
-                                                    else if (Int_Parse((const char **)args, &i))
+                                                    else if (Int_Parse(args, &i))
                                                     {
                                                         UI_NetSource_UpdateDisplayList(i);
                                                     }
@@ -1539,8 +1552,8 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                                     Cbuf_AddText(localClientNum, v8);
                                 }
                             }
-                            else if (String_Parse((const char **)args, v40, 1024)
-                                && String_Parse((const char **)args, dvarName, 1024))
+                            else if (String_Parse(args, v40, 1024)
+                                && String_Parse(args, dvarName, 1024))
                             {
                                 feederID_4 = Dvar_GetString(dvarName);
                                 String = Dvar_GetString(v40);
@@ -1579,7 +1592,7 @@ void __cdecl UI_RunMenuScript(int localClientNum, int contextIndex, __int64 args
                 //BG_EvalVehicleName();
             }
         }
-        else if (String_Parse((const char **)args, v41, 1024))
+        else if (String_Parse(args, v41, 1024))
         {
             Com_PrintError(13, "Fixme krassi: openurl\n ");
         }
@@ -2181,14 +2194,14 @@ int __cdecl UI_OwnerDrawWidth(int ownerDraw, Font_s *font, float scale)
     const char **ServerFilter; // eax
     char *v7; // eax
     char *v8; // eax
-    int filter; // [esp+8h] [ebp-Ch] BYREF
+    const char *filter[2]; // description and basedir: UI_GetServerFilter fills two pointers (the decompile typed this slot as one int)
     const char *s; // [esp+10h] [ebp-4h]
 
     s = 0;
     switch (ownerDraw)
     {
     case 206:
-        s = sharedUiInfo.gameTypes[ui_netGameTypeName->current.integer].gameTypeName;
+        s = sharedUiInfo.gameTypes[ui_netGameType->current.integer /* was ui_netGameTypeName, a string dvar */].gameTypeName;
         break;
     case 220:
         if (ui_netSource->current.integer > sharedUiInfo.numJoinGameTypes)
@@ -2200,7 +2213,7 @@ int __cdecl UI_OwnerDrawWidth(int ownerDraw, Font_s *font, float scale)
     case 222:
         if ((unsigned int)ui_serverFilterType >= 2)
             ui_serverFilterType = 0;
-        ServerFilter = UI_GetServerFilter((const char **)&filter, ui_serverFilterType);
+        ServerFilter = UI_GetServerFilter(filter, ui_serverFilterType);
         v7 = va("EXE_SERVERFILTER %s", *ServerFilter);
         s = SEH_LocalizeTextMessage(v7, "server filter", LOCMSG_SAFE);
         break;
@@ -3137,7 +3150,7 @@ char *__cdecl GetXpLockDescription(int localClientNum, int playlistId)
     Com_sprintf(tempString, 5u, "%s", v4);
     if ( !*rankString )
         Com_PrintWarning(13, "Empty rank string for rank %i\n", rank);
-    memset(&convArgs.args[2], 0, 28);
+    memset(&convArgs.args[2], 0, sizeof(convArgs.args) - 2 * sizeof(convArgs.args[0]));
     convArgs.argCount = 2;
     convArgs.args[0] = rankString;
     convArgs.args[1] = tempString;
@@ -3636,7 +3649,11 @@ void UI_InitUIInfos()
             UI_AddMenuList(0, &uiInfo->uiDC, menuList, 1);
         }
         Menus_CloseAll(0, &uiInfo->uiDC);
-        UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
+        UI_ModFov_PatchMenus(&uiInfo->uiDC);
+        UI_ModRhi_PatchMenus(&uiInfo->uiDC); // portable build: r_rhi
+        UI_ModConnect_PatchMenus(&uiInfo->uiDC);
+        UI_ModZombiesMain_PatchMenus(&uiInfo->uiDC);
+        UI_ModLiveGraphics_PatchMenus(&uiInfo->uiDC);
     }
 }
 
@@ -3699,7 +3716,7 @@ LABEL_24:
                 }
                 else if ( connstate >= CA_CONNECTING )
                 {
-                    Com_DPrintf(13, "PC ONLY: No menu has focus and %s, what should I do?", (const char *)connstate);
+                    Com_DPrintf(13, "PC ONLY: No menu has focus and connstate is %i, what should I do?", (int)connstate);
                 }
                 else
                 {
@@ -3879,7 +3896,7 @@ void __cdecl UI_DrawMapLevelshot(int localClientNum)
                 &uiInfo->uiDC,
                 0,
                 menua,
-                (const ScreenPlacement *)0xFFFFFFFF);
+                -1);
         }
         else
         {
@@ -3894,50 +3911,647 @@ static void UI_SP_UpdateSaveGameAvailable_f()
     // at 0x004FD1FD. The distinct server callback 0x0051B550 belongs to the save lane.
 }
 
+// mod: menu patching helpers. The retail menus are loaded from the fast files; rows are added by cloning items (the
+// clones live as long as the menus, so nothing is freed).
+static textDef_s *UI_ModCloneText(itemDef_s *item)
+{
+    if ( !Item_IsTextDefType(item) || !item->typeData.textDef )
+        return 0;
+    return new textDef_s(*item->typeData.textDef);
+}
+
+// Replaces an integer constant in a copy of an expression (a row's "ui_highlight == 27" test).
+static void UI_ModReplaceExpInt(ExpressionStatement &exp, int from, int to)
+{
+    if ( !exp.filename || !exp.rpn || exp.numRpn <= 0 )
+        return;
+    expressionRpn *rpn = new expressionRpn[exp.numRpn];
+    for ( int i = 0; i < exp.numRpn; ++i )
+    {
+        rpn[i] = exp.rpn[i];
+        if ( rpn[i].type == 0 && rpn[i].data.constant.dataType == VAL_INT && rpn[i].data.constant.internals.intVal == from )
+            rpn[i].data.constant.internals.intVal = to;
+    }
+    exp.rpn = rpn;
+}
+
+static const char *UI_ModReplaceText(const char *text, const std::string &from, const std::string &to)
+{
+    std::string result(text);
+    for ( size_t at = result.find(from); at != std::string::npos; at = result.find(from, at + to.size()) )
+        result.replace(at, from.size(), to);
+    if ( result == text )
+        return text;
+    char *copy = new char[result.size() + 1]; // lives as long as the menus (String_Alloc's pool is reset under them)
+    memcpy(copy, result.c_str(), result.size() + 1);
+    return copy;
+}
+
+// A copy of an item's event handlers whose scripts name another highlight row.
+static GenericEventHandler *UI_ModCloneEvents(const GenericEventHandler *source, int oldRow, int newRow,
+    const std::string &oldName, const std::string &newName)
+{
+    GenericEventHandler *first = 0;
+    GenericEventHandler **next = &first;
+    for ( ; source; source = source->next )
+    {
+        GenericEventHandler *handler = new GenericEventHandler(*source);
+        GenericEventScript **nextScript = &handler->eventScript;
+        for ( const GenericEventScript *script = source->eventScript; script; script = script->next )
+        {
+            GenericEventScript *copy = new GenericEventScript(*script);
+            if ( copy->action )
+            {
+                copy->action = UI_ModReplaceText(copy->action, va("ui_highlight %d ", oldRow), va("ui_highlight %d ", newRow));
+                copy->action = UI_ModReplaceText(copy->action, "\"" + oldName + "\"", "\"" + newName + "\"");
+            }
+            *nextScript = copy;
+            nextScript = &copy->next;
+        }
+        *next = handler;
+        next = &handler->next;
+    }
+    *next = 0;
+    return first;
+}
+
+// Moves an item to another row. The menu's highlight animations (ui_animate) put an item back to the place its
+// animation states name, so those move too, on a private copy; the text is measured again.
+static void UI_ModMoveItemToRow(itemDef_s *item, float y)
+{
+    const float delta = y - item->window.rect.y;
+    item->window.rect.y += delta;
+    item->window.rectClient.y += delta;
+    if ( item->animInfo )
+    {
+        UIAnimInfo *anim = new UIAnimInfo(*item->animInfo);
+        anim->animStates = new animParamsDef_t *[anim->animStateCount];
+        for ( int i = 0; i < anim->animStateCount; ++i )
+        {
+            anim->animStates[i] = new animParamsDef_t(*item->animInfo->animStates[i]);
+            anim->animStates[i]->rectClient.y += delta;
+        }
+        anim->currentAnimState.rectClient.y += delta;
+        anim->nextAnimState.rectClient.y += delta;
+        item->animInfo = anim;
+    }
+    if ( Item_IsTextDefType(item) && item->typeData.textDef )
+        memset(item->typeData.textDef->textRect, 0, sizeof(item->typeData.textDef->textRect));
+}
+
+// Inserts items right after an existing one, so keyboard / gamepad focus order follows the rows.
+static void UI_ModInsertItems(menuDef_t *menu, const itemDef_s *after, itemDef_s *const *added, int count)
+{
+    itemDef_s **items = new itemDef_s *[menu->itemCount + count];
+    int n = 0;
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        items[n++] = menu->items[i];
+        if ( menu->items[i] == after )
+            for ( int k = 0; k < count; ++k )
+                items[n++] = added[k];
+    }
+    menu->items = items;
+    menu->itemCount = n;
+}
+
 // mod: the retail options menus carry a "Field of view" slider (dvar cg_fov_default, 65-80) that only multiplayer
-// shows (visibleExp dvarint("ui_multiplayer"), read-only 0 in zombies). Show it in every mode and point it at
-// bo1_mod_fov 65-120 (CG_ModFov_Update applies and saves it). The slider's row (items at the same y: its label and
-// value text) is shown with it. Prints one line per item changed.
+// shows (visibleExp dvarint("ui_multiplayer"), read-only 0 in zombies). Show it in every mode, point it at
+// bo1_mod_fov 65-120 (CG_ModFov_Update applies and saves it) and print the value beside it. The slider's row (items
+// at the same y: its label and backgrounds) is shown with it. Prints one line per menu changed.
 static void UI_ModFov_PatchMenus(UiContext *dc)
 {
-    int m;
-    int i;
-    int j;
-    menuDef_t *menu;
-    itemDef_s *item;
-    itemDef_s *other;
-    editFieldDef_s *editDef;
-
-    for ( m = 0; m < dc->menuCount; ++m )
+    for ( int m = 0; m < dc->menuCount; ++m )
     {
-        menu = dc->Menus[m];
-        if ( !menu )
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->items )
             continue;
-        for ( i = 0; i < menu->itemCount; ++i )
+        for ( int i = 0; i < menu->itemCount; ++i )
         {
-            item = menu->items[i];
+            itemDef_s *item = menu->items[i];
             if ( !item || !item->dvar || I_stricmp(item->dvar, "cg_fov_default") )
                 continue;
-            editDef = Item_GetEditFieldDef(item);
+            editFieldDef_s *editDef = Item_GetEditFieldDef(item);
             if ( !editDef )
                 continue;
+            if ( bo1_mod_fov && bo1_mod_fov->current.value < 65.0f ) // 0 (never chosen) is the retail 65
+                Dvar_SetFloat((dvar_s *)bo1_mod_fov, 65.0f);
             item->dvar = "bo1_mod_fov";
             editDef->minVal = 65.0f;
             editDef->maxVal = 120.0f;
             editDef->defVal = 65.0f;
-            for ( j = 0; j < menu->itemCount; ++j )
+            itemDef_s *label = 0;
+            for ( int j = 0; j < menu->itemCount; ++j )
             {
-                other = menu->items[j];
+                itemDef_s *other = menu->items[j];
                 if ( !other || (other != item && (other->window.rect.y > item->window.rect.y + 2.0f
                                                   || other->window.rect.y < item->window.rect.y - 2.0f)) )
                     continue;
-                Com_Printf(13, "bo1_mod_fov: menu %s item %d %s type %d y %g dvar %s visibleExp %s\n",
-                    menu->window.name, j, other->window.name ? other->window.name : "-", other->type,
-                    other->window.rect.y, other->dvar ? other->dvar : "-", other->visibleExp.filename ? "cleared" : "none");
                 other->visibleExp.filename = 0;
+                // the row's plain (not highlighted) label: the first unnamed text item
+                if ( !label && other->type == 1 && !other->window.name && other->typeData.textDef )
+                    label = other;
             }
+            if ( label )
+            {
+                textDef_s *text = UI_ModCloneText(label);
+                text->text = 0; // no text: the item draws its dvar's value
+                text->textExpData = 0;
+                text->textAlignMode &= ~3; // left
+                text->textalignx = 2.0f;
+                memset(text->textRect, 0, sizeof(text->textRect)); // measured again on first paint
+                itemDef_s *value = new itemDef_s(*label);
+                value->typeData.textDef = text;
+                value->dvar = "bo1_mod_fov";
+                value->window.name = "bo1_fov_value";
+                value->window.staticFlags |= 0x100000; // decoration: never takes focus
+                value->forecolorAExp.filename = 0;
+                value->onEvent = 0;
+                value->animInfo = 0;
+                const float x = item->window.rect.x + item->window.rect.w + 4.0f;
+                value->window.rectClient.x += x - value->window.rect.x;
+                value->window.rect.x = x;
+                value->window.rect.w = 40.0f;
+                value->window.rectClient.w = 40.0f;
+                UI_ModInsertItems(menu, item, &value, 1);
+                ++i;
+            }
+            Com_Printf(13, "bo1_mod_fov: menu %s: field of view slider 65-120%s\n",
+                menu->window.name ? menu->window.name : "-", label ? " with its value" : "");
         }
     }
+}
+
+// mod: the zombies game loads through the multiplayer "connect" menu, whose tip box shows multiplayer advice under a
+// title the single player zones do not translate (MENU_INTEL). Drop the box; the loading art and bar stay.
+static void UI_ModConnect_PatchMenus(UiContext *dc)
+{
+    if ( !bo1_zombies || !bo1_zombies->current.enabled )
+        return;
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->items || !menu->window.name || I_stricmp(menu->window.name, "connect") )
+            continue;
+        // the box is the tip's own area: its text item (dvar didyouknow), title and frames
+        const itemDef_s *tip = 0;
+        for ( int i = 0; i < menu->itemCount && !tip; ++i )
+            if ( menu->items[i] && menu->items[i]->dvar && !I_stricmp(menu->items[i]->dvar, "didyouknow") )
+                tip = menu->items[i];
+        if ( !tip )
+            continue;
+        const rectDef_s area = tip->window.rect;
+        int kept = 0;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            const itemDef_s *item = menu->items[i];
+            const bool inBox = item && item->window.rect.x > area.x - 8.0f && item->window.rect.x < area.x + area.w
+                && item->window.rect.y > area.y - 24.0f && item->window.rect.y < area.y + area.h;
+            if ( !inBox )
+                menu->items[kept++] = menu->items[i];
+        }
+        Com_Printf(13, "bo1: menu connect: removed the multiplayer tip box (%d items)\n", menu->itemCount - kept);
+        menu->itemCount = kept;
+    }
+}
+
+// mod: a Zombies-only front end. The retail main menu (main_text, the TV in the front-end level) has five rows:
+// Campaign, Multiplayer, Zombies (which opens main_online: Online / Solo), Settings, Quit. With bo1_zombies they become
+// Solo Game (the port's map list, zm_maps, with custom maps; the retail levels_zombie without the port's pages),
+// Online, Settings and Quit (retail's own, moved up a row; the fifth row goes). Each row keeps its position, highlight
+// and focus scripts; only its text and its "action" script change, for every language variant of a row (main_text has
+// one item per row for Japanese and one for the rest).
+static GenericEventScript *UI_ModPlainScript(const char *action, GenericEventScript *next)
+{
+    GenericEventScript *script = new GenericEventScript{};
+    script->action = action; // blockID 0 and constructID 0: runs unconditionally (Item_RunSingleEventScript)
+    script->next = next;
+    return script;
+}
+
+static GenericEventHandler *UI_ModFindHandler(itemDef_s *item, const char *name)
+{
+    for ( GenericEventHandler *handler = item ? item->onEvent : 0; handler; handler = handler->next )
+        if ( handler->name && !I_stricmp(handler->name, name) )
+            return handler;
+    return 0;
+}
+
+// A copy of the item's handler list with its "action" handler running `script` instead.
+static void UI_ModReplaceAction(itemDef_s *item, GenericEventScript *script)
+{
+    GenericEventHandler *head = 0, **tail = &head;
+    bool replaced = false;
+    for ( GenericEventHandler *handler = item->onEvent; handler; handler = handler->next )
+    {
+        GenericEventHandler *copy = new GenericEventHandler(*handler);
+        copy->next = 0;
+        if ( copy->name && !I_stricmp(copy->name, "action") )
+        {
+            copy->eventScript = script;
+            replaced = true;
+        }
+        *tail = copy;
+        tail = &copy->next;
+    }
+    if ( !replaced )
+        *tail = new GenericEventHandler{"action", script, 0};
+    item->onEvent = head;
+}
+
+static void UI_ModSetText(itemDef_s *item, const char *text)
+{
+    if ( textDef_s *def = UI_ModCloneText(item) )
+    {
+        def->text = text;
+        def->textExpData = 0;
+        memset(def->textRect, 0, sizeof(def->textRect)); // measured again on first paint
+        item->typeData.textDef = def;
+    }
+}
+
+// The label of another button (its text, or the expression that makes it), in this item's own font and place.
+static void UI_ModCopyText(itemDef_s *item, itemDef_s *source, const char *fallback)
+{
+    textDef_s *from = source && Item_IsTextDefType(source) ? source->typeData.textDef : 0;
+    if ( !from || (!from->text && !from->textExpData) )
+    {
+        UI_ModSetText(item, fallback);
+        return;
+    }
+    if ( textDef_s *def = UI_ModCloneText(item) )
+    {
+        def->text = from->text;
+        def->textExpData = from->textExpData;
+        memset(def->textRect, 0, sizeof(def->textRect));
+        item->typeData.textDef = def;
+    }
+}
+
+static void UI_ModZombiesMain_PatchMenus(UiContext *dc)
+{
+    if ( !bo1_zombies || !bo1_zombies->current.enabled )
+        return;
+    menuDef_t *mainMenu = Menus_FindByName(dc, "main_text");
+    menuDef_t *online = Menus_FindByName(dc, "main_online");
+    if ( !mainMenu || !online || !mainMenu->items || !online->items )
+        return;
+    const auto named = [](menuDef_t *menu, const char *name) {
+        std::vector<itemDef_s *> items;
+        for ( int i = 0; i < menu->itemCount; ++i )
+            if ( menu->items[i] && menu->items[i]->window.name && !I_stricmp(menu->items[i]->window.name, name) )
+                items.push_back(menu->items[i]);
+        return items;
+    };
+    std::vector<itemDef_s *> row[6];
+    for ( int r = 1; r <= 5; ++r )
+        row[r] = named(mainMenu, va("main_button%d", r));
+    for ( int r = 1; r <= 5; ++r )
+        if ( row[r].empty() || row[r].size() != row[1].size() )
+            return; // not the retail layout: leave it alone
+    GenericEventHandler *settingsAction = UI_ModFindHandler(row[4][0], "action");
+    GenericEventHandler *quitAction = UI_ModFindHandler(row[5][0], "action");
+    // the port's own pages (UI_ModLoadTextMenus): the map list with custom maps and the lobby; without them the retail
+    // map list
+    const bool pages = Menus_FindByName(dc, "zm_maps") && Menus_FindByName(dc, "zm_lobby");
+
+    GenericEventScript *onlineScript = UI_ModPlainScript(
+        "play \"uin_navigation_click\" ; setdvar ui_skipMainLockout \"1\" ; setdvar dw_active 1 ; "
+        "setdvar zombiemode 1 ; setdvar ui_zombiemode 1 ; setdvar spmode 0 ; setdvar blackopsmode 0 ; "
+        "setdvar zombiefive_norandomchar 0 ; setdvar onlinegame \"1\" ; execNow \"xsigninlive\" ; "
+        "open error_netconnect_popmenu ;",
+        0);
+    GenericEventScript *soloScript = UI_ModPlainScript(pages
+        ? "play \"uin_navigation_click\" ; play \"uin_navigation_over\" ; setdvar ui_skipMainLockout \"1\" ; "
+          "setdvar zombiemode 1 ; setdvar ui_zombiemode 1 ; setdvar spmode 0 ; setdvar blackopsmode 0 ; "
+          "setdvar zombiefive_norandomchar 0 ; setDvar menu_parent_3d_tv_name \"main_text\" ; "
+          "setdvar next_menu_name \"zm_maps\" ; exec \"set onlinegame 0; set systemlink 0\" ; open blackout_3d_tv ;"
+        : "play \"uin_navigation_click\" ; play \"uin_navigation_over\" ; setdvar ui_skipMainLockout \"1\" ; "
+          "setdvar zombiemode 1 ; setdvar ui_zombiemode 1 ; setdvar spmode 0 ; setdvar blackopsmode 0 ; "
+          "setdvar zombiefive_norandomchar 0 ; setDvar menu_parent_3d_tv_name \"main_text\" ; "
+          "setdvar next_menu_name \"levels_zombie\" ; exec \"set onlinegame 0; set systemlink 0\" ; open blackout_3d_tv ;",
+        0);
+    for ( size_t v = 0; v < row[1].size(); ++v )
+    {
+        UI_ModSetText(row[1][v], "SOLO GAME");
+        UI_ModReplaceAction(row[1][v], soloScript);
+        UI_ModSetText(row[2][v], "ONLINE");
+        UI_ModReplaceAction(row[2][v], onlineScript);
+        if ( settingsAction && quitAction )
+        {
+            // Settings and Quit move up a row and the fifth row goes (below)
+            UI_ModCopyText(row[3][v], row[4][v], "SETTINGS");
+            UI_ModReplaceAction(row[3][v], settingsAction->eventScript);
+            UI_ModSetText(row[4][v], "QUIT"); // not a copy of row 5's label: its text expression fails in another item
+            UI_ModReplaceAction(row[4][v], quitAction->eventScript);
+        }
+    }
+    int kept = mainMenu->itemCount;
+    if ( settingsAction && quitAction )
+    {
+        // the fifth row goes: its buttons and the highlight bar at its height
+        const float fifthY = row[5][0]->window.rect.y;
+        kept = 0;
+        for ( int i = 0; i < mainMenu->itemCount; ++i )
+        {
+            itemDef_s *item = mainMenu->items[i];
+            if ( item && std::fabs(item->window.rect.y - fifthY) < 1.0f && item->window.rect.h == row[5][0]->window.rect.h )
+                continue;
+            mainMenu->items[kept++] = item;
+        }
+    }
+    Com_Printf(13, "bo1: menu main_text: Solo Game, Online, Settings, Quit (%d items removed)\n", mainMenu->itemCount - kept);
+    mainMenu->itemCount = kept;
+    // the front end always starts Zombies games
+    Dvar_SetBoolByName("zombiemode", 1);
+    if ( Dvar_FindVar("ui_zombiemode") )
+        Dvar_SetBoolByName("ui_zombiemode", 1);
+}
+
+// mod: the port's own front-end pages are text menus (menu source, as the retail tools compiled them) read from the
+// file system: ui/bo1zm.txt (a "loadmenu { ... }" list, shipped in data/main/ beside the executable) names the .menu
+// files. They are parsed by the retail source parser (UI_LoadMenus_LoadObj -> Menu_New) into the UI hunk like the
+// level's own menus and added to the front end after the SP lists, so a mod folder (fs_game) or main/ can replace any
+// of them. A missing list leaves the retail front end alone.
+void UI_ZmPages_RegisterCommands(); // ui_zm_pages.cpp
+void T6_RegisterCommands();         // database/t6/t6_convert.cpp
+static void UI_ModLoadTextMenus(int contextIndex, UiContext *dc)
+{
+    static const char listFile[] = "ui/bo1zm.txt";
+    UI_ZmPages_RegisterCommands();
+    T6_RegisterCommands(); // mod (T6 maps): bo2_zoneinfo
+    if ( FS_ReadFile(listFile, 0) <= 0 )
+    {
+        Com_Printf(13, "bo1: no %s; front-end pages not added\n", listFile);
+        return;
+    }
+    // The pages are parsed into an arena of their own (UI_Alloc otherwise takes the hunk, which is cleared on its own
+    // schedule: at quit the zone menus left the list as their fast files unloaded while these stayed and pointed into
+    // freed hunk memory). The previous front end's pages leave the menu list and the open-menu stack first, then
+    // their arena is freed.
+    static UiAllocArena *s_arena;
+    static std::vector<menuDef_t *> s_pages;
+    for ( menuDef_t *old : s_pages )
+    {
+        int kept = 0;
+        for ( int i = 0; i < dc->openMenuCount; ++i )
+            if ( dc->menuStack[i].menu != old )
+                dc->menuStack[kept++] = dc->menuStack[i];
+        dc->openMenuCount = kept;
+        kept = 0;
+        for ( int i = 0; i < dc->menuCount; ++i )
+            if ( dc->Menus[i] != old )
+                dc->Menus[kept++] = dc->Menus[i];
+        dc->menuCount = kept;
+    }
+    s_pages.clear();
+    UI_AllocArena_Free(s_arena);
+    s_arena = UI_AllocArena_Create();
+    UiAllocArena *previous = UI_AllocArena_Begin(s_arena);
+    MenuList *menuList = UI_LoadMenus_LoadObj((char *)listFile, 3);
+    UI_AllocArena_Begin(previous);
+    if ( !menuList || !menuList->menuCount )
+    {
+        Com_PrintWarning(13, "bo1: %s holds no menus\n", listFile);
+        return;
+    }
+    // UI_AddMenu checks that each menu is the database's asset of that name (fast files); these are not assets, so they
+    // are added the way it adds one otherwise (no duplicates, closed).
+    int added = 0;
+    for ( int i = 0; i < menuList->menuCount; ++i )
+    {
+        menuDef_t *menu = menuList->menus[i];
+        bool known = false;
+        for ( int m = 0; m < dc->menuCount && !known; ++m )
+            known = dc->Menus[m] == menu;
+        if ( !menu || known )
+            continue;
+        if ( dc->menuCount >= (int)(sizeof(dc->Menus) / sizeof(dc->Menus[0])) )
+        {
+            Com_PrintWarning(13, "bo1: no room for menu '%s'\n", menu->window.name ? menu->window.name : "");
+            break;
+        }
+        dc->Menus[dc->menuCount++] = menu;
+        Menus_Close(contextIndex, dc, menu);
+        s_pages.push_back(menu);
+        ++added;
+    }
+    Com_Printf(13, "bo1: %d front-end page(s) from %s\n", added, listFile);
+}
+
+// mod: graphics settings change during a game. The retail options_graphics menu greys out video mode, full screen,
+// anti-aliasing, aspect ratio, refresh rate and vsync while a multiplayer or zombies game runs ("isingame &&
+// (ui_multiplayer || zombiemode)": greyed copies parked off screen take their place) and its Apply button asks to
+// restart the level while a server runs. Here vid_restart applies those settings in place (CL_Vid_Restart_f ->
+// R_CheckResizeWindow: new back buffer, window mode, MSAA targets and frame pacing; no level reload), so in zombies
+// the menu's "zombiemode" and "sv_running" tests read ui_multiplayer instead (0 in zombies): the live rows stay, and
+// Apply opens the ordinary vid_restart confirmation. A changed graphics API still applies at the next start.
+static int UI_ModRetargetDvarNames(ExpressionStatement &exp, const char *const (*names)[2], int count)
+{
+    if ( !exp.filename || !exp.rpn || exp.numRpn <= 0 )
+        return 0;
+    int changed = 0;
+    expressionRpn *rpn = 0;
+    for ( int i = 0; i < exp.numRpn; ++i )
+    {
+        const expressionRpn &r = exp.rpn[i];
+        if ( r.type != 0 || r.data.constant.dataType != VAL_STRING || !r.data.constant.internals.string )
+            continue;
+        for ( int n = 0; n < count; ++n )
+        {
+            if ( I_stricmp(r.data.constant.internals.string, names[n][0]) )
+                continue;
+            if ( !rpn )
+            {
+                rpn = new expressionRpn[exp.numRpn];
+                for ( int k = 0; k < exp.numRpn; ++k )
+                    rpn[k] = exp.rpn[k];
+            }
+            rpn[i].data.constant.internals.string = names[n][1];
+            ++changed;
+        }
+    }
+    if ( rpn )
+        exp.rpn = rpn;
+    return changed;
+}
+
+static void UI_ModLiveGraphics_PatchMenus(UiContext *dc)
+{
+    if ( !bo1_zombies || !bo1_zombies->current.enabled )
+        return;
+    static const char *const names[][2] = { { "zombiemode", "ui_multiplayer" }, { "sv_running", "ui_multiplayer" } };
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->items || !menu->window.name || I_stricmp(menu->window.name, "options_graphics") )
+            continue;
+        int changed = 0;
+        for ( int i = 0; i < menu->itemCount; ++i )
+            if ( itemDef_s *item = menu->items[i] )
+                changed += UI_ModRetargetDvarNames(item->visibleExp, names, 2);
+        if ( changed )
+            Com_Printf(13, "bo1: menu options_graphics: video settings unlocked during a game (%d tests)\n", changed);
+    }
+}
+
+// portable build: a "Graphics API" row (dvar r_rhi) under the "Vertical sync" row of every options menu that has one
+// (ui_r_vsync in the zombies menus, r_vsync elsewhere). The vsync row's items are copied (same look and focus
+// behaviour) and the column's rows are spread over the same height. Prints one line per menu changed.
+static void UI_ModRhi_PatchMenus(UiContext *dc)
+{
+#if !defined(_WIN32)
+    multiDef_s apiOptions{};
+    apiOptions.strDef = 1;
+    for ( const auto &choice : rhi::graphicsBackendOptions )
+    {
+        if ( !choice.Available() )
+            continue;
+        apiOptions.dvarList[apiOptions.count] = choice.label;
+        apiOptions.dvarStr[apiOptions.count] = choice.Key();
+        ++apiOptions.count;
+    }
+    if ( apiOptions.count < 2 )
+        return;
+
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->items )
+            continue;
+        itemDef_s *vsync = 0;
+        bool patched = false;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *item = menu->items[i];
+            if ( !item || !item->dvar )
+                continue;
+            if ( !I_stricmp(item->dvar, "r_rhi") )
+                patched = true;
+            else if ( !vsync && (!I_stricmp(item->dvar, "r_vsync") || !I_stricmp(item->dvar, "ui_r_vsync"))
+                      && item->type == 10 && item->window.rect.x < 1000.0f && item->typeData.textDef
+                      && item->typeData.textDef->textTypeData.focusItemDef
+                      && item->typeData.textDef->textTypeData.focusItemDef->focusTypeData.multi )
+                vsync = item;
+        }
+        if ( patched || !vsync )
+            continue;
+
+        const rectDef_s row = vsync->window.rect;
+        const std::string vsyncDvar = vsync->dvar;
+        const float height = row.h > 0.0f ? row.h : 17.0f;
+        const auto inColumn = [&](const itemDef_s *item) {
+            return item && item->window.rect.horzAlign == row.horzAlign && item->window.rect.vertAlign == row.vertAlign
+                && item->window.rect.x < row.x + row.w && item->window.rect.x + item->window.rect.w > row.x
+                && item->window.rect.h > height - 0.5f && item->window.rect.h < height + 0.5f;
+        };
+        // The column's rows, top to bottom (the y of each item with a dvar), with the new one after vsync.
+        std::vector<float> rows;
+        for ( int i = 0; i < menu->itemCount; ++i )
+            if ( menu->items[i] && menu->items[i]->dvar && inColumn(menu->items[i]) )
+                rows.push_back(menu->items[i]->window.rect.y);
+        std::sort(rows.begin(), rows.end());
+        rows.erase(std::unique(rows.begin(), rows.end(), [](float a, float b) { return b - a < 2.0f; }), rows.end());
+        if ( rows.size() < 2 )
+            continue;
+        float pitch = rows.back() - rows.front();
+        for ( size_t i = 1; i < rows.size(); ++i )
+            pitch = std::min(pitch, rows[i] - rows[i - 1]);
+        int gaps = 0;
+        for ( size_t i = 1; i < rows.size(); ++i )
+            gaps += rows[i] - rows[i - 1] > pitch + 0.5f;
+        // Keep the first and last rows where they are (the panel has no spare room) if the rows still fit; else the
+        // rows below vsync move down one.
+        const float span = rows.back() - rows.front();
+        const float tight = std::floor((span - 8.0f * gaps) / rows.size());
+        const bool fits = tight >= height;
+        const float newPitch = fits ? std::min(tight, pitch) : pitch;
+        const float gap = fits && gaps ? (span - newPitch * rows.size()) / gaps : 0.0f;
+        std::vector<float> moved(rows.size());
+        float y = rows.front(), apiY = 0.0f;
+        for ( size_t i = 0; i < rows.size(); ++i )
+        {
+            if ( i && rows[i] - rows[i - 1] > pitch + 0.5f )
+                y += fits ? gap : rows[i] - rows[i - 1] - pitch;
+            moved[i] = y;
+            y += newPitch;
+            if ( std::fabs(rows[i] - row.y) < 2.0f )
+            {
+                apiY = y;
+                y += newPitch;
+            }
+        }
+
+        // Copy the vsync row: backgrounds, labels and the choice itself.
+        // The in-game menu draws greyed copies of the settings from items parked far to the right (their expressions
+        // bring them into place), a unit or so off the row: they follow their row.
+        const auto parked = [](const itemDef_s *item) { return item && item->window.rect.x > 1000.0f; };
+        int highlight = 0;
+        const std::string oldName = vsync->window.name ? vsync->window.name : "";
+        if ( const size_t at = oldName.find_last_of('_'); at != std::string::npos )
+            highlight = atoi(oldName.c_str() + at + 1);
+        const int newHighlight = 1000 + highlight;
+        std::vector<itemDef_s *> added;
+        itemDef_s *last = 0;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *source = menu->items[i];
+            const bool column = inColumn(source) && std::fabs(source->window.rect.y - row.y) < 0.5f;
+            const bool greyed = parked(source) && source->dvar && !I_stricmp(source->dvar, vsyncDvar.c_str())
+                && std::fabs(source->window.rect.y - row.y) < 1.5f;
+            if ( !column && !greyed )
+                continue;
+            last = source;
+            itemDef_s *copy = new itemDef_s(*source);
+            if ( source->window.name )
+                copy->window.name = "graphics_api";
+            if ( textDef_s *text = UI_ModCloneText(source) )
+            {
+                if ( (!source->dvar || !*source->dvar) && (text->text || text->textExpData) ) // the row's label
+                {
+                    text->text = "GRAPHICS API";
+                    text->textExpData = 0;
+                }
+                if ( source->dvar && !I_stricmp(source->dvar, vsyncDvar.c_str()) && text->textTypeData.focusItemDef
+                     && text->textTypeData.focusItemDef->focusTypeData.multi )
+                {
+                    focusItemDef_s *focus = new focusItemDef_s(*text->textTypeData.focusItemDef);
+                    focus->focusTypeData.multi = new multiDef_s(apiOptions);
+                    focus->mouseEnterText = "Graphics API used to draw the game. Applies at startup or with vid_restart from the main menu.";
+                    text->textTypeData.focusItemDef = focus;
+                    copy->dvar = "r_rhi";
+                }
+                copy->typeData.textDef = text;
+            }
+            UI_ModReplaceExpInt(copy->visibleExp, highlight, newHighlight);
+            copy->onEvent = UI_ModCloneEvents(source->onEvent, highlight, newHighlight, oldName, "graphics_api");
+            added.push_back(copy);
+        }
+
+        int count = 0;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *item = menu->items[i];
+            if ( !item || !(inColumn(item) || parked(item) || item->window.name && !I_stricmp(item->window.name, "bo1_fov_value")) )
+                continue;
+            for ( size_t k = 0; k < rows.size(); ++k )
+            {
+                if ( std::fabs(item->window.rect.y - rows[k]) >= (parked(item) ? 1.5f : 0.5f) )
+                    continue;
+                UI_ModMoveItemToRow(item, item->window.rect.y + (moved[k] - rows[k]));
+                ++count;
+                break;
+            }
+        }
+        for ( itemDef_s *copy : added )
+            UI_ModMoveItemToRow(copy, copy->window.rect.y + (apiY - row.y));
+        UI_ModInsertItems(menu, last, added.data(), (int)added.size());
+        Com_Printf(13, "r_rhi: menu %s: added Graphics API (%d choices) at y %g, row pitch %g, placed %d items\n",
+            menu->window.name ? menu->window.name : "-", apiOptions.count, apiY, newPitch, count);
+    }
+#else
+    (void)dc;
+#endif
 }
 
 void __cdecl UI_LoadIngameMenus(int contextIndex)
@@ -3977,6 +4591,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
                 if ( menuList )
                     UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
             }
+            UI_ModLoadTextMenus(contextIndex, &uiInfo->uiDC);
             Menus_CloseAll(contextIndex, &uiInfo->uiDC);
         }
         if ( zombiemode && zombiemode->current.enabled )
@@ -3992,7 +4607,49 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
                 commandRegistered = true;
             }
         }
-        UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
+        UI_ModFov_PatchMenus(&uiInfo->uiDC);
+        UI_ModRhi_PatchMenus(&uiInfo->uiDC); // portable build: r_rhi
+        UI_ModConnect_PatchMenus(&uiInfo->uiDC);
+        UI_ModZombiesMain_PatchMenus(&uiInfo->uiDC);
+        UI_ModLiveGraphics_PatchMenus(&uiInfo->uiDC);
+    }
+}
+
+// zombies: menus that opened while the front-end level was still loading (main_text after returning from a game opens
+// before the level's server and player are up) never reached its menu_message, so the room stayed grey with the
+// chair's free look locked. Once the client is active in the front-end level, the menus open at that moment are
+// announced to it once ("cmd mlvl open <menu>", Menus_NotifyLevel), bottom of the stack first, as if they had just
+// opened; leaving the level (any other state) arms it again.
+void Menus_NotifyLevel(int localClientNum, const char *state, const menuDef_t *menu); // ui_shared.cpp
+extern bool g_frontEndZombieMenuPending; // ui_shared.cpp
+void UI_FrontEndAnnounceFrame(int localClientNum)
+{
+    static bool announced[1];
+    static int activeSince[1];
+    if ( localClientNum < 0 || localClientNum >= 1 )
+        return;
+    if ( CL_GetLocalClientConnectionState(localClientNum) != CA_ACTIVE || !Com_IsSPFrontEndRunning() )
+    {
+        announced[localClientNum] = false;
+        activeSince[localClientNum] = 0;
+        return;
+    }
+    const int now = Sys_Milliseconds();
+    if ( !activeSince[localClientNum] )
+        activeSince[localClientNum] = now ? now : 1;
+    if ( now - activeSince[localClientNum] < 2500 ) // the level's menu and TV threads start in its first frames
+        return;
+    if ( !announced[localClientNum] )
+    {
+        announced[localClientNum] = true;
+        UiContext *dc = &UI_GetInfo(localClientNum)->uiDC;
+        for ( int i = 0; i < dc->openMenuCount; ++i )
+            Menus_NotifyLevel(localClientNum, "open", dc->menuStack[i].menu);
+    }
+    if ( g_frontEndZombieMenuPending )
+    {
+        g_frontEndZombieMenuPending = false;
+        Cbuf_AddText(localClientNum, "cmd mlvl open main_online\n");
     }
 }
 

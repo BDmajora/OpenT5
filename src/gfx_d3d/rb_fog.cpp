@@ -2,6 +2,7 @@
 #include "r_dvars.h"
 #include "r_scene.h"
 #include "r_state.h"
+#include <cmath>
 
 void    R_SetFrameFog(GfxCmdBufInput *input, const GfxViewInfo *viewInfo)
 {
@@ -84,12 +85,23 @@ void    R_SetFrameFog(GfxCmdBufInput *input, const GfxViewInfo *viewInfo)
             }
             R_SetInputCodeConstantFromVec4(input, CONST_SRC_CODE_FOG, parms);
             R_SetInputCodeConstantFromVec4(input, CONST_SRC_CODE_FOG2, parms2);
+            // WaW shaders use exp2. Height fog already defines its density as the
+            // reciprocal of the half-distance. Only non-height fog needs to convert
+            // the engine's natural-exponential coefficient to base two.
+            float eyeDensity = fog_density * exp2f(-fog->heightDensity * viewerZ);
+            if (eyeDensity > fog_maxDensity)
+                eyeDensity = fog_maxDensity;
+            const float density2 = fog->heightDensity > 0.0f ? eyeDensity : eyeDensity / 0.69314718f;
+            R_SetInputCodeConstant(input, CONST_SRC_CODE_T4_FOG, fog->heightDensity, 1.0f, density2, density2 * fog->fogStart);
         }
+        if (fog_density == 0.0)
+            R_SetInputCodeConstant(input, CONST_SRC_CODE_T4_FOG, 0.0, 0.0, 0.0, 0.0);
     }
     else
     {
         R_SetInputCodeConstant(input, CONST_SRC_CODE_FOG, 0.0, 0.0, 0.0, 0.0);
         R_SetInputCodeConstant(input, CONST_SRC_CODE_FOG2, 0.0, 0.0, 0.0, 0.0);
+        R_SetInputCodeConstant(input, CONST_SRC_CODE_T4_FOG, 0.0, 0.0, 0.0, 0.0);
     }
 }
 

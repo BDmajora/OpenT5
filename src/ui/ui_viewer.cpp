@@ -301,7 +301,7 @@ void __thiscall UIViewer::Show()
                     this->bgs.GetDObj = (DObj *(__cdecl *)(unsigned int, int))UIViewer::GetDObj;
                     this->bgs.Rand = CG_rand;
                     this->bgs.animData = &this->bgsAnim;
-                    memset((unsigned __int8 *)this->bgs.animData, 0, 0x8D388u);
+                    memset((unsigned __int8 *)this->bgs.animData, 0, sizeof(*this->bgs.animData));
                     //*(unsigned int *)(*((unsigned int *)NtCurrentTeb()->ThreadLocalStoragePointer + _tls_index) + 8) = UIViewer::GetBGS();
                     ::bgs = UIViewer::GetBGS();
                     Scr_BeginLoadAnimTrees(SCRIPTINSTANCE_SERVER, 0);
@@ -915,7 +915,7 @@ void __thiscall UIViewer::DrawDobj::Set(
 {
     this->weaponOptions.i = weapParam->weaponOptions.i;
     this->weaponOptions.i = (playerParams->facePatternIndex << 26)
-                                                | ((unsigned int)&objBuf[1758][1] + 3) & this->weaponOptions.i;
+                                                | 0x3FFFFFFu & this->weaponOptions.i; // the decompile printed this mask as &objBuf[1758][1] + 3, an address in the MP exe's .data
     this->heroLighting = hero;
     this->startTime = cls.realtime;
     this->weaponVariantDef = wvd;
@@ -1053,28 +1053,16 @@ const WeaponVariantDef *__thiscall UIViewer::GetWeaponVariantDef(const UIViewer:
     }
     while ( v11 );
     if ( isDualWield )
-    {
-        v10 = (char *)&attachRefs[3] + 3;
-        while ( *++v10 )
-            ;
-        strcpy(v10, "dw");
-    }
+        I_strncat(weaponDefName, sizeof(weaponDefName), "dw");
     for ( i = 0; i < 4; ++i )
     {
         if ( attachRefs[i] && I_strcmp(attachRefs[i], "none") )
         {
             v7 = va("_%s", attachRefs[i]);
-            v8 = (unsigned int)&v7[strlen(v7) + 1];
-            v6 = (char *)&attachRefs[3] + 3;
-            while ( *++v6 )
-                ;
-            memcpy(v6, v7, v8 - (unsigned int)v7);
+            I_strncat(weaponDefName, sizeof(weaponDefName), v7);
         }
     }
-    v4 = (char *)&attachRefs[3] + 3;
-    while ( *++v4 )
-        ;
-    strcpy(v4, "_mp");
+    I_strncat(weaponDefName, sizeof(weaponDefName), "_mp");
     weaponDefIndex = BG_GetWeaponIndexForName(weaponDefName, 0);
     return BG_GetWeaponVariantDef(weaponDefIndex);
 }
@@ -1473,15 +1461,15 @@ void __thiscall UIViewer::AddPlayerToScene(
     if (strcmp(this->playerCameraName, this->playerCameraDvar->current.string))
     {
         if (this->ingame)
-            v7 = UIViewer::SetCameraPos((char*)this->playerCameraDvar->current.integer, (char*)"ingame", animate);
+            v7 = UIViewer::SetCameraPos((char *)this->playerCameraDvar->current.string, (char*)"ingame", animate);
         else
-            v7 = UIViewer::SetCameraPos((char *)this->playerCameraDvar->current.integer, (char *)"none", animate);
+            v7 = UIViewer::SetCameraPos((char *)this->playerCameraDvar->current.string, (char *)"none", animate);
         if (!v7)
         {
             Dvar_SetString((dvar_s*)this->playerCameraDvar, "player");
-            UIViewer::SetCameraPos((char *)this->playerCameraDvar->current.integer, (char *)"none", animate);
+            UIViewer::SetCameraPos((char *)this->playerCameraDvar->current.string, (char *)"none", animate);
         }
-        integer = (char*)this->playerCameraDvar->current.integer;
+        integer = (char *)this->playerCameraDvar->current.string;
         playerCameraName = this->playerCameraName;
         do
         {
@@ -1961,7 +1949,7 @@ void __cdecl ForceLoadWeapon(XAssetHeader header)
     {
         __debugbreak();
     }
-    weaponDef = (WeaponDef *)header.xmodelPieces->pieces;
+    weaponDef = header.weapon->weapDef;
     if ( *weaponDef->gunXModel )
         R_Stream_ForceLoadModel(*weaponDef->gunXModel, 0);
     if ( *weaponDef->worldModel )

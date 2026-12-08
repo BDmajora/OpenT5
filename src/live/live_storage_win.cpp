@@ -328,7 +328,7 @@ void LiveStorage_InitCustomClassesNames()
         {
             __debugbreak();
         }
-        if ( *(_BYTE *)customclass[i]->current.integer )
+        if ( *customclass[i]->current.string )
             allUnitialized = 0;
     }
     if ( allUnitialized )
@@ -1669,7 +1669,7 @@ void __cdecl SV_DWReadClientGlobalStatsSuccess(const int controllerIndex, _QWORD
     }
     else
     {
-        Com_PrintWarning(15, "Got successful globalstats for user %llu, but no matching user on server found!\n", data[34]);
+        Com_PrintWarning(15, "Got successful globalstats for user %llu, but no matching user on server found!\n", SV_GetBdUidFromFileInfo(data));
     }
     SV_ResetFileOp((dwFileOperationInfo*)data);
 }
@@ -2574,7 +2574,7 @@ void __cdecl SV_CACValidateWriteCACSuccess(int controllerIndex, void *data)
 void __cdecl SV_CACValidateWriteCACFailure(int controllerIndex, _QWORD *data)
 {
     Com_DPrintf(15, "write cac failure\n");
-    SV_CACValidateSendClientMsg(data[34], 6u);
+    SV_CACValidateSendClientMsg(SV_GetBdUidFromFileInfo(data), 6u);
     g_cacvalidateState = CAC_IDLE;
     SV_ResetFileOp((dwFileOperationInfo*)data);
 }
@@ -2642,7 +2642,7 @@ void __cdecl SV_CACValidateWriteGlobalSuccess(int controllerIndex, void *data)
 void __cdecl SV_CACValidateWriteGlobalFailure(int controllerIndex, _QWORD *data)
 {
     Com_DPrintf(15, "write global failure\n");
-    SV_CACValidateSendClientMsg(data[34], 6u);
+    SV_CACValidateSendClientMsg(SV_GetBdUidFromFileInfo(data), 6u);
     g_cacvalidateState = CAC_IDLE;
     SV_ResetFileOp((dwFileOperationInfo*)data);
 }
@@ -2866,15 +2866,15 @@ int __cdecl SV_CACValidateReadGlobalFailure(int controllerIndex, _QWORD *data)
                      g_newCACBlobSize,
                      g_cac_globalBlob,
                      g_globalBlobSize,
-                     data[34]) )
+                     SV_GetBdUidFromFileInfo(data)) )
         {
-            SV_CACValidateWriteCAC(data[34], g_newCacBlob, g_newCACBlobSize);
-            SV_CACValidateWriteGlobal(data[34], g_cac_globalBlob, g_globalBlobSize);
+            SV_CACValidateWriteCAC(SV_GetBdUidFromFileInfo(data), g_newCacBlob, g_newCACBlobSize);
+            SV_CACValidateWriteGlobal(SV_GetBdUidFromFileInfo(data), g_cac_globalBlob, g_globalBlobSize);
             operator++(&g_cacvalidateState);
         }
         else
         {
-            SV_CACValidateSendClientMsg(data[34], 6u);
+            SV_CACValidateSendClientMsg(SV_GetBdUidFromFileInfo(data), 6u);
             g_cacvalidateState = CAC_IDLE;
         }
     }
@@ -3135,7 +3135,7 @@ void __cdecl SV_FetchWADDeferred()
     bool v0; // [esp+0h] [ebp-4h]
 
     SV_SetPlaylistFetchedTime();
-    v0 = fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer;
+    v0 = fs_gameDirVar && *fs_gameDirVar->current.string;
     if ( !v0 && Dvar_GetBool("playlist_enabled") && !LiveStorage_FetchingOnlineWAD() )
     {
         dwEnterDeferredCritsec();

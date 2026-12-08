@@ -165,9 +165,141 @@ static void CG_DrawScoreBarColumnText(
     UI_DrawText(scrPlace, text, 0x7FFFFFFF, font, x + dx, y, horzAlign, vertAlign, scale, color, style);
 }
 
-// CG_DrawPlayerScoreBar (SP 0x00892860). Five's zombiemode table and the no-mode table are ported. The
-// zombietron table (SP 0x00a60680, 6 rows: column types 8, 9, 10, 11, 12 and its bomb / lives icons) is
-// NOT ported: Dead Ops Arcade is not Five; with zombietron set this draws nothing.
+// ---- Dead Ops Arcade's row (SP 0x00892860 with zombietron set, table 0x00a60680) ----
+// Columns: 10 lives (stance_stand), 8 bombs (hud_zombie_bomb), 9 boosters (hud_lightning_bolt), 2 score (right
+// aligned), 12 the score multiplier bar and "x<n>", 11 the name / revive column (width 0; NOT PORTED: it shows the
+// revive progress, talk icons and "REVIVING", which a solo Dead Ops game does not use). A count that goes up pulses its
+// text for a second. Lives, boosters and the multiplier word arrive as scoreboard columns (G_PopulateMatchState).
+struct ZombietronHudPulse
+{
+    bool initialized;
+    unsigned char last[4]; // lives, bombs, boosters, multiplier (SP cg+0xce514)
+    int pulseEnd[4];       // SP cg+0xce518
+};
+static ZombietronHudPulse s_zombietronPulse[2];
+
+static int CG_SP_ScoreColumn(const cg_s *cgameGlob, const score_s *score, scoreboardColumnType_t columnType);
+
+static float CG_ZombietronPulse(const cg_s *cgameGlob, ZombietronHudPulse &state, int slot, int value, float scaleDelta)
+{
+    if ( value != state.last[slot] )
+    {
+        if ( (unsigned char)value > state.last[slot] )
+            state.pulseEnd[slot] = cgameGlob->time + 1000;
+        state.last[slot] = (unsigned char)value;
+    }
+    if ( state.pulseEnd[slot] <= cgameGlob->time )
+        return scaleDelta;
+    const float remaining = (float)(state.pulseEnd[slot] - cgameGlob->time);
+    return (1.0f - fabsf(500.0f - remaining) * 0.002f) * 0.25f + scaleDelta;
+}
+
+static int CG_ZombietronColumn(const cg_s *cgameGlob, const score_s *score, scoreboardColumnType_t type)
+{
+    return CG_SP_ScoreColumn(cgameGlob, score, type);
+}
+
+static void CG_DrawZombietronScoreBar(
+    int localClientNum,
+    int clientNum,
+    const float *baseColor,
+    const score_s *score,
+    float x,
+    float y,
+    float w,
+    float h,
+    int horzAlign,
+    int vertAlign,
+    bool isLocal,
+    float rowHeight)
+{
+    static const scoreBarColumn_s columns[6] = {
+        { 10, 0.1f, "", 0 }, { 8, 0.1f, "", 0 }, { 9, 0.3f, "", 0 }, { 2, 0.4f, "", 2 }, { 12, 0.1f, "", 0 }, { 11, 0.0f, "", 0 } };
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    const ScreenPlacement *scrPlace = &scrPlaceView[localClientNum];
+    ZombietronHudPulse &pulse = s_zombietronPulse[localClientNum & 1];
+    if ( !pulse.initialized || cgameGlob->time < pulse.pulseEnd[0] - 1000 )
+    {
+        pulse.initialized = true;
+        pulse.last[0] = 3;
+        pulse.last[1] = 1;
+        pulse.last[2] = 2;
+        pulse.last[3] = 1;
+        for ( int i = 0; i < 4; ++i )
+            pulse.pulseEnd[i] = cgameGlob->time;
+    }
+
+    const float rowX = x;
+    float color[4] = { baseColor[0], baseColor[1], baseColor[2], 1.0f };
+    static const char *const barNames[4] = { "scorebar_zom_1", "scorebar_zom_2", "scorebar_zom_3", "scorebar_zom_4" };
+    UI_DrawHandlePic(scrPlace, x, y, w - (isLocal ? 0.0f : 20.0f), rowHeight, horzAlign, vertAlign, color,
+        Material_RegisterHandle(barNames[clientNum >= 0 && clientNum < 3 ? clientNum : 3], 7));
+    Font_s *font = UI_GetFontHandle(scrPlace, cg_scoreboardFont->current.integer, 0.35f);
+    const float textColor[4] = { 1.0f, 1.0f, 1.0f, baseColor[3] };
+    float scaleDelta = isLocal ? 0.04f : -0.05f;
+    static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    for ( const scoreBarColumn_s &column : columns )
+    {
+        const float colWidth = column.widthFrac * w;
+        switch ( column.type )
+        {
+        case 10: // lives
+        case 8:  // bombs
+        case 9:  // boosters
+        {
+            const int value = column.type == 10 ? CG_ZombietronColumn(cgameGlob, score, SB_TYPE_SP_ZT_LIVES)
+                            : column.type == 8  ? score->assists
+                                                : CG_ZombietronColumn(cgameGlob, score, SB_TYPE_SP_ZT_BOOSTERS);
+            const int slot = column.type == 10 ? 0 : column.type == 8 ? 1 : 2;
+            const float textX = x + (column.type == 10 ? 10.0f : column.type == 8 ? 14.0f : 20.0f);
+            const float iconX = x + (column.type == 10 ? 11.0f : column.type == 8 ? 16.0f : 20.0f);
+            const float scale = CG_ZombietronPulse(cgameGlob, pulse, slot, value, scaleDelta) + 0.35f;
+            CG_DrawScoreBarColumnText(localClientNum, va("%i", value), font, textX, y, colWidth, horzAlign, vertAlign,
+                column.alignment, scale, 3, textColor, rowHeight);
+            const char *icon = column.type == 10 ? "stance_stand" : column.type == 8 ? "hud_zombie_bomb" : "hud_lightning_bolt";
+            UI_DrawHandlePic(scrPlace, iconX, y, rowHeight, rowHeight, horzAlign, vertAlign, textColor,
+                Material_RegisterHandle(icon, 7));
+            break;
+        }
+        case 2: // score
+        {
+            const int value = CG_ScoreBarColumnValue(clientNum, score->score);
+            CG_DrawScoreBarColumnText(localClientNum, va("%i", value), font, x - 10.0f, y, colWidth, horzAlign, vertAlign,
+                column.alignment, scaleDelta + 0.45f, 3, textColor, rowHeight);
+            break;
+        }
+        case 12: // multiplier bar and "x<n>"
+        {
+            const int word = CG_ZombietronColumn(cgameGlob, score, SB_TYPE_SP_ZT_MULTIPLIER);
+            const int multiplier = (word & 0xF) + 1;
+            const float progress = (float)(word >> 4) * 0.001953125f;
+            const float barWidth = w - 58.0f;
+            y = vertAlign == 10 ? y - 4.0f : y + h;
+            Material *fill = Material_RegisterHandle("progress_bar_bg_small", 7);
+            if ( fill )
+            {
+                // SP draws the fg material full width, then the bg material over the filled part
+                const float barX = rowX + 5.0f;
+                CL_DrawStretchPic(scrPlace, barX, y - 2.0f, barWidth, 4.0f, horzAlign, vertAlign, 0.0f, 0.0f, 1.0f, 1.0f,
+                    white, Material_RegisterHandle("progress_bar_fg_small", 7));
+                CL_DrawStretchPic(scrPlace, barX, y - 2.0f, barWidth * progress, 4.0f, horzAlign, vertAlign, 0.0f, 0.0f,
+                    progress, 1.0f, white, fill);
+            }
+            scaleDelta = CG_ZombietronPulse(cgameGlob, pulse, 3, multiplier, scaleDelta);
+            CG_DrawScoreBarColumnText(localClientNum, va("x%i", multiplier), font, x - 30.0f, y - 15.0f, 25.0f, horzAlign,
+                vertAlign, column.alignment, scaleDelta + 0.35f, 3, textColor, rowHeight);
+            break;
+        }
+        default: // 11: the name / revive column, NOT PORTED (see above)
+            break;
+        }
+        x += colWidth;
+    }
+}
+
+// CG_DrawPlayerScoreBar (SP 0x00892860). Five's zombiemode table and the no-mode table are ported here; the
+// zombietron table is CG_DrawZombietronScoreBar above.
 static void CG_DrawPlayerScoreBar(
     int localClientNum,
     int clientNum,
@@ -199,7 +331,11 @@ static void CG_DrawPlayerScoreBar(
     if ( !cgameGlob->bgs.clientinfo[clientNum].infoValid )
         return;
     if ( Dvar_GetBool("zombietron") )
-        return; // NOT PORTED: the zombietron table (see above)
+    {
+        CG_DrawZombietronScoreBar(localClientNum, clientNum, baseColor, score, x, y, w, h, horzAlign, vertAlign, isLocal,
+            rowHeight);
+        return;
+    }
     if ( zombiemode->current.enabled )
     {
         columns = s_scoreBarColumnsZombie;

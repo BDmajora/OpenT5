@@ -163,7 +163,7 @@ typedef struct ScePadTriggerEffectParam{
 } ScePadTriggerEffectParam;
 
 #if defined(__cplusplus) && __cplusplus >= 201103L
-static_assert( sizeof( ScePadTriggerEffectParam ) == 120, "ScePadTriggerEffectParam has incorrect size" );
+LAYOUT32_ASSERT( sizeof( ScePadTriggerEffectParam ) == 120, "ScePadTriggerEffectParam has incorrect size" );
 #endif
 
 #endif /* _SCE_PAD_TRIGGER_EFFECT_H */

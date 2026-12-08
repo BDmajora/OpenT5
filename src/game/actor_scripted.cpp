@@ -301,8 +301,8 @@ struct ScriptedDeathPlantData
     float roll;
     float fraction;
 };
-static_assert(sizeof(ScriptedDeathPlantData) == 16, "SP deathplant tail");
-static_assert(offsetof(scripted_anim_sp_t, deathplantData) == 0x54, "SP deathplant offset");
+LAYOUT32_ASSERT(sizeof(ScriptedDeathPlantData) == 16, "SP deathplant tail");
+LAYOUT32_ASSERT(offsetof(scripted_anim_sp_t, deathplantData) == 0x54, "SP deathplant offset");
 
 // zombies: deathplant update (SP 0x007d5230). EDI supplies origin, stack arg 3 angles.
 static void FUN_007d5230(gentity_s *ent, XAnimTree_s *tree, float *origin, float *angles)

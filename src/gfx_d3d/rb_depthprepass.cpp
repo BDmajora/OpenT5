@@ -10,8 +10,7 @@
 
 void    R_DepthPrepass(
                 GfxRenderTargetId renderTargetId,
-                const GfxViewInfo *viewInfo,
-                GfxCmdBuf *cmdBuf)
+                const GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState source; // [sp+50h] [-F00h] BYREF
 
@@ -27,9 +26,7 @@ void    R_DepthPrepass(
             &source,
             viewInfo,
             (GfxDrawSurfListInfo *)0,
-            &viewInfo->cullViewInfo.viewParms,
-            cmdBuf,
-            0);
+            &viewInfo->cullViewInfo.viewParms);
     }
 }
 
@@ -46,7 +43,6 @@ void __cdecl R_DepthPrepassCallback(const void *userData, GfxCmdBufContext conte
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
     {
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -102,6 +98,6 @@ void __cdecl R_DepthPrepassCallback(const void *userData, GfxCmdBufContext conte
     }
     
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 

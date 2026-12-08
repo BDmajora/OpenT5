@@ -84,7 +84,7 @@ adjacencyWinding_t *__cdecl BuildBrushdAdjacencyWindingForSide(
             v23 = TestConvexWithoutNearPoints((const SimplePlaneIntersection **)cycle[1], cycleCount[1]);
             if ( CycleLess(v22, v23, perimiter1, perimiter2, cycleCount[0], cycleCount[1]) )
             {
-                memcpy((unsigned __int8 *)cycle, (unsigned __int8 *)cycle[1], 4 * cycleCount[1]);
+                memcpy((unsigned __int8 *)cycle, (unsigned __int8 *)cycle[1], sizeof(cycle[1][0]) * cycleCount[1]);
                 cycleCount[0] = cycleCount[1];
             }
         }
@@ -347,7 +347,7 @@ const SimplePlaneIntersection *__cdecl RemoveNextPointFormedByThisPlane(
     if ( begina == end )
         return 0;
     returnVal = *begina;
-    memmove((unsigned __int8 *)begina, (unsigned __int8 *)begina + 4, 4 * (end - (begina + 1)));
+    memmove((unsigned __int8 *)begina, (unsigned __int8 *)(begina + 1), sizeof(*begina) * (end - (begina + 1)));
     return returnVal;
 }
 
@@ -513,7 +513,7 @@ char __cdecl IsConvex(const float (*pts)[3], unsigned int ptCount)
         normalMag = Vec3Normalize(normal2);
         if ( normalMag >= 0.01 )
         {
-            if ( phys_dot((const phys_vec3 *)normal, (const phys_vec3 *)normal2) < 0.5 )
+            if ( Vec3Dot(normal, normal2) < 0.5 )
                 return 0;
         }
         else if ( (float)((float)((float)(edge1[0] * edge2[0]) + (float)(edge1[1] * edge2[1])) + (float)(edge1[2] * edge2[2])) < 0.0 )
@@ -913,6 +913,16 @@ char __cdecl IntAlreadyInList(const int *list, int listCount, int value)
     return 0;
 }
 
+// One entry of the breadth-first search below. The search walks from point to point along the planes of the brush,
+// so each node remembers the point, the plane the walk continues along, and the node it came from.
+struct CycleBfsNode
+{
+    const SimplePlaneIntersection *point;
+    int plane;
+    int cycleIndex; // number of points on the path from the start point, the start point included
+    const CycleBfsNode *parent;
+};
+
 char __cdecl FindCycleBFS(
                 int basePlane,
                 SimplePlaneIntersection **pts,
@@ -923,124 +933,59 @@ char __cdecl FindCycleBFS(
                 const SimplePlaneIntersection **resultCycle,
                 int *resultCycleCount)
 {
-    const SimplePlaneIntersection **v9; // [esp+0h] [ebp-4028h]
-    const SimplePlaneIntersection **enda; // [esp+4h] [ebp-4024h]
-    const SimplePlaneIntersection *v11; // [esp+8h] [ebp-4020h] BYREF
-    int planeIndex; // [esp+Ch] [ebp-401Ch]
-    int v13; // [esp+10h] [ebp-4018h]
-    unsigned int v14[4094]; // [esp+14h] [ebp-4014h]
-    int v15; // [esp+400Ch] [ebp-1Ch]
-    const SimplePlaneIntersection *v16; // [esp+4010h] [ebp-18h]
-    const SimplePlaneIntersection **i; // [esp+4014h] [ebp-14h]
-    signed int j; // [esp+4018h] [ebp-10h]
-    int v19; // [esp+401Ch] [ebp-Ch]
-    signed int v20; // [esp+4020h] [ebp-8h]
-    signed int v21; // [esp+4024h] [ebp-4h]
+    CycleBfsNode queue[1024];
 
-    if ( !IsPtFormedByThisPlane(connectingPlane, start)
-        && !Assert_MyHandler(
-                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\../../common/brush_edges.cpp",
-                    262,
-                    0,
-                    "%s",
-                    "IsPtFormedByThisPlane( connectingPlane, start )") )
+    iassert(IsPtFormedByThisPlane(connectingPlane, start));
+    iassert(IsPtFormedByThisPlane(connectingPlane, end));
+
+    queue[0].point = start;
+    queue[0].plane = ThirdPlane(start, basePlane, connectingPlane);
+    queue[0].cycleIndex = 1;
+    queue[0].parent = NULL;
+    int queueHead = 0;
+    int queueTail = 1;
+    const int goalPlane = ThirdPlane(end, basePlane, connectingPlane);
+    const SimplePlaneIntersection **ptsEnd = (const SimplePlaneIntersection **)&pts[ptsCount];
+
+    while ( queueHead < queueTail )
     {
-        __debugbreak();
-    }
-    if ( !IsPtFormedByThisPlane(connectingPlane, end)
-        && !Assert_MyHandler(
-                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\../../common/brush_edges.cpp",
-                    263,
-                    0,
-                    "%s",
-                    "IsPtFormedByThisPlane( connectingPlane, end )") )
-    {
-        __debugbreak();
-    }
-    v11 = start;
-    planeIndex = ThirdPlane(start, basePlane, connectingPlane);
-    v13 = 1;
-    v14[0] = 0;
-    v20 = 0;
-    v21 = 1;
-    v19 = ThirdPlane(end, basePlane, connectingPlane);
-LABEL_8:
-    if ( v21 <= v20 )
-    {
-        *resultCycleCount = 0;
-        return 0;
-    }
-    else
-    {
-        enda = (const SimplePlaneIntersection **)&pts[ptsCount];
-        for ( i = NextPointFormedByThisPlane(*(&planeIndex + 4 * v20), (const SimplePlaneIntersection **)pts, enda);
-                    ;
-                    i = NextPointFormedByThisPlane(*(&planeIndex + 4 * v20), i + 1, enda) )
+        const CycleBfsNode *node = &queue[queueHead];
+        for ( const SimplePlaneIntersection **i = NextPointFormedByThisPlane(node->plane, (const SimplePlaneIntersection **)pts, ptsEnd);
+              i != ptsEnd;
+              i = NextPointFormedByThisPlane(node->plane, i + 1, ptsEnd) )
         {
-            if ( i == enda )
+            const int nextPlane = ThirdPlane(*i, basePlane, node->plane);
+            if ( nextPlane == connectingPlane )
+                continue;
+            int queued = 0;
+            while ( queued < queueTail && queue[queued].plane != nextPlane )
+                ++queued;
+            if ( queued < queueTail )
+                continue;
+            iassert(queueTail < ARRAY_COUNT(queue));
+            queue[queueTail].point = *i;
+            queue[queueTail].plane = nextPlane;
+            queue[queueTail].cycleIndex = node->cycleIndex + 1;
+            queue[queueTail].parent = node;
+            ++queueTail;
+            if ( nextPlane == goalPlane )
             {
-                ++v20;
-                goto LABEL_8;
-            }
-            v15 = ThirdPlane(*i, basePlane, *(&planeIndex + 4 * v20));
-            if ( v15 != connectingPlane )
-            {
-                for ( j = 0; j < v21 && *(&planeIndex + 4 * j) != v15; ++j )
-                    ;
-                if ( j >= v21 )
-                {
-                    if ( (unsigned int)v21 >= 0x400
-                        && !Assert_MyHandler(
-                                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\../../common/brush_edges.cpp",
-                                    295,
-                                    0,
-                                    "queueHead doesn't index ARRAY_COUNT( queue )\n\t%i not in [0, %i)",
-                                    v21,
-                                    1024) )
-                    {
-                        __debugbreak();
-                    }
-                    *(&v11 + 4 * v21) = *i;
-                    *(&planeIndex + 4 * v21) = v15;
-                    v14[4 * v21 - 1] = v14[4 * v20 - 1] + 1;
-                    v14[4 * v21++] = (unsigned int)&v11 + 4 * v20;
-                    if ( v15 == v19 )
-                        break;
-                }
+                // Walk the parents back to the start, filling the cycle from its far end.
+                const CycleBfsNode *last = &queue[queueTail - 1];
+                iassert(last->plane == goalPlane);
+                *resultCycleCount = last->cycleIndex + 1;
+                int cycleIndex = last->cycleIndex;
+                for ( const CycleBfsNode *walk = last; walk; walk = walk->parent )
+                    resultCycle[cycleIndex--] = walk->point;
+                iassert(cycleIndex == 0);
+                *resultCycle = end;
+                return 1;
             }
         }
-        v9 = &v11 + 4 * v21 - 4;
-        if ( v9[1] != (const SimplePlaneIntersection *)v19
-            && !Assert_MyHandler(
-                        "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\../../common/brush_edges.cpp",
-                        314,
-                        1,
-                        "%s",
-                        "node->plane == goalPlane") )
-        {
-            __debugbreak();
-        }
-        *resultCycleCount = (int)v9[2]->xyz + 1;
-        v16 = v9[2];
-        while ( v9 )
-        {
-            resultCycle[(unsigned int)v16] = *v9;
-            v16 = (const SimplePlaneIntersection *)((char *)v16 - 1);
-            v9 = (const SimplePlaneIntersection **)v9[3];
-        }
-        if ( v16 )
-        {
-            if ( !Assert_MyHandler(
-                            "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\../../common/brush_edges.cpp",
-                            322,
-                            1,
-                            "%s",
-                            "cycleIndex == 0") )
-                __debugbreak();
-        }
-        *resultCycle = end;
-        return 1;
+        ++queueHead;
     }
+    *resultCycleCount = 0;
+    return 0;
 }
 
 int __cdecl RemovePtsWithPlanesThatOccurLessThanTwice(const SimplePlaneIntersection **pts, int ptsCount)
@@ -1058,7 +1003,7 @@ int __cdecl RemovePtsWithPlanesThatOccurLessThanTwice(const SimplePlaneIntersect
         }
         else
         {
-            memmove((unsigned __int8 *)&pts[ptsIndex], (unsigned __int8 *)&pts[ptsIndex + 1], 4 * (ptsCount - ptsIndex) - 4);
+            memmove((unsigned __int8 *)&pts[ptsIndex], (unsigned __int8 *)&pts[ptsIndex + 1], sizeof(pts[0]) * (ptsCount - ptsIndex - 1));
             --ptsCount;
             ptsIndex = 0;
         }
@@ -1232,7 +1177,7 @@ int __cdecl PartitionEdges(
                 int *partition)
 {
     const SimplePlaneIntersection *v8; // [esp+0h] [ebp-1020h]
-    SimplePlaneIntersection *resultCycle; // [esp+8h] [ebp-1018h] BYREF
+    const SimplePlaneIntersection *resultCycle[1024]; // [esp+8h] [ebp-1018h] BYREF
     int v10; // [esp+100Ch] [ebp-14h]
     int i; // [esp+1010h] [ebp-10h]
     int resultCycleCount; // [esp+1014h] [ebp-Ch] BYREF
@@ -1253,7 +1198,7 @@ int __cdecl PartitionEdges(
                          edges[partition[i] - 1],
                          edges[v14],
                          connectingPlane,
-                         (const SimplePlaneIntersection **)&resultCycle,
+                         resultCycle,
                          &resultCycleCount) )
             {
                 if ( i < v10 - 1 )
@@ -1262,7 +1207,7 @@ int __cdecl PartitionEdges(
                     memmove(
                         (unsigned __int8 *)&edges[partition[i] + 1],
                         (unsigned __int8 *)&edges[partition[i]],
-                        4 * (v14 - partition[i]));
+                        sizeof(edges[0]) * (v14 - partition[i]));
                     edges[partition[i]] = v8;
                 }
                 for ( j = i; j < v10; ++j )
@@ -1285,7 +1230,7 @@ int __cdecl Remove(const SimplePlaneIntersection **pts, int ptsCount, const Simp
         ;
     if ( ptsIndex == ptsCount )
         return ptsCount;
-    memmove((unsigned __int8 *)&pts[ptsIndex], (unsigned __int8 *)&pts[ptsIndex + 1], 4 * (ptsCount - ptsIndex) - 4);
+    memmove((unsigned __int8 *)&pts[ptsIndex], (unsigned __int8 *)&pts[ptsIndex + 1], sizeof(pts[0]) * (ptsCount - ptsIndex - 1));
     ptsCounta = ptsCount - 1;
     if ( ptsCounta >= 3 )
         return RemovePtsWithPlanesThatOccurLessThanTwice(pts, ptsCounta);
@@ -1295,7 +1240,7 @@ int __cdecl Remove(const SimplePlaneIntersection **pts, int ptsCount, const Simp
 
 int __cdecl NumberOfUniquePoints(const SimplePlaneIntersection **pts, int ptsCount)
 {
-    unsigned int v3[1025]; // [esp+10h] [ebp-1010h]
+    const SimplePlaneIntersection *v3[1025]; // [esp+10h] [ebp-1010h]
     int v4; // [esp+1014h] [ebp-Ch]
     int j; // [esp+1018h] [ebp-8h]
     int i; // [esp+101Ch] [ebp-4h]
@@ -1323,10 +1268,10 @@ int __cdecl NumberOfUniquePoints(const SimplePlaneIntersection **pts, int ptsCou
     v4 = 0;
     for ( i = 0; i < ptsCount; ++i )
     {
-        for ( j = 0; j < v4 && !VecNCompareCustomEpsilon(pts[i]->xyz, (const float *)v3[j], 0.0099999998, 3); ++j )
+        for ( j = 0; j < v4 && !VecNCompareCustomEpsilon(pts[i]->xyz, v3[j]->xyz, 0.0099999998, 3); ++j )
             ;
         if ( j == v4 )
-            v3[v4++] = (unsigned int)pts[i];
+            v3[v4++] = pts[i];
     }
     return v4;
 }

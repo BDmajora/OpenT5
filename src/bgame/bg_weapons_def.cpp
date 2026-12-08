@@ -1,4 +1,5 @@
 #include "bg_weapons_def.h"
+#include <database/t4/t4_convert.h>
 #include "bg_weapons.h"
 
 #include <universal/assertive.h>
@@ -12,6 +13,7 @@
 #include <ui/ui_shared.h>
 #include <game_mp/g_main_mp.h>
 #include "bg_unlockable_items.h"
+#include <vector>
 
 unsigned int bg_firstWeaponTableIndex;
 unsigned int bg_lastParsedWeaponIndex;
@@ -83,13 +85,34 @@ unsigned int __cdecl BG_GetWeaponIndex(const WeaponVariantDef *weapVariantDef)
 // fastfile weapons - so zombie mode follows SP; otherwise fs_game (a script mod such as mods/sandbox) would look for
 // weapons/mp files that zombies do not have.
 static bool bg_weaponDefsSpRules; // zombies: the last weapon load followed SP's rule (BG_ShutdownWeaponDefFiles)
+static std::vector<const WeaponVariantDef *> s_legacyRawWeapons;
 
 bool __cdecl BG_WeaponDefsFromRawFiles()
 {
-    bg_weaponDefsSpRules = zombiemode && zombiemode->current.enabled;
+    bg_weaponDefsSpRules = T4_ScriptCompatActive() || (zombiemode && zombiemode->current.enabled);
     if ( bg_weaponDefsSpRules )
         return !useFastFile->current.enabled;
     return FS_ModsActive() || !useFastFile->current.enabled; // mod: FS_ModsActive was 'fs_game set' (fs_mods too)
+}
+
+static void BG_ReleaseWeaponDefStrings(const WeaponVariantDef &weapon)
+{
+    for (unsigned int index = 0; index < 32; ++index)
+        if (weapon.hideTags[index])
+            SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, weapon.hideTags[index]);
+    const WeaponDef &def = *weapon.weapDef;
+    for (unsigned int index = 0; index < 20; ++index)
+    {
+        if (def.notetrackSoundMapKeys[index])
+            SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, def.notetrackSoundMapKeys[index]);
+        if (def.notetrackSoundMapValues[index])
+            SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, def.notetrackSoundMapValues[index]);
+    }
+}
+
+void BG_TrackLegacyRawWeapon(const WeaponVariantDef *weapon)
+{
+    s_legacyRawWeapons.push_back(weapon);
 }
 
 void __cdecl BG_ShutdownWeaponDefFiles()
@@ -101,6 +124,9 @@ void __cdecl BG_ShutdownWeaponDefFiles()
         BG_ClearWeaponDefInternal();
         BG_FreeWeaponDefStrings();
     }
+    for (const auto *weapon : s_legacyRawWeapons)
+        BG_ReleaseWeaponDefStrings(*weapon);
+    s_legacyRawWeapons.clear();
     bg_lastParsedWeaponIndex = 0;
     bg_firstWeaponTableIndex = 0;
     bg_lastWeaponTableIndex = 0;
@@ -108,8 +134,6 @@ void __cdecl BG_ShutdownWeaponDefFiles()
 
 void BG_FreeWeaponDefStrings()
 {
-    unsigned int j; // [esp+0h] [ebp-10h]
-    unsigned int ja; // [esp+0h] [ebp-10h]
     const WeaponVariantDef *weapVariantDef; // [esp+4h] [ebp-Ch]
     unsigned int i; // [esp+8h] [ebp-8h]
     const WeaponDef *weapDef; // [esp+Ch] [ebp-4h]
@@ -128,18 +152,7 @@ void BG_FreeWeaponDefStrings()
         {
             __debugbreak();
         }
-        for ( j = 0; j < 0x20; ++j )
-        {
-            if ( weapVariantDef->hideTags[j] )
-                SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, weapVariantDef->hideTags[j]);
-        }
-        for ( ja = 0; ja < 0x14; ++ja )
-        {
-            if ( weapDef->notetrackSoundMapKeys[ja] )
-                SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, weapDef->notetrackSoundMapKeys[ja]);
-            if ( weapDef->notetrackSoundMapValues[ja] )
-                SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, weapDef->notetrackSoundMapValues[ja]);
-        }
+        BG_ReleaseWeaponDefStrings(*weapVariantDef);
     }
 }
 
@@ -272,7 +285,7 @@ int __cdecl BG_GetWeaponIndexForName(const char *name, void (__cdecl *regWeap)(u
     weapVariantDef = BG_LoadWeaponVariantDef(name);
     if ( weapVariantDef )
     {
-        if ( BG_IsDefaultWeapon(name) )
+        if ( !T4_ScriptCompatActive() && BG_IsDefaultWeapon(name) )
             return 0;
         else
             return BG_SetupWeaponVariantDef(weapVariantDef, regWeap);

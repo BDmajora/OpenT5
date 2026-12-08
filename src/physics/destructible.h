@@ -6,6 +6,9 @@ struct XModel;
 struct centity_s;
 struct msg_t;
 
+// Destructible slots per local client (cg_destructibles): allocated, cleared and initialised as exactly this many.
+static const int CG_DESTRUCTIBLE_COUNT = 144;
+
 struct destructible_hit // sizeof=0x4
 {
     int entNum;
@@ -303,7 +306,7 @@ void __cdecl CG_UpdateDestructibles(int localClientNum, int msec);
 void __cdecl CG_DestructibleUpdateDObj(centity_s *self);
 void __cdecl CG_DestructibleRadiusDamage(
                 centity_s *self,
-                const centity_s **point,
+                const float *point,
                 float damgeInner,
                 float damgeOuter,
                 float radius,

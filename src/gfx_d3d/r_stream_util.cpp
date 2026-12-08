@@ -8,15 +8,15 @@ double __cdecl R_CalculateTriangleArea2D(const float (*texCoord)[2])
     float v7; // [esp+20h] [ebp-18h]
     float v8; // [esp+24h] [ebp-14h]
 
-    if ( (*texCoord)[0] == (*texCoord)[2] && (*texCoord)[1] == (*texCoord)[3] )
+    if ( (*texCoord)[0] == texCoord[1][0] && (*texCoord)[1] == texCoord[1][1] )
         return 0.0;
-    if ( (*texCoord)[0] == (*texCoord)[4] && (*texCoord)[1] == (*texCoord)[5] )
+    if ( (*texCoord)[0] == texCoord[2][0] && (*texCoord)[1] == texCoord[2][1] )
         return 0.0;
-    if ( (*texCoord)[2] == (*texCoord)[4] && (*texCoord)[3] == (*texCoord)[5] )
+    if ( texCoord[1][0] == texCoord[2][0] && texCoord[1][1] == texCoord[2][1] )
         return 0.0;
-    v7 = (float)(*texCoord)[4] - (float)(*texCoord)[2];
-    v8 = (float)(*texCoord)[5] - (float)(*texCoord)[3];
-    v6 = PointToLineDistSq2D((const float *)texCoord, &(*texCoord)[2], &(*texCoord)[4])
+    v7 = (float)texCoord[2][0] - (float)texCoord[1][0];
+    v8 = (float)texCoord[2][1] - (float)texCoord[1][1];
+    v6 = PointToLineDistSq2D((const float *)texCoord, &texCoord[1][0], &texCoord[2][0])
          * (float)((float)(v7 * v7) + (float)(v8 * v8));
     v2 = sqrt(v6);
     return v2 * 0.5;
@@ -28,14 +28,14 @@ double __cdecl R_CalculateTriangleArea3D(const float (*texCoord)[3])
     float v3; // [esp+4h] [ebp-30h]
     float v7; // [esp+14h] [ebp-20h]
 
-    if ( (*texCoord)[0] == (*texCoord)[3] && (*texCoord)[1] == (*texCoord)[4] && (*texCoord)[2] == (*texCoord)[5] )
+    if ( (*texCoord)[0] == texCoord[1][0] && (*texCoord)[1] == texCoord[1][1] && (*texCoord)[2] == texCoord[1][2] )
         return 0.0;
-    if ( (*texCoord)[0] == (*texCoord)[6] && (*texCoord)[1] == (*texCoord)[7] && (*texCoord)[2] == (*texCoord)[8] )
+    if ( (*texCoord)[0] == texCoord[2][0] && (*texCoord)[1] == texCoord[2][1] && (*texCoord)[2] == texCoord[2][2] )
         return 0.0;
-    if ( (*texCoord)[3] == (*texCoord)[6] && (*texCoord)[4] == (*texCoord)[7] && (*texCoord)[5] == (*texCoord)[8] )
+    if ( texCoord[1][0] == texCoord[2][0] && texCoord[1][1] == texCoord[2][1] && texCoord[1][2] == texCoord[2][2] )
         return 0.0;
-    v3 = PointToLineDistSq((const float *)texCoord, &(*texCoord)[3], &(*texCoord)[6]);
-    v7 = Vec3DistanceSq(&(*texCoord)[3], &(*texCoord)[6]) * v3;
+    v3 = PointToLineDistSq((const float *)texCoord, &texCoord[1][0], &texCoord[2][0]);
+    v7 = Vec3DistanceSq(&texCoord[1][0], &texCoord[2][0]) * v3;
     v2 = sqrt(v7);
     return v2 * 0.5;
 }
@@ -156,12 +156,12 @@ char __cdecl R_CalculateTriangleTextureGradient(
     float inputMatrix[3][3]; // [esp+68h] [ebp-28h] BYREF
     int xyzDim; // [esp+8Ch] [ebp-4h]
 
-    inputMatrix[0][0] = (float)(*pos)[3] - (*pos)[0];
-    inputMatrix[0][1] = (float)(*pos)[4] - (float)(*pos)[1];
-    inputMatrix[0][2] = (float)(*pos)[5] - (float)(*pos)[2];
-    inputMatrix[1][0] = (float)(*pos)[6] - (*pos)[0];
-    inputMatrix[1][1] = (float)(*pos)[7] - (float)(*pos)[1];
-    inputMatrix[1][2] = (float)(*pos)[8] - (float)(*pos)[2];
+    inputMatrix[0][0] = (float)pos[1][0] - (*pos)[0];
+    inputMatrix[0][1] = (float)pos[1][1] - (float)(*pos)[1];
+    inputMatrix[0][2] = (float)pos[1][2] - (float)(*pos)[2];
+    inputMatrix[1][0] = (float)pos[2][0] - (*pos)[0];
+    inputMatrix[1][1] = (float)pos[2][1] - (float)(*pos)[1];
+    inputMatrix[1][2] = (float)pos[2][2] - (float)(*pos)[2];
     Vec3Cross(inputMatrix[1], inputMatrix[0], outNormal);
     if ( (float)((float)((float)(*outNormal * *outNormal) + (float)(outNormal[1] * outNormal[1]))
                          + (float)(outNormal[2] * outNormal[2])) == 0.0 )
@@ -170,10 +170,10 @@ char __cdecl R_CalculateTriangleTextureGradient(
     inputMatrix[2][0] = *outNormal;
     inputMatrix[2][1] = outNormal[1];
     inputMatrix[2][2] = outNormal[2];
-    outputValues[0][0] = (float)(*texCoord)[2] - (*texCoord)[0];
-    outputValues[0][1] = (float)(*texCoord)[3] - (float)(*texCoord)[1];
-    outputValues[1][0] = (float)(*texCoord)[4] - (*texCoord)[0];
-    outputValues[1][1] = (float)(*texCoord)[5] - (float)(*texCoord)[1];
+    outputValues[0][0] = (float)texCoord[1][0] - (*texCoord)[0];
+    outputValues[0][1] = (float)texCoord[1][1] - (float)(*texCoord)[1];
+    outputValues[1][0] = (float)texCoord[2][0] - (*texCoord)[0];
+    outputValues[1][1] = (float)texCoord[2][1] - (float)(*texCoord)[1];
     MatrixInverse(inputMatrix, inputMatrixInv);
     for ( xyzDim = 0; xyzDim != 3; ++xyzDim )
     {
@@ -198,9 +198,9 @@ double __cdecl R_CalculateTexelDensityFromGradient(const float (*texGradient)[3]
                                                                             + (float)((float)(*texGradient)[2] * (float)(*texGradient)[2]))
                                                             * *textureSize)
                                             * *textureSize;
-    texGradientLengthSq_4 = (float)((float)((float)((float)((float)(*texGradient)[3] * (float)(*texGradient)[3])
-                                                                                                + (float)((float)(*texGradient)[4] * (float)(*texGradient)[4]))
-                                                                                + (float)((float)(*texGradient)[5] * (float)(*texGradient)[5]))
+    texGradientLengthSq_4 = (float)((float)((float)((float)((float)texGradient[1][0] * (float)texGradient[1][0])
+                                                                                                + (float)((float)texGradient[1][1] * (float)texGradient[1][1]))
+                                                                                + (float)((float)texGradient[1][2] * (float)texGradient[1][2]))
                                                                 * textureSize[1])
                                                 * textureSize[1];
     if ( texGradientLengthSq_4 >= 0.000001 )

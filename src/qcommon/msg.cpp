@@ -12,12 +12,9 @@ int __cdecl MSG_RoundFloatToInt(float value)
 {
     const double bias = 9.313225746154785e-10;
     int result;
-    __asm
-    {
-        fld value
-        fadd bias
-        fistp result
-    }
+    // the exe's fld/fadd/fistp: widen to double, add the bias, round to nearest even (the FPU's default mode). The x87 adds
+    // in 80-bit precision; float + double bias is exact in double, so the result matches.
+    result = (int)nearbyint((double)value + bias);
     return result;
 }
 

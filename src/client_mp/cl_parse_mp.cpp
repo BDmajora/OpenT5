@@ -347,7 +347,6 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
     unsigned int newnum; // [esp+54h] [ebp-14Ch]
     entityState_s nullstate; // [esp+58h] [ebp-148h] BYREF
     int clientConfigStringChecksum; // [esp+13Ch] [ebp-64h]
-    int party; // [esp+140h] [ebp-60h]
     char gametype[32]; // [esp+144h] [ebp-5Ch] BYREF
     clientConnection_t *clc; // [esp+164h] [ebp-3Ch]
     entityState_s *to; // [esp+168h] [ebp-38h]
@@ -388,11 +387,7 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
     MSG_ReadString(msg, mapname, 0x20u);
     MSG_ReadString(msg, gametype, 0x20u);
     serverConfigStringChecksum = MSG_ReadLong(msg);
-    party = 1;
-    if ( CCS_ShouldLoadConstConfigStrings(1) )
-        CCS_LoadConstantConfigStrings(mapname, gametype);
-    else
-        CCS_ClearConstantConfigStrings();
+    CCS_LoadConstantConfigStrings(mapname, gametype);
     clientConfigStringChecksum = CCS_GetChecksum();
     CCS_ValidateChecksums(serverConfigStringChecksum, clientConfigStringChecksum);
     LocalClientGlobals = CL_GetLocalClientGlobals(localClientNum);
@@ -545,7 +540,7 @@ void __cdecl CL_ParseWWWDownload(int localClientNum, msg_t *msg)
     char strBuf[1024]; // [esp+4h] [ebp-508h] BYREF
     char toOSPath[260]; // [esp+404h] [ebp-108h] BYREF
 
-    downloadPath = (char *)fs_homepath->current.integer;
+    downloadPath = (char *)fs_homepath->current.string;
     I_strncpyz(cls.originalDownloadName, cls.downloadName, 64);
     String = MSG_ReadString(msg, strBuf, 0x400u);
     I_strncpyz(cls.downloadName, String, 256);

@@ -56,7 +56,7 @@ init_destination (j_compress_ptr cinfo)
   my_destination_mgr *dest; // [esp+0h] [ebp-4h]
 
   dest = (my_destination_mgr *)cinfo->dest;
-  dest->pub.next_output_byte = dest->outfile;
+  dest->pub.next_output_byte = dest->buffer;
   dest->pub.free_in_buffer = dest->size;
 }
 
@@ -129,7 +129,8 @@ term_destination (j_compress_ptr cinfo)
   //if (ferror(dest->outfile))
   //  ERREXIT(cinfo, JERR_FILE_WRITE);
 
-  hackSize = cinfo->dest[1].free_in_buffer - cinfo->dest->free_in_buffer;
+  my_dest_ptr dest = (my_dest_ptr)cinfo->dest;
+  hackSize = dest->size - dest->pub.free_in_buffer;
 }
 // END
 

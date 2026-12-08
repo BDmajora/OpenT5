@@ -14,6 +14,8 @@
 #include <win32/win_main.h>
 
 #include <algorithm>
+#include <functional>
+#include <iterator>
 #include "rb_state.h"
 #include <qcommon/common.h>
 
@@ -88,7 +90,7 @@ void __cdecl R_GetImageList(ImageList *imageList)
 
 void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
 {
-    if ( (unsigned int)data->xmodelPieces >= sizeof(((ImageList *)0)->image) / sizeof(GfxImage *)
+    if ( (uintptr_t)data->xmodelPieces >= sizeof(((ImageList *)0)->image) / sizeof(GfxImage *)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
                     225,
@@ -98,7 +100,7 @@ void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
     {
         __debugbreak();
     }
-    data[(int)data->xmodelPieces++ + 1] = header;
+    data[(intptr_t)data->xmodelPieces++ + 1] = header;
 }
 
 void __cdecl R_SumOfUsedImages(Image_MemUsage *usage)
@@ -170,7 +172,7 @@ void __cdecl Image_Release(GfxImage *image)
     {
         BO1_RenderCount(BO1_RC_TEX_RELEASE, 1); // p1: bo1_frameperf (measurement only)
         if ( Sys_IsRenderThread() )
-            image->texture.basemap->Release();
+            Gfx_Release(image->texture.basemap);
         else
             RB_Resource_Release(image->texture.basemap);
         image->texture.basemap = 0;
@@ -247,7 +249,7 @@ GfxImage *__cdecl Image_Alloc(
     if ( !name && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 512, 0, "%s", "name") )
         __debugbreak();
     v5 = strlen(name);
-    image = (GfxImage *)Hunk_Alloc(v5 + 53, "Image_Alloc", 23);
+    image = (GfxImage *)Hunk_Alloc(sizeof(GfxImage) + v5 + 1, "Image_Alloc", 23);
     if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 521, 1, "%s", "image") )
         __debugbreak();
     image->name = (const char *)&image[1];
@@ -331,7 +333,7 @@ void __cdecl R_ShutdownImages()
     GfxImage *imagea; // [esp+0h] [ebp-2014h]
     int v2; // [esp+4h] [ebp-2010h]
     unsigned int i; // [esp+8h] [ebp-200Ch]
-    unsigned int v4[2049]; // [esp+Ch] [ebp-2008h]
+    GfxImage *retained[2048]; // [esp+Ch] [ebp-2008h]
     int j; // [esp+2010h] [ebp-4h]
 
     RB_UnbindAllImages();
@@ -342,39 +344,28 @@ void __cdecl R_ShutdownImages()
         if ( image )
         {
             if ( Image_IsProg(image) )
-                v4[v2++] = (unsigned int)image;
+                retained[v2++] = image;
             else
                 Image_Free(imageGlobals.imageHashTable[i]);
         }
     }
-    memset((unsigned __int8 *)&imageGlobals, 0, 0x2000u);
+    memset(&imageGlobals, 0, sizeof(imageGlobals));
     for ( j = 0; j < v2; ++j )
     {
-        imagea = (GfxImage *)v4[j];
+        imagea = retained[j];
         imageGlobals.imageHashTable[Image_GetAvailableHashLocation(imagea->name)] = imagea;
     }
 }
 
 bool __cdecl Image_IsProg(GfxImage *image)
 {
-    return image >= g_imageProgs && image < &g_imageProgs[30];
+    const std::less<const GfxImage *> less;
+    return !less(image, std::begin(g_imageProgs)) && less(image, std::end(g_imageProgs));
 }
 
 void __cdecl Image_Free(GfxImage *image)
 {
     Image_Release(image);
-}
-
-// zombies: a headless client's device is Direct3D 9Ex (r_init.cpp R_PreCreateWindow), which has no managed pool.
-// Managed textures become dynamic default-pool textures there, which 9Ex locks and fills the same way. Headless
-// client only; every other run keeps the exe's pools.
-static void R_HeadlessClientPool(_D3DPOOL *pool, unsigned int *usage)
-{
-    if ( Sys_IsHeadlessClient() && *pool == D3DPOOL_MANAGED )
-    {
-        *pool = D3DPOOL_DEFAULT;
-        *usage |= D3DUSAGE_DYNAMIC;
-    }
 }
 
 void __cdecl Image_Create2DTexture_PC(
@@ -383,90 +374,34 @@ void __cdecl Image_Create2DTexture_PC(
                 unsigned __int16 height,
                 unsigned int mipmapCount,
                 int imageFlags,
-                _D3DFORMAT imageFormat)
+                GfxFormat imageFormat)
 {
-    const char *v6; // eax
-    int hr; // [esp+4h] [ebp-10h]
-    unsigned int usage; // [esp+8h] [ebp-Ch]
-    _D3DPOOL memPool; // [esp+10h] [ebp-4h]
-
-    if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 646, 0, "%s", "image") )
-        __debugbreak();
-    if ( image->texture.basemap
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    647,
-                    0,
-                    "%s",
-                    "!image->texture.basemap") )
-    {
-        __debugbreak();
-    }
+    iassert(image);
+    iassert(!image->texture.basemap);
     image->width = width;
     image->height = height;
     image->depth = 1;
     image->mapType = 3;
-    usage = Image_GetUsage(imageFlags, imageFormat);
-    if ( (imageFlags & 0x40000) != 0 )
-        memPool = D3DPOOL_SYSTEMMEM;
-    else
-        memPool = (_D3DPOOL)(usage == 0);
-    if ( (imageFlags & 0x100) != 0 )
-        memPool = D3DPOOL_SYSTEMMEM;
-    R_HeadlessClientPool(&memPool, &usage);
-    if ( !Sys_IsRenderThread()
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    675,
-                    0,
-                    "%s",
-                    "Sys_IsRenderThread()") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("dx.device->CreateTexture( width, height, mipmapCount, usage, imageFormat, memPool, &image->texture.map, 0 )\n");
-    hr = dx.device->CreateTexture(
-                 width,
-                 height,
-                 mipmapCount,
-                 usage,
-                 imageFormat,
-                 memPool,
-                 (IDirect3DTexture9 **)image,
-                 0);
+    const unsigned int usage = Image_GetUsage(imageFlags, imageFormat);
+    iassert(Sys_IsRenderThread());
+    image->texture.map = Gfx_CreateTexture(rhi::TextureType::Tex2D, width, height, 1, mipmapCount, imageFormat, usage,
+                                           image->name);
+    if ( !image->texture.map )
+        Com_Error(ERR_FATAL, "Couldn't create the %i x %i image '%s' (format 0x%x)", width, height, image->name, imageFormat);
     BO1_RenderCount(BO1_RC_TEX_CREATE, 1); // p1: bo1_frameperf (measurement only)
     BO1_RenderCount(BO1_RC_TEX_CREATE_KT, (long)((unsigned int)width * height >> 10));
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v6 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp (%i) dx.device->CreateTexture( width, height, mipmapCount,"
-            " usage, imageFormat, memPool, &image->texture.map, 0 ) failed: %s\n",
-            679,
-            v6);
-    }
 }
 
-unsigned int __cdecl Image_GetUsage(int imageFlags, _D3DFORMAT imageFormat)
+// Image flags: 0x20000 render target, 0x10000 rewritten often, 0x40000 and 0x100 kept in CPU memory only.
+unsigned int __cdecl Image_GetUsage(int imageFlags, GfxFormat imageFormat)
 {
+    if ( (imageFlags & (0x40000 | 0x100)) != 0 )
+        return GFX_USAGE_CPU;
     if ( (imageFlags & 0x20000) != 0 )
-    {
-        if ( imageFormat == D3DFMT_D24S8 || imageFormat == D3DFMT_D24X8 || imageFormat == D3DFMT_D16 )
-            return 2;
-        else
-            return 1;
-    }
-    else if ( (imageFlags & 0x10000) != 0 )
-    {
-        return 512;
-    }
-    else
-    {
-        return 0;
-    }
+        return Gfx_IsDepthFormat(imageFormat) ? GFX_USAGE_DEPTHSTENCIL : GFX_USAGE_RENDERTARGET;
+    if ( (imageFlags & 0x10000) != 0 )
+        return GFX_USAGE_DYNAMIC;
+    return 0;
 }
 
 void __cdecl Image_Create3DTexture_PC(
@@ -476,144 +411,52 @@ void __cdecl Image_Create3DTexture_PC(
                 unsigned __int16 depth,
                 unsigned int mipmapCount,
                 int imageFlags,
-                _D3DFORMAT imageFormat)
+                GfxFormat imageFormat)
 {
-    const char *v7; // eax
-    int hr; // [esp+4h] [ebp-10h]
-    _D3DPOOL volumePool; // zombies: R_HeadlessClientPool
-    unsigned int volumeUsage;
-
-    if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 701, 0, "%s", "image") )
-        __debugbreak();
-    if ( image->texture.basemap
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    702,
-                    0,
-                    "%s",
-                    "!image->texture.basemap") )
-    {
-        __debugbreak();
-    }
+    iassert(image);
+    iassert(!image->texture.basemap);
     image->width = width;
     image->height = height;
     image->depth = depth;
     image->mapType = 4;
-    Image_GetUsage(imageFlags, imageFormat);
-    if ( !Sys_IsRenderThread()
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    717,
-                    0,
-                    "%s",
-                    "Sys_IsRenderThread()") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint(
-            "dx.device->CreateVolumeTexture( width, height, depth, mipmapCount, 0, imageFormat, D3DPOOL_MANAGED, &image->texture.volmap, 0 )\n");
-    volumePool = D3DPOOL_MANAGED;
-    volumeUsage = 0;
-    R_HeadlessClientPool(&volumePool, &volumeUsage);
-    hr = dx.device->CreateVolumeTexture(
-                 width,
-                 height,
-                 depth,
-                 mipmapCount,
-                 volumeUsage,
-                 imageFormat,
-                 volumePool,
-                 (IDirect3DVolumeTexture9 **)image,
-                 0);
+    iassert(Sys_IsRenderThread());
+    image->texture.volmap = Gfx_CreateTexture(rhi::TextureType::Tex3D, width, height, depth, mipmapCount, imageFormat, 0,
+                                              image->name);
+    if ( !image->texture.volmap )
+        Com_Error(ERR_FATAL, "Couldn't create the %i x %i x %i volume image '%s' (format 0x%x)", width, height, depth,
+                  image->name, imageFormat);
     BO1_RenderCount(BO1_RC_TEX_CREATE, 1); // p1: bo1_frameperf (measurement only)
     BO1_RenderCount(BO1_RC_TEX_CREATE_KT, (long)((unsigned int)width * height * depth >> 10));
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v7 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp (%i) dx.device->CreateVolumeTexture( width, height, depth,"
-            " mipmapCount, 0, imageFormat, D3DPOOL_MANAGED, &image->texture.volmap, 0 ) failed: %s\n",
-            721,
-            v7);
-    }
 }
 
 void __cdecl Image_CreateCubeTexture_PC(
                 GfxImage *image,
                 unsigned __int16 edgeLen,
                 unsigned int mipmapCount,
-                _D3DFORMAT imageFormat)
+                GfxFormat imageFormat)
 {
-    const char *v4; // eax
-    int hr; // [esp+4h] [ebp-8h]
-    _D3DPOOL cubePool; // zombies: R_HeadlessClientPool
-    unsigned int cubeUsage;
-
-    if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 741, 0, "%s", "image") )
-        __debugbreak();
-    if ( image->texture.basemap
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    742,
-                    0,
-                    "%s",
-                    "!image->texture.basemap") )
-    {
-        __debugbreak();
-    }
+    iassert(image);
+    iassert(!image->texture.basemap);
     image->width = edgeLen;
     image->height = edgeLen;
     image->depth = 1;
     image->mapType = 5;
     if ( !gfxMetrics.canMipCubemaps )
         mipmapCount = 1;
-    if ( !Sys_IsRenderThread()
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    754,
-                    0,
-                    "%s",
-                    "Sys_IsRenderThread()") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint(
-            "dx.device->CreateCubeTexture( edgeLen, mipmapCount, 0, imageFormat, D3DPOOL_MANAGED, &image->texture.cubemap, 0 )\n");
-    cubePool = D3DPOOL_MANAGED;
-    cubeUsage = 0;
-    R_HeadlessClientPool(&cubePool, &cubeUsage);
-    hr = dx.device->CreateCubeTexture(
-                 edgeLen,
-                 mipmapCount,
-                 cubeUsage,
-                 imageFormat,
-                 cubePool,
-                 (IDirect3DCubeTexture9 **)image,
-                 0);
+    iassert(Sys_IsRenderThread());
+    image->texture.cubemap = Gfx_CreateTexture(rhi::TextureType::Cube, edgeLen, edgeLen, 1, mipmapCount, imageFormat, 0,
+                                               image->name);
+    if ( !image->texture.cubemap )
+        Com_Error(ERR_FATAL, "Couldn't create the %i cube image '%s' (format 0x%x)", edgeLen, image->name, imageFormat);
     BO1_RenderCount(BO1_RC_TEX_CREATE, 1); // p1: bo1_frameperf (measurement only)
     BO1_RenderCount(BO1_RC_TEX_CREATE_KT, (long)((unsigned int)edgeLen * edgeLen * 6 >> 10));
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp (%i) dx.device->CreateCubeTexture( edgeLen, mipmapCount, 0"
-            ", imageFormat, D3DPOOL_MANAGED, &image->texture.cubemap, 0 ) failed: %s\n",
-            758,
-            v4);
-    }
 }
 
 void __cdecl Image_SetupRenderTarget(
                 GfxImage *image,
                 unsigned __int16 width,
                 unsigned __int16 height,
-                _D3DFORMAT imageFormat)
+                GfxFormat imageFormat)
 {
     if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 769, 0, "%s", "image") )
         __debugbreak();
@@ -701,7 +544,7 @@ $LN7_167:
 
 void __cdecl R_DelayLoadImage(XAssetHeader header, void *data)
 {
-    const char *externalDataSize; // [esp+4h] [ebp-4h]
+    unsigned int externalDataSize;
 
     GfxImage *image = header.image;
 
@@ -709,12 +552,12 @@ void __cdecl R_DelayLoadImage(XAssetHeader header, void *data)
     if (image->delayLoadPixels)
     {
         image->delayLoadPixels = 0;
-        externalDataSize = (const char *)image->cardMemory.platform[0];
+        externalDataSize = image->cardMemory.platform[0];
         image->cardMemory.platform[0] = 0;
         image->cardMemory.platform[1] = 0;
         if (r_loadForRenderer->current.enabled && !Image_LoadFromFile(image, 0))
             Image_AssignDefaultTexture(image);
-        DB_LoadedExternalData((unsigned int)externalDataSize);
+        DB_LoadedExternalData(externalDataSize);
     }
 }
 
@@ -734,7 +577,7 @@ char __cdecl R_DuplicateTexture(GfxImage *dstImage, const GfxImage *srcImage)
     if ( !srcImage || !srcImage->texture.basemap )
         return 0;
     dstImage->texture.basemap = srcImage->texture.basemap;
-    dstImage->texture.basemap->AddRef();
+    Gfx_AddRef(dstImage->texture.basemap);
     return 1;
 }
 
@@ -753,7 +596,7 @@ void __cdecl Load_Texture(GfxTexture *remoteLoadDef, GfxImage *image)
     unsigned __int8 *imageBuffer; // [esp+48h] [ebp-20h]
     int faceCount; // [esp+58h] [ebp-10h]
     signed int faceIndex; // [esp+5Ch] [ebp-Ch]
-    _D3DFORMAT imageFormat; // [esp+60h] [ebp-8h]
+    GfxFormat imageFormat; // [esp+60h] [ebp-8h]
     int mipLevel; // [esp+64h] [ebp-4h]
 
     loadDef = (GfxImageLoadDef *)remoteLoadDef->basemap;
@@ -770,7 +613,7 @@ void __cdecl Load_Texture(GfxTexture *remoteLoadDef, GfxImage *image)
     image->texture.basemap = 0;
     if ( r_loadForRenderer && r_loadForRenderer->current.enabled )
     {
-        imageFormat = (_D3DFORMAT)loadDef->format;
+        imageFormat = (GfxFormat)loadDef->format;
         if ( loadDef->resourceSize )
         {
             image->delayLoadPixels = 0;
@@ -858,7 +701,7 @@ void __cdecl Load_Texture(GfxTexture *remoteLoadDef, GfxImage *image)
         {
             if ( image->cardMemory.platform[0] != Image_GetCardMemoryAmount(
                                                                                             loadDef->flags,
-                                                                                            (_D3DFORMAT)loadDef->format,
+                                                                                            (GfxFormat)loadDef->format,
                                                                                             image->width,
                                                                                             image->height,
                                                                                             image->depth)
@@ -938,7 +781,7 @@ GfxImage *__cdecl Image_FindExisting_FastFile(const char *name)
 GfxImage *__cdecl Image_Register(char *imageName, unsigned __int8 semantic, int imageTrack)
 {
     if ( useFastFile->current.enabled )
-        return (GfxImage *)((int (__cdecl *)(char *, unsigned int, int))Image_Register_FastFile)(imageName, semantic, imageTrack);
+        return Image_Register_FastFile(imageName);
     else
         return Image_Register_LoadObj(imageName, semantic, imageTrack);
 }
@@ -971,23 +814,12 @@ void __cdecl R_ReleaseLostImages()
 
 void __cdecl R_FreeLostImage(XAssetHeader header)
 {
-    if ( !header.xmodelPieces
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1293, 0, "%s", "image") )
-    {
-        __debugbreak();
-    }
-    if ( !BYTE2(header.xmodelPieces->numpieces)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    1294,
-                    0,
-                    "%s",
-                    "image->category != IMG_CATEGORY_UNKNOWN") )
-    {
-        __debugbreak();
-    }
-    if ( BYTE2(header.xmodelPieces->numpieces) >= 5u )
-        Image_Release(header.image);
+    GfxImage *image = header.image;
+
+    iassert(image);
+    iassert(image->category != IMG_CATEGORY_UNKNOWN);
+    if ( image->category >= IMG_CATEGORY_FIRST_UNMANAGED )
+        Image_Release(image);
 }
 
 void __cdecl R_ReloadLostImages()
@@ -997,49 +829,29 @@ void __cdecl R_ReloadLostImages()
 
 void __cdecl R_RebuildLostImage(XAssetHeader header)
 {
-    if ( !header.xmodelPieces
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1309, 0, "%s", "image") )
+    GfxImage *image = header.image;
+
+    iassert(image);
+    iassert(image->category != IMG_CATEGORY_UNKNOWN);
+    if ( image->texture.basemap ) // still resident: nothing was lost
+        return;
+    if ( image->category >= IMG_CATEGORY_FIRST_UNMANAGED )
     {
-        __debugbreak();
+        if ( !Image_IsProg(image) )
+            Image_Rebuild(image);
     }
-    if ( !BYTE2(header.xmodelPieces->numpieces)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    1310,
-                    0,
-                    "%s",
-                    "image->category != IMG_CATEGORY_UNKNOWN") )
+    else if ( image->category == IMG_CATEGORY_LOAD_FROM_FILE )
     {
-        __debugbreak();
+        if ( !image->delayLoadPixels
+            && !Image_LoadFromFile(image, image->skippedMipLevels == 0)
+            && !Image_AssignDefaultTexture(image) )
+        {
+            Com_Error(ERR_DROP, "Couldn't load image '%s' to recover from a lost device", image->name);
+        }
     }
-    if ( !header.xmodelPieces->name )
+    else
     {
-        if ( BYTE2(header.xmodelPieces->numpieces) < 5u )
-        {
-            if ( BYTE2(header.xmodelPieces->numpieces) == 3 )
-            {
-                if ( !HIBYTE(header.xmodelPieces->numpieces)
-                    && !Image_LoadFromFile(header.image, LOBYTE(header.xmodelPieces[3].numpieces) == 0)
-                    && !Image_AssignDefaultTexture(header.image) )
-                {
-                    Com_Error(
-                        ERR_DROP,
-                        "Couldn't load image '%s' to recover from a lost device",
-                        (const char *)header.xmodelPieces[3].pieces);
-                }
-            }
-            else
-            {
-                Com_Error(
-                    ERR_DROP,
-                    "No way to recover image '%s' from a lost device",
-                    (const char *)header.xmodelPieces[3].pieces);
-            }
-        }
-        else if ( !Image_IsProg(header.image) )
-        {
-            Image_Rebuild(header.image);
-        }
+        Com_Error(ERR_DROP, "No way to recover image '%s' from a lost device", image->name);
     }
 }
 
@@ -1141,46 +953,14 @@ void __cdecl R_EnumImages(void (__cdecl *func)(GfxImage *, void *), void *data)
     }
 }
 
-IDirect3DSurface9 *__cdecl Image_GetSurface(GfxImage *image)
+// The top level of a 2D image as a render target; the caller releases it.
+GfxSurfaceObj *__cdecl Image_GetSurface(GfxImage *image)
 {
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-8h]
-    IDirect3DSurface9 *surface; // [esp+8h] [ebp-4h] BYREF
-
-    if ( !image && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1455, 0, "%s", "image") )
-        __debugbreak();
-    if ( image->mapType != 3
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
-                    1456,
-                    0,
-                    "%s",
-                    "image->mapType == MAPTYPE_2D") )
-    {
-        __debugbreak();
-    }
-    if ( !image->texture.basemap
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1457, 0, "%s", "image->texture.map") )
-    {
-        __debugbreak();
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("image->texture.map->GetSurfaceLevel( 0, &surface )\n");
-    //hr = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int))image->texture.basemap->__vftable[1].AddRef)(
-    //             (GfxTexture)image->texture.basemap,
-    //             0,
-    //             &surface);
-    hr = image->texture.map->GetSurfaceLevel(0, &surface);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp (%i) image->texture.map->GetSurfaceLevel( 0, &surface ) failed: %s\n",
-            1459,
-            v1);
-    }
+    iassert(image);
+    iassert(image->mapType == 3); // MAPTYPE_2D
+    iassert(image->texture.map);
+    GfxSurfaceObj *surface = Gfx_TextureSurface(image->texture.map, 0, 0);
+    Gfx_AddRef(surface);
     return surface;
 }
 
@@ -1191,11 +971,7 @@ void __cdecl R_SetPicmip()
     bool cappedPicmip; // [esp+Bh] [ebp-5h]
     int minPicmip; // [esp+Ch] [ebp-4h]
 
-    if ( !dx.device
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1598, 0, "%s", "dx.device") )
-    {
-        __debugbreak();
-    }
+    iassert(Gfx_HasDevice());
     texMemInMegs = R_AvailableTextureMemory();
     sysMemInMegs = Dvar_GetInt("sys_sysMB");
     if ( !r_reflectionProbeGenerate
@@ -1319,13 +1095,13 @@ GfxImage *R_InitRawImage()
     rgp.rawImage = result;
     if ( !result )
     {
-        result = (GfxImage *)Assert_MyHandler(
+        result = (GfxImage *)(uintptr_t)Assert_MyHandler(
                                                      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
                                                      1466,
                                                      1,
                                                      "%s",
                                                      "rgp.rawImage");
-        if ( !(_BYTE)result )
+        if ( !(_BYTE)(uintptr_t)result )
             __debugbreak();
     }
     return result;
@@ -1419,13 +1195,13 @@ GfxImage *R_InitCodeImages()
     rgp.r32fWhiteImage = result;
     if ( !result )
     {
-        result = (GfxImage *)Assert_MyHandler(
+        result = (GfxImage *)(uintptr_t)Assert_MyHandler(
                                                      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
                                                      1568,
                                                      1,
                                                      "%s",
                                                      "rgp.r32fWhiteImage");
-        if ( !(_BYTE)result )
+        if ( !(_BYTE)(uintptr_t)result )
             __debugbreak();
     }
     rgp.heatMapImage = 0;
@@ -1456,7 +1232,7 @@ void __cdecl R_ImageList_Output()
     int v3; // [esp+ACh] [ebp-4278h]
     unsigned __int8 dst[80]; // [esp+B4h] [ebp-4270h] BYREF
     unsigned int v5[2]; // [esp+104h] [ebp-4220h]
-    _D3DFORMAT v6; // [esp+10Ch] [ebp-4218h]
+    GfxFormat v6; // [esp+10Ch] [ebp-4218h]
     unsigned int j; // [esp+110h] [ebp-4214h]
     ImageList imageList; // [esp+114h] [ebp-4210h] BYREF
     int i; // [esp+431Ch] [ebp-8h]
@@ -1482,16 +1258,16 @@ void __cdecl R_ImageList_Output()
         image = imageList.image[j];
         Com_Printf(8, "%4i x %-4i ", image->width, image->height);
         v6 = R_ImagePixelFormat(image);
-        if ( v6 > D3DFMT_L8 )
+        if ( v6 > GFX_FORMAT_L8 )
         {
-            if ( v6 > D3DFMT_DXT1 )
+            if ( v6 > GFX_FORMAT_DXT1 )
             {
-                if ( v6 == D3DFMT_DXT3 )
+                if ( v6 == GFX_FORMAT_DXT3 )
                 {
                     Com_Printf(8, "DXT3    ");
                     goto LABEL_30;
                 }
-                if ( v6 == D3DFMT_DXT5 )
+                if ( v6 == GFX_FORMAT_DXT5 )
                 {
                     Com_Printf(8, "DXT5    ");
                     goto LABEL_30;
@@ -1501,13 +1277,13 @@ void __cdecl R_ImageList_Output()
             {
                 switch ( v6 )
                 {
-                    case D3DFMT_DXT1:
+                    case GFX_FORMAT_DXT1:
                         Com_Printf(8, "DXT1    ");
                         goto LABEL_30;
-                    case D3DFMT_A8L8:
+                    case GFX_FORMAT_A8L8:
                         Com_Printf(8, "AL16    ");
                         goto LABEL_30;
-                    case D3DFMT_R32F:
+                    case GFX_FORMAT_R32F:
                         Com_Printf(8, "R32F    ");
                         goto LABEL_30;
                 }
@@ -1517,7 +1293,7 @@ LABEL_28:
             if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 1994, 1, v0) )
                 __debugbreak();
         }
-        else if ( v6 == D3DFMT_L8 )
+        else if ( v6 == GFX_FORMAT_L8 )
         {
             Com_Printf(8, "L8        ");
         }
@@ -1525,19 +1301,19 @@ LABEL_28:
         {
             switch ( v6 )
             {
-                case D3DFMT_A8R8G8B8:
+                case GFX_FORMAT_A8R8G8B8:
                     Com_Printf(8, "RGBA32");
                     break;
-                case D3DFMT_X8R8G8B8:
+                case GFX_FORMAT_X8R8G8B8:
                     Com_Printf(8, "RGB32 ");
                     break;
-                case D3DFMT_R5G6B5:
+                case GFX_FORMAT_R5G6B5:
                     Com_Printf(8, "RGB565");
                     break;
-                case D3DFMT_A8:
+                case GFX_FORMAT_A8:
                     Com_Printf(8, "A8        ");
                     break;
-                case D3DFMT_G16R16:
+                case GFX_FORMAT_G16R16:
                     Com_Printf(8, "G16R16");
                     break;
                 default:
@@ -1600,42 +1376,10 @@ bool __cdecl imagecompare(GfxImage *image1, GfxImage *image2)
     return 1;
 }
 
-_D3DFORMAT __cdecl R_ImagePixelFormat(GfxImage *image)
+GfxFormat __cdecl R_ImagePixelFormat(GfxImage *image)
 {
-    MapType mapType; // [esp+0h] [ebp-40h]
-    _D3DSURFACE_DESC surfaceDesc; // [esp+4h] [ebp-3Ch] BYREF
-    _D3DVOLUME_DESC volumeDesc; // [esp+24h] [ebp-1Ch] BYREF
-
-    mapType = (MapType)image->mapType;
-
-    if (image->mapType == MAPTYPE_2D)
-    {
-        iassert(image->texture.map);
-
-        image->texture.map->GetLevelDesc(0, &surfaceDesc);
-        return surfaceDesc.Format;
-    }
-
-    if (mapType == MAPTYPE_3D)
-    {
-        iassert(image->texture.volmap);
-        image->texture.volmap->GetLevelDesc(0, &volumeDesc);
-        return volumeDesc.Format;
-    }
-    if (mapType == MAPTYPE_CUBE)
-    {
-        iassert(image->texture.cubemap);
-        image->texture.cubemap->GetLevelDesc(0, &surfaceDesc);
-        return surfaceDesc.Format;
-    }
-
-    iassert(0);
-    //if (!alwaysfails)
-    //{
-    //    MyAssertHandler(".\\r_image.cpp", 1403, 1, va("unhandled case %i for %s", image->mapType, image->name));
-    //}
-
-    return (_D3DFORMAT)0;
+    iassert(image->texture.basemap);
+    return image->texture.basemap->format;
 }
 
 void __cdecl R_DownsampleMipMapBilinear(

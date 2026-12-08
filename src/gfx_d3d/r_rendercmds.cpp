@@ -14,6 +14,7 @@
 #include <qcommon/threads.h>
 #include <universal/com_workercmds.h>
 #include "rb_backend.h"
+#include "rb_resource.h"
 #include <win32/win_net.h>
 #include "r_ui3d.h"
 #include <cgame/cg_perf.h>
@@ -201,6 +202,18 @@ unsigned int R_InitSpotShadowMeshes()
 
 void __cdecl R_InitGlassRenderBuffers(unsigned int numIndices, unsigned int numVerts, unsigned int vertexSize)
 {
+#if !defined(_WIN32)
+    if (!Sys_IsRenderThread())
+    {
+        struct MeshSize { unsigned int indices, vertices, stride; } size{numIndices, numVerts, vertexSize};
+        RB_Resource_CallbackParam([](void *data) {
+            const auto &mesh = *static_cast<const MeshSize *>(data);
+            R_InitGlassRenderBuffers(mesh.indices, mesh.vertices, mesh.stride);
+        }, &size);
+        RB_Resource_Flush();
+        return;
+    }
+#endif
     int dataIndex; // [esp+0h] [ebp-4h]
 
     for ( dataIndex = 0; dataIndex < 2; ++dataIndex )
@@ -215,6 +228,14 @@ void __cdecl R_InitGlassRenderBuffers(unsigned int numIndices, unsigned int numV
 
 void __cdecl R_FreeGlassRenderBuffers()
 {
+#if !defined(_WIN32)
+    if (!Sys_IsRenderThread())
+    {
+        RB_Resource_Callback(R_FreeGlassRenderBuffers);
+        RB_Resource_Flush();
+        return;
+    }
+#endif
     GfxMeshData *p_glassMesh; // eax
     int dataIndex; // [esp+0h] [ebp-4h]
 
@@ -238,28 +259,13 @@ void __cdecl R_FreeGlassRenderBuffers()
 
 void __cdecl R_ShutdownDynamicMesh(GfxMeshData *mesh)
 {
-    IDirect3DVertexBuffer9 *varCopy; // [esp+0h] [ebp-4h]
 
     R_FreeGlobalVariable(mesh->indices);
     mesh->indices = 0;
     if ( mesh->vb.buffer )
     {
-        do
-        {
-            if ( r_logFile )
-            {
-                if ( r_logFile->current.integer )
-                    RB_LogPrint("mesh->vb.buffer->Release()\n");
-            }
-            varCopy = mesh->vb.buffer;
-            mesh->vb.buffer = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                (IDirect3DSurface9 *)varCopy,
-                "mesh->vb.buffer",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp",
-                291);
-        }
-        while ( alwaysfails );
+        Gfx_Release(mesh->vb.buffer);
+        mesh->vb.buffer = nullptr;
     }
 }
 
@@ -293,7 +299,6 @@ void __cdecl R_ShutdownRenderBuffers()
     for ( dataIndexa = 0; dataIndexa < 2; ++dataIndexa )
     {
         data = &s_backEndData[dataIndexa];
-        data->endFence = 0;
         gfxBuf.dynamicBufferCurrentFrame[dataIndexa] = 0;
         data->preTessIb = 0;
         Z_VirtualFree(data->markMesh.vb.verts, 19);
@@ -396,11 +401,7 @@ void __cdecl R_SyncRenderThread()
         }
         if ( rg.registered && sys_smp_allowed->current.enabled )
         {
-            if ( !dx.device
-                && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 826, 0, "%s", "dx.device") )
-            {
-                __debugbreak();
-            }
+            iassert(Gfx_HasDevice());
             if ( r_glob.remoteScreenUpdateNesting
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp",
@@ -630,10 +631,10 @@ void __cdecl R_BeginCompositingCmdList()
 
 void __cdecl R_AddCmdEndOfList()
 {
-    R_GetCommandBuffer(RC_END_OF_LIST, 4);
+    R_GetCommandBuffer(RC_END_OF_LIST, sizeof(GfxCmdHeader));
 }
 
-GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, int bytes)
+GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, size_t requestedBytes)
 {
     const char *v2; // eax
     GfxUI3DStack *UI3DStack; // eax
@@ -658,17 +659,14 @@ GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, int bytes)
     {
         __debugbreak();
     }
-    if ( (bytes & 3) != 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp",
-                    1318,
-                    0,
-                    "%s\n\t(bytes) = %i",
-                    "((bytes & 3) == 0)",
-                    bytes) )
+    // byteCount is also the stride to the next command, which may contain native pointers.
+    constexpr size_t alignment = alignof(void *);
+    if ( requestedBytes > UINT16_MAX - (alignment - 1) )
     {
-        __debugbreak();
+        s_cmdList->lastCmd = nullptr;
+        return nullptr;
     }
+    const int bytes = static_cast<int>((requestedBytes + alignment - 1) & ~(alignment - 1));
     if ( bytes >= s_cmdList->byteSize
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp",
@@ -676,17 +674,6 @@ GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, int bytes)
                     0,
                     "%s\n\t(bytes) = %i",
                     "(bytes < s_cmdList->byteSize)",
-                    bytes) )
-    {
-        __debugbreak();
-    }
-    if ( bytes != (unsigned __int16)bytes
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp",
-                    1320,
-                    0,
-                    "%s\n\t(bytes) = %i",
-                    "(bytes == static_cast< unsigned short >( bytes ))",
                     bytes) )
     {
         __debugbreak();
@@ -870,7 +857,7 @@ void R_ToggleSmpFrame()
     {
         // mod (L43): per-frame special-model slot counter for BO1_SVPROF: slots this buffer's last frame wanted =
         // the ones it got + the ones refused at the limit; [3] = the window's peak ("ge_peak"), [5] = frames over 256
-        const long wanted = (long)frontEndDataOut->gfxEntCount + _InterlockedExchange(&g_modRendWarn[4], 0);
+        const LONG wanted = (LONG)frontEndDataOut->gfxEntCount + _InterlockedExchange(&g_modRendWarn[4], 0);
         if ( wanted > g_modRendWarn[3] )
             g_modRendWarn[3] = wanted;
         if ( wanted > 256 )
@@ -880,7 +867,7 @@ void R_ToggleSmpFrame()
     frontEndDataOut->textureOverrideCount = 0;
     frontEndDataOut->cloudCount = 0;
     frontEndDataOut->shaderConstantSetCount = 1;
-    extern volatile long g_scsFrameStamp;
+    extern volatile LONG g_scsFrameStamp;
     ++g_scsFrameStamp; // mod (L43): r_mod_scsShare: slots copied before this reset are stale
     frontEndDataOut->codeMeshPtr = &g_codeMesh[g_currCodeMesh];
     g_currCodeMesh = (g_currCodeMesh + 1) % 2;
@@ -956,7 +943,7 @@ void __cdecl R_AddCmdDrawStretchComposite(
 {
     GfxCmdStretchComposite *cmd; // [esp+0h] [ebp-4h]
 
-    cmd = (GfxCmdStretchComposite *)R_GetCommandBuffer(RC_STRETCH_COMPOSITE, 44);
+    cmd = (GfxCmdStretchComposite *)R_GetCommandBuffer(RC_STRETCH_COMPOSITE, sizeof(*cmd));
     if ( cmd )
     {
         cmd->image = composite;
@@ -1027,7 +1014,7 @@ void __cdecl R_AddCmdDrawStretchPicW(
     {
         __debugbreak();
     }
-    cmd = (GfxCmdStretchPic *)R_GetCommandBuffer(RC_FIRST_NONCRITICAL, 48);
+    cmd = (GfxCmdStretchPic *)R_GetCommandBuffer(RC_FIRST_NONCRITICAL, sizeof(*cmd));
     if ( cmd )
     {
         cmd->material = actualMaterial;
@@ -1081,7 +1068,7 @@ void __cdecl R_AddCmdDrawStretchPicRotateXYW(
     Material *defaultMaterial; // [esp+4h] [ebp-8h]
     GfxCmdStretchPicRotateXY *cmd; // [esp+8h] [ebp-4h]
 
-    cmd = (GfxCmdStretchPicRotateXY *)R_GetCommandBuffer(RC_STRETCH_PIC_ROTATE_XY, 52);
+    cmd = (GfxCmdStretchPicRotateXY *)R_GetCommandBuffer(RC_STRETCH_PIC_ROTATE_XY, sizeof(*cmd));
     if ( cmd )
     {
         if ( material )
@@ -1136,7 +1123,7 @@ void __cdecl R_AddCmdDrawStretchPicRotateST(
     Material *defaultMaterial; // [esp+4h] [ebp-8h]
     GfxCmdStretchPicRotateST *cmd; // [esp+8h] [ebp-4h]
 
-    cmd = (GfxCmdStretchPicRotateST *)R_GetCommandBuffer(RC_STRETCH_PIC_ROTATE_ST, 52);
+    cmd = (GfxCmdStretchPicRotateST *)R_GetCommandBuffer(RC_STRETCH_PIC_ROTATE_ST, sizeof(*cmd));
     if ( cmd )
     {
         if ( material )
@@ -1191,7 +1178,7 @@ GfxCmdDrawText2D *__cdecl AddBaseDrawTextCmd(
                 int cursorPos,
                 char cursor)
 {
-    unsigned int len; // [esp+10h] [ebp-Ch]
+    size_t len;
     GfxCmdDrawText2D *cmd; // [esp+18h] [ebp-4h]
 
     if ( maxChars <= 0
@@ -1204,7 +1191,7 @@ GfxCmdDrawText2D *__cdecl AddBaseDrawTextCmd(
     if ( !*text && cursorPos < 0 )
         return 0;
     len = strlen(text);
-    cmd = (GfxCmdDrawText2D *)R_GetCommandBuffer(RC_DRAW_TEXT_2D, (len + 96) & 0xFFFFFFFC);
+    cmd = (GfxCmdDrawText2D *)R_GetCommandBuffer(RC_DRAW_TEXT_2D, offsetof(GfxCmdDrawText2D, text) + len + 1);
     if ( !cmd )
         return 0;
     cmd->x = x;
@@ -1663,9 +1650,9 @@ GfxCmdDrawText2D *__cdecl AddBaseDrawConsoleTextCmd(
     {
         __debugbreak();
     }
-    if ( !charCount )
+    if ( charCount <= 0 )
         return 0;
-    cmd = (GfxCmdDrawText2D *)R_GetCommandBuffer(RC_DRAW_TEXT_2D, (charCount + 96) & 0xFFFFFFFC);
+    cmd = (GfxCmdDrawText2D *)R_GetCommandBuffer(RC_DRAW_TEXT_2D, offsetof(GfxCmdDrawText2D, text) + charCount + 1);
     if ( !cmd )
         return 0;
     cmd->x = x;
@@ -1837,7 +1824,7 @@ void __cdecl R_AddCmdDrawQuadPicW(const float (*verts)[2], float w, const float 
     int cornerIndex; // [esp+Ch] [ebp-8h]
     GfxCmdDrawQuadPic *cmd; // [esp+10h] [ebp-4h]
 
-    cmd = (GfxCmdDrawQuadPic *)R_GetCommandBuffer(RC_DRAW_QUAD_PIC, 48);
+    cmd = (GfxCmdDrawQuadPic *)R_GetCommandBuffer(RC_DRAW_QUAD_PIC, sizeof(*cmd));
     if ( cmd )
     {
         if ( material )
@@ -1864,7 +1851,7 @@ void __cdecl R_AddCmdSetCustomConstant(unsigned int type, const float *vec)
 {
     GfxCmdSetCustomConstant *cmd; // [esp+4h] [ebp-4h]
 
-    cmd = (GfxCmdSetCustomConstant *)R_GetCommandBuffer(RC_SET_CUSTOM_CONSTANT, 24);
+    cmd = (GfxCmdSetCustomConstant *)R_GetCommandBuffer(RC_SET_CUSTOM_CONSTANT, sizeof(*cmd));
 
     iassert(cmd);
 
@@ -1903,7 +1890,7 @@ void __cdecl R_AddCmdSetScissorValues(bool enabled, int x, int y, int width, int
     {
         __debugbreak();
     }
-    cmd = (GfxCmdSetScissor *)R_GetCommandBuffer(RC_SET_SCISSOR, 24);
+    cmd = (GfxCmdSetScissor *)R_GetCommandBuffer(RC_SET_SCISSOR, sizeof(*cmd));
     if ( !cmd && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2472, 0, "%s", "cmd") )
         __debugbreak();
     cmd->enabled = enabled;
@@ -1917,7 +1904,7 @@ void __cdecl R_AddCmdResolveComposite(void (__cdecl *callback)(GfxImage *))
 {
     GfxCmdResolveComposite *cmd; // [esp+0h] [ebp-4h]
 
-    cmd = (GfxCmdResolveComposite *)R_GetCommandBuffer(RC_RESOLVE_COMPOSITE, 8);
+    cmd = (GfxCmdResolveComposite *)R_GetCommandBuffer(RC_RESOLVE_COMPOSITE, sizeof(*cmd));
     if ( !cmd && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2489, 0, "%s", "cmd") )
         __debugbreak();
     cmd->callback = callback;
@@ -1927,7 +1914,7 @@ void __cdecl R_AddCmdPCCopyImageGenMIP(void (__cdecl *callback)(void *), GfxImag
 {
     GfxCmdPCCopyImageGenMIP *cmd; // [esp+0h] [ebp-4h]
 
-    cmd = (GfxCmdPCCopyImageGenMIP *)R_GetCommandBuffer(RC_PC_COPY_IMAGE_GEN_MIP, 16);
+    cmd = (GfxCmdPCCopyImageGenMIP *)R_GetCommandBuffer(RC_PC_COPY_IMAGE_GEN_MIP, sizeof(*cmd));
     if ( !cmd && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2500, 0, "%s", "cmd") )
         __debugbreak();
     cmd->callback = callback;
@@ -1937,10 +1924,8 @@ void __cdecl R_AddCmdPCCopyImageGenMIP(void (__cdecl *callback)(void *), GfxImag
 
 void __cdecl R_BeginFrame()
 {
-    const char *v0; // eax
     bool v1; // [esp+0h] [ebp-468h]
     bool v2; // [esp+4h] [ebp-464h]
-    _D3DADAPTER_IDENTIFIER9 id; // [esp+10h] [ebp-458h] BYREF
     int n; // [esp+464h] [ebp-4h]
 
     PROF_SCOPED("R_BeginFrame"); // ADD
@@ -1966,11 +1951,17 @@ void __cdecl R_BeginFrame()
             Material_Sort();
             R_SortWorldSurfaces();
             // zombies: SP sets the shader warm flag only when r_shaderWarming is on, after the sorts (SP 0x006D7B25)
+            // mod: not on a CPU rasterizer. Warming compiles every lit material's pipelines at once (about 3000 on
+            // zombie_theater) to spare a GPU driver the hitches; llvmpipe JIT-compiles each one into the process instead,
+            // which took over 6 GB and minutes, and it has no hitches to avoid.
             if ( r_shaderWarming && r_shaderWarming->current.enabled )
-                rgp.needMaterialPreload = 1;
-            dx.d3d9->GetAdapterIdentifier(dx.adapterIndex, 0, &id);
-            v0 = strstr(id.Description, "NVIDIA");
-            if ( v0 )
+            {
+                if ( Gfx_Caps().softwareRenderer )
+                    Com_Printf(8, "R_ShaderWarming: skipped on the software renderer '%s'\n", Gfx_Caps().adapterName);
+                else
+                    rgp.needMaterialPreload = 1;
+            }
+            if ( strstr(Gfx_Caps().adapterName, "NVIDIA") )
                 Dvar_SetBool((dvar_s *)r_warm_dpvs, 1);
         }
         v2 = r_skinCache->current.enabled && useFastFile->current.enabled;
@@ -2002,8 +1993,6 @@ void R_UpdateFrontEndDvarOptions()
         R_UpdateLightsFromDvars();
     if (r_sun_from_dvars->current.enabled && rgp.world)
         R_SetSunFromDvars(&rgp.world->sun);
-    if (R_GpuSyncModified())
-        R_UpdateGpuSyncType();
     R_SetTestLods();
     rg.hasAnyImageOverrides = R_AreAnyImageOverridesActive();
     if (R_CheckDvarModified(r_showMissingLightGrid))
@@ -2132,24 +2121,6 @@ bool __cdecl R_LightTweaksModified()
     v6 = R_CheckDvarModified(r_lightTweakSunDiffuseColor) | v5;
 
     return R_CheckDvarModified((const dvar_s *)r_lightTweakSunDirection) | v6;
-}
-
-bool __cdecl R_GpuSyncModified()
-{
-    char v0; // bl
-
-    if ( !r_gpuSync
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2541, 0, "%s", "r_gpuSync") )
-    {
-        __debugbreak();
-    }
-    if ( !r_multiGpu
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2542, 0, "%s", "r_multiGpu") )
-    {
-        __debugbreak();
-    }
-    v0 = R_CheckDvarModified(r_gpuSync);
-    return R_CheckDvarModified(r_multiGpu) | v0;
 }
 
 void R_SetTestLods()
@@ -2285,7 +2256,7 @@ void __cdecl R_AddCmdClearScreen(int whichToClear, const float *color, float dep
     {
         __debugbreak();
     }
-    cmd = (GfxCmdClearScreen *)R_GetCommandBuffer(RC_CLEAR_SCREEN, 28);
+    cmd = (GfxCmdClearScreen *)R_GetCommandBuffer(RC_CLEAR_SCREEN, sizeof(*cmd));
     if ( !cmd && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_rendercmds.cpp", 2926, 0, "%s", "cmd") )
         __debugbreak();
     cmd->whichToClear = whichToClear;
@@ -2321,7 +2292,10 @@ GfxCmdDrawQuadList2D *__cdecl R_AddCmdDrawQuadList2D(Material *materialHandle, i
     {
         __debugbreak();
     }
-    cmd = (GfxCmdDrawQuadList2D *)R_GetCommandBuffer(RC_DRAW_QUADLIST_2D, 80 * quadCount + 12);
+    constexpr size_t quadSize = 4 * sizeof(GfxQuadVertex);
+    if ( quadCount < 0 || static_cast<size_t>(quadCount) > (UINT16_MAX - sizeof(*cmd)) / quadSize )
+        return nullptr;
+    cmd = (GfxCmdDrawQuadList2D *)R_GetCommandBuffer(RC_DRAW_QUADLIST_2D, sizeof(*cmd) + quadSize * quadCount);
     if ( !cmd )
         return 0;
     cmd->material = defaultMaterial;
@@ -2349,7 +2323,7 @@ void __cdecl R_AddCmdDrawEmblemLayer(
     {
         __debugbreak();
     }
-    cmd = (GfxCmdDrawEmblemLayer *)R_GetCommandBuffer(RC_DRAW_EMBLEM_LAYER, 104);
+    cmd = (GfxCmdDrawEmblemLayer *)R_GetCommandBuffer(RC_DRAW_EMBLEM_LAYER, sizeof(*cmd));
     if ( cmd )
     {
         cmd->material = defaultMaterial;
@@ -2370,7 +2344,7 @@ void __cdecl R_AddCmdProjectionSet(GfxProjectionTypes projection)
 {
     GfxCmdProjectionSet *cmd; // [esp+0h] [ebp-4h]
 
-    cmd = (GfxCmdProjectionSet *)R_GetCommandBuffer(RC_PROJECTION_SET, 8);
+    cmd = (GfxCmdProjectionSet *)R_GetCommandBuffer(RC_PROJECTION_SET, sizeof(*cmd));
     if ( cmd )
         cmd->projection = projection;
 }
@@ -2390,7 +2364,7 @@ void __cdecl R_AddCmdDrawFramed(
     Material *defaultMaterial; // [esp+0h] [ebp-8h]
     GfxCmdDrawFramed2D *cmd; // [esp+4h] [ebp-4h]
 
-    cmd = (GfxCmdDrawFramed2D *)R_GetCommandBuffer(RC_DRAW_FRAMED, 44);
+    cmd = (GfxCmdDrawFramed2D *)R_GetCommandBuffer(RC_DRAW_FRAMED, sizeof(*cmd));
     if ( cmd )
     {
         if ( material )

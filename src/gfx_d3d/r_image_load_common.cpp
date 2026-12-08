@@ -10,7 +10,7 @@ void __cdecl Image_TrackFullscreenTexture(
                 int fullscreenWidth,
                 int fullscreenHeight,
                 int picmip,
-                _D3DFORMAT format)
+                GfxFormat format)
 {
     unsigned int memory; // [esp+0h] [ebp-18h]
     unsigned int platformHeight; // [esp+4h] [ebp-14h]
@@ -159,7 +159,7 @@ int __cdecl Image_GetPlatformScreenHeight(int platform, int screenHeight)
     return screenHeight;
 }
 
-void __cdecl Image_TrackTexture(GfxImage *image, char imageFlags, _D3DFORMAT format, int width, int height, int depth)
+void __cdecl Image_TrackTexture(GfxImage *image, char imageFlags, GfxFormat format, int width, int height, int depth)
 {
     unsigned int CardMemoryAmount; // eax
     unsigned int v7; // [esp+0h] [ebp-2Ch]
@@ -209,7 +209,7 @@ void __cdecl Image_TrackTexture(GfxImage *image, char imageFlags, _D3DFORMAT for
 }
 
 unsigned int __cdecl Image_GetCardMemoryAmountForMipLevel(
-                _D3DFORMAT format,
+                GfxFormat format,
                 unsigned int mipWidth,
                 unsigned int mipHeight,
                 unsigned int mipDepth)
@@ -217,9 +217,9 @@ unsigned int __cdecl Image_GetCardMemoryAmountForMipLevel(
     unsigned int result; // eax
     const char *v5; // eax
 
-    if ( format > D3DFMT_DXT1 )
+    if ( format > GFX_FORMAT_DXT1 )
     {
-        if ( format == D3DFMT_DXT3 || format == D3DFMT_DXT5 )
+        if ( format == GFX_FORMAT_DXT3 || format == GFX_FORMAT_DXT5 )
         {
             return 16 * mipDepth * ((mipHeight + 3) >> 2) * ((mipWidth + 3) >> 2);
         }
@@ -232,7 +232,7 @@ LABEL_14:
             return 0;
         }
     }
-    else if ( format == D3DFMT_DXT1 )
+    else if ( format == GFX_FORMAT_DXT1 )
     {
         return 8 * mipDepth * ((mipHeight + 3) >> 2) * ((mipWidth + 3) >> 2);
     }
@@ -240,28 +240,28 @@ LABEL_14:
     {
         switch ( format )
         {
-            case D3DFMT_A8R8G8B8:
-            case D3DFMT_X8R8G8B8:
-            case D3DFMT_G16R16:
-            case D3DFMT_D24S8:
-            case D3DFMT_G16R16F:
-            case D3DFMT_R32F:
+            case GFX_FORMAT_A8R8G8B8:
+            case GFX_FORMAT_X8R8G8B8:
+            case GFX_FORMAT_G16R16:
+            case GFX_FORMAT_D24S8:
+            case GFX_FORMAT_G16R16F:
+            case GFX_FORMAT_R32F:
                 result = 4 * mipDepth * mipHeight * mipWidth;
                 break;
-            case D3DFMT_R5G6B5:
-            case D3DFMT_A8L8:
-            case D3DFMT_D16:
+            case GFX_FORMAT_R5G6B5:
+            case GFX_FORMAT_A8L8:
+            case GFX_FORMAT_D16:
                 result = 2 * mipDepth * mipHeight * mipWidth;
                 break;
-            case D3DFMT_A8:
-            case D3DFMT_L8:
+            case GFX_FORMAT_A8:
+            case GFX_FORMAT_L8:
                 result = mipDepth * mipHeight * mipWidth;
                 break;
-            case D3DFMT_A8B8G8R8:
+            case GFX_FORMAT_A8B8G8R8:
                 result = 4 * mipDepth * mipHeight * mipWidth;
                 break;
-            case D3DFMT_A16B16G16R16:
-            case D3DFMT_A16B16G16R16F:
+            case GFX_FORMAT_A16B16G16R16:
+            case GFX_FORMAT_A16B16G16R16F:
                 result = 8 * mipDepth * mipHeight * mipWidth;
                 break;
             default:
@@ -273,7 +273,7 @@ LABEL_14:
 
 unsigned int __cdecl Image_GetCardMemoryAmount(
                 char imageFlags,
-                _D3DFORMAT format,
+                GfxFormat format,
                 unsigned int width,
                 unsigned int height,
                 unsigned int depth)
@@ -313,8 +313,8 @@ unsigned int __cdecl Image_GetCardMemoryAmount(
 
 void __cdecl Image_UploadData(
                 GfxImage *image,
-                _D3DFORMAT format,
-                _D3DCUBEMAP_FACES face,
+                GfxFormat format,
+                GfxCubeFace face,
                 unsigned int mipLevel,
                 unsigned __int8 *src)
 {
@@ -330,22 +330,13 @@ void __cdecl Image_UploadData(
 
 void __cdecl Image_Upload2D_CopyData_PC(
                 const GfxImage *image,
-                _D3DFORMAT format,
-                _D3DCUBEMAP_FACES face,
+                GfxFormat format,
+                GfxCubeFace face,
                 unsigned int mipLevel,
                 unsigned __int8 *src)
 {
-    const char *v5; // eax
-    const char *v6; // eax
-    const char *v7; // eax
-    const char *v8; // eax
     unsigned int v9; // [esp+0h] [ebp-40h]
     unsigned int v10; // [esp+4h] [ebp-3Ch]
-    int v12; // [esp+14h] [ebp-2Ch]
-    int v14; // [esp+1Ch] [ebp-24h]
-    int v16; // [esp+24h] [ebp-1Ch]
-    int hr; // [esp+2Ch] [ebp-14h]
-    _D3DLOCKED_RECT lockedRect; // [esp+30h] [ebp-10h] BYREF
     unsigned int width; // [esp+38h] [ebp-8h]
     unsigned int height; // [esp+3Ch] [ebp-4h]
 
@@ -371,41 +362,12 @@ void __cdecl Image_Upload2D_CopyData_PC(
         {
             __debugbreak();
         }
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("image->texture.map->LockRect( mipLevel, &lockedRect, 0, 0 )\n");
-        hr = image->texture.map->LockRect(mipLevel, &lockedRect, 0, 0);
-        //hr = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int))image->texture.basemap->__vftable[1].Release)(
-        //             (GfxTexture)image->texture.basemap,
-        //             mipLevel,
-        //             &lockedRect,
-        //             0,
-        //             0);
-        if ( hr < 0 )
+        uint32_t pitch;
+        void *bits = Gfx_LockTexture(image->texture.map, 0, mipLevel, &pitch);
+        if ( bits )
         {
-            ++g_disableRendering;
-            v5 = R_ErrorDescription(hr);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.map->LockRect( mipLevel,"
-                " &lockedRect, 0, 0 ) failed: %s\n",
-                684,
-                v5);
-        }
-        Image_Upload2D_CopyDataBlock_PC(width, height, src, format, lockedRect.Pitch, (unsigned __int8 *)lockedRect.pBits);
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("image->texture.map->UnlockRect( mipLevel )\n");
-        v16 = image->texture.map->UnlockRect(mipLevel);
-        //v16 = image->texture.basemap->__vftable[1].GetDevice(image->texture.basemap, (IDirect3DDevice9 **)mipLevel);
-        if ( v16 < 0 )
-        {
-            ++g_disableRendering;
-            v6 = R_ErrorDescription(v16);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.map->UnlockRect( mipLeve"
-                "l ) failed: %s\n",
-                686,
-                v6);
+            Image_Upload2D_CopyDataBlock_PC(width, height, src, format, pitch, (unsigned __int8 *)bits);
+            Gfx_UnlockTexture(image->texture.map, 0, mipLevel);
         }
     }
     else
@@ -420,14 +382,14 @@ void __cdecl Image_Upload2D_CopyData_PC(
         {
             __debugbreak();
         }
-        if ( (unsigned int)face >= (D3DCUBEMAP_FACE_POSITIVE_Z|D3DCUBEMAP_FACE_POSITIVE_Y)
+        if ( (unsigned int)face >= (GFX_CUBEFACE_POSITIVE_Z|GFX_CUBEFACE_POSITIVE_Y)
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp",
                         692,
                         0,
                         "%s\n\t(face) = %i",
-                        "(face == D3DCUBEMAP_FACE_POSITIVE_X || face == D3DCUBEMAP_FACE_NEGATIVE_X || face == D3DCUBEMAP_FACE_POSITIV"
-                        "E_Y || face == D3DCUBEMAP_FACE_NEGATIVE_Y || face == D3DCUBEMAP_FACE_POSITIVE_Z || face == D3DCUBEMAP_FACE_NEGATIVE_Z)",
+                        "(face == GFX_CUBEFACE_POSITIVE_X || face == GFX_CUBEFACE_NEGATIVE_X || face == GFX_CUBEFACE_POSITIV"
+                        "E_Y || face == GFX_CUBEFACE_NEGATIVE_Y || face == GFX_CUBEFACE_POSITIVE_Z || face == GFX_CUBEFACE_NEGATIVE_Z)",
                         face) )
         {
             __debugbreak();
@@ -442,45 +404,12 @@ void __cdecl Image_Upload2D_CopyData_PC(
         {
             __debugbreak();
         }
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("image->texture.cubemap->LockRect( face, mipLevel, &lockedRect, 0, 0 )\n");
-        //v14 = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int))image->texture.basemap->__vftable[1].Release)(
-        //                (GfxTexture)image->texture.basemap,
-        //                face,
-        //                mipLevel,
-        //                &lockedRect,
-        //                0,
-        //                0);
-        v14 = image->texture.cubemap->LockRect(face, mipLevel, &lockedRect, 0, 0);
-        if ( v14 < 0 )
+        uint32_t pitch;
+        void *bits = Gfx_LockTexture(image->texture.cubemap, face, mipLevel, &pitch);
+        if ( bits )
         {
-            ++g_disableRendering;
-            v7 = R_ErrorDescription(v14);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.cubemap->LockRect( face,"
-                " mipLevel, &lockedRect, 0, 0 ) failed: %s\n",
-                694,
-                v7);
-        }
-        Image_Upload2D_CopyDataBlock_PC(width, height, src, format, lockedRect.Pitch, (unsigned __int8 *)lockedRect.pBits);
-        if ( r_logFile && r_logFile->current.integer )
-            RB_LogPrint("image->texture.cubemap->UnlockRect( face, mipLevel )\n");
-        //v12 = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int))image->texture.basemap->__vftable[1].GetDevice)(
-        //                (GfxTexture)image->texture.basemap,
-        //                face,
-        //                mipLevel);
-        v12 = image->texture.cubemap->UnlockRect(face, mipLevel);
-        if ( v12 < 0 )
-        {
-            ++g_disableRendering;
-            v8 = R_ErrorDescription(v12);
-            Com_Error(
-                ERR_FATAL,
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.cubemap->UnlockRect( fac"
-                "e, mipLevel ) failed: %s\n",
-                696,
-                v8);
+            Image_Upload2D_CopyDataBlock_PC(width, height, src, format, pitch, (unsigned __int8 *)bits);
+            Gfx_UnlockTexture(image->texture.cubemap, face, mipLevel);
         }
     }
 }
@@ -489,7 +418,7 @@ void __cdecl Image_Upload2D_CopyDataBlock_PC(
                 int width,
                 int height,
                 unsigned __int8 *src,
-                _D3DFORMAT format,
+                GfxFormat format,
                 int dstPitch,
                 unsigned __int8 *dst)
 {
@@ -510,35 +439,35 @@ void __cdecl Image_Upload2D_CopyDataBlock_PC(
     {
         __debugbreak();
     }
-    if ( format <= D3DFMT_DXT1 )
+    if ( format <= GFX_FORMAT_DXT1 )
     {
-        if ( format != D3DFMT_DXT1 )
+        if ( format != GFX_FORMAT_DXT1 )
         {
             switch ( format )
             {
-                case D3DFMT_A8R8G8B8:
-                case D3DFMT_X8R8G8B8:
-                case D3DFMT_A8B8G8R8:
-                case D3DFMT_G16R16:
+                case GFX_FORMAT_A8R8G8B8:
+                case GFX_FORMAT_X8R8G8B8:
+                case GFX_FORMAT_A8B8G8R8:
+                case GFX_FORMAT_G16R16:
                     srcStride = 4 * width;
                     dy = 1;
                     goto LABEL_23;
-                case D3DFMT_R5G6B5:
-                case D3DFMT_A8L8:
+                case GFX_FORMAT_R5G6B5:
+                case GFX_FORMAT_A8L8:
                     srcStride = 2 * width;
                     dy = 1;
                     goto LABEL_23;
-                case D3DFMT_A8:
-                case D3DFMT_L8:
+                case GFX_FORMAT_A8:
+                case GFX_FORMAT_L8:
                     srcStride = width;
                     dy = 1;
                     goto LABEL_23;
-                case D3DFMT_A16B16G16R16:
-                case D3DFMT_A16B16G16R16F:
+                case GFX_FORMAT_A16B16G16R16:
+                case GFX_FORMAT_A16B16G16R16F:
                     srcStride = 4 * width;
                     dy = 1;
                     goto LABEL_23;
-                case D3DFMT_R32F:
+                case GFX_FORMAT_R32F:
                     srcStride = 4 * width;
                     dy = 1;
                     goto LABEL_23;
@@ -550,7 +479,7 @@ void __cdecl Image_Upload2D_CopyDataBlock_PC(
         dy = 4;
         goto LABEL_23;
     }
-    if ( format == D3DFMT_DXT3 || format == D3DFMT_DXT5 )
+    if ( format == GFX_FORMAT_DXT3 || format == GFX_FORMAT_DXT5 )
     {
         srcStride = 16 * ((width + 3) >> 2);
         dy = 4;
@@ -591,23 +520,17 @@ LABEL_20:
 
 void __cdecl Image_Upload3D_CopyData_PC(
                 const GfxImage *image,
-                _D3DFORMAT format,
+                GfxFormat format,
                 unsigned int mipLevel,
                 unsigned __int8 *src)
 {
-    const char *v4; // eax
-    const char *v5; // eax
     int v6; // [esp+0h] [ebp-4Ch]
     int v7; // [esp+4h] [ebp-48h]
     int v8; // [esp+8h] [ebp-44h]
-    int v10; // [esp+1Ch] [ebp-30h]
-    int hr; // [esp+24h] [ebp-28h]
     int srcRowPitch; // [esp+2Ch] [ebp-20h]
     int sliceIndex; // [esp+30h] [ebp-1Ch]
-    _D3DLOCKED_BOX lockedBox; // [esp+34h] [ebp-18h] BYREF
     int width; // [esp+40h] [ebp-Ch]
     int height; // [esp+44h] [ebp-8h]
-    unsigned __int8 *dst; // [esp+48h] [ebp-4h]
 
     if ( !image
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp", 833, 0, "%s", "image") )
@@ -650,72 +573,41 @@ void __cdecl Image_Upload3D_CopyData_PC(
     {
         __debugbreak();
     }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("image->texture.volmap->LockBox( mipLevel, &lockedBox, 0, 0 )\n");
-    //hr = ((int (__stdcall *)(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int))image->texture.basemap->__vftable[1].Release)(
-    //             (GfxTexture)image->texture.basemap,
-    //             mipLevel,
-    //             &lockedBox,
-    //             0,
-    //             0);
-    hr = image->texture.volmap->LockBox(mipLevel, &lockedBox, 0, 0);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v4 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.volmap->LockBox( mipLevel,"
-            " &lockedBox, 0, 0 ) failed: %s\n",
-            842,
-            v4);
-    }
-    dst = (unsigned __int8 *)lockedBox.pBits;
+    uint32_t rowPitch;
+    unsigned __int8 *dst = (unsigned __int8 *)Gfx_LockTexture(image->texture.volmap, 0, mipLevel, &rowPitch);
+    if ( !dst )
+        return;
+    const unsigned int slicePitch = Gfx_LevelSize(image->texture.volmap->format, width, height);
     for ( sliceIndex = 0; sliceIndex < v6; ++sliceIndex )
     {
-        Image_Upload2D_CopyDataBlock_PC(width, height, src, format, lockedBox.RowPitch, dst);
+        Image_Upload2D_CopyDataBlock_PC(width, height, src, format, rowPitch, dst);
         src += srcRowPitch;
-        dst += lockedBox.SlicePitch;
+        dst += slicePitch;
     }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("image->texture.volmap->UnlockBox( mipLevel )\n");
-    //v10 = image->texture.basemap->__vftable[1].GetDevice(image->texture.basemap, (IDirect3DDevice9 **)mipLevel);
-    v10 = image->texture.volmap->UnlockBox(mipLevel);
-    if ( v10 < 0 )
-    {
-        ++g_disableRendering;
-        v5 = R_ErrorDescription(v10);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image_load_common.cpp (%i) image->texture.volmap->UnlockBox( mipLeve"
-            "l ) failed: %s\n",
-            852,
-            v5);
-    }
-    image->texture.basemap->PreLoad();
+    Gfx_UnlockTexture(image->texture.volmap, 0, mipLevel);
 }
 
-int __cdecl Image_SourceBytesPerSlice_PC(_D3DFORMAT format, int width, int height)
+int __cdecl Image_SourceBytesPerSlice_PC(GfxFormat format, int width, int height)
 {
     int result; // eax
     const char *v4; // eax
 
-    if ( format > D3DFMT_D24S8 )
+    if ( format > GFX_FORMAT_D24S8 )
     {
-        if ( format > D3DFMT_DXT1 )
+        if ( format > GFX_FORMAT_DXT1 )
         {
-            if ( format == D3DFMT_DXT3 || format == D3DFMT_DXT5 )
+            if ( format == GFX_FORMAT_DXT3 || format == GFX_FORMAT_DXT5 )
                 return 16 * ((height + 3) >> 2) * ((width + 3) >> 2);
         }
         else
         {
             switch ( format )
             {
-                case D3DFMT_DXT1:
+                case GFX_FORMAT_DXT1:
                     return 8 * ((height + 3) >> 2) * ((width + 3) >> 2);
-                case D3DFMT_D16:
+                case GFX_FORMAT_D16:
                     return 2 * height * width;
-                case D3DFMT_R32F:
+                case GFX_FORMAT_R32F:
                     return 4 * height * width;
             }
         }
@@ -725,20 +617,20 @@ LABEL_18:
             __debugbreak();
         return 0;
     }
-    if ( format == D3DFMT_D24S8 )
+    if ( format == GFX_FORMAT_D24S8 )
         return 4 * height * width;
     switch ( format )
     {
-        case D3DFMT_A8R8G8B8:
+        case GFX_FORMAT_A8R8G8B8:
             return 4 * height * width;
-        case D3DFMT_X8R8G8B8:
+        case GFX_FORMAT_X8R8G8B8:
             result = 3 * height * width;
             break;
-        case D3DFMT_R5G6B5:
-        case D3DFMT_A8L8:
+        case GFX_FORMAT_R5G6B5:
+        case GFX_FORMAT_A8L8:
             return 2 * height * width;
-        case D3DFMT_A8:
-        case D3DFMT_L8:
+        case GFX_FORMAT_A8:
+        case GFX_FORMAT_L8:
             result = height * width;
             break;
         default:
@@ -785,7 +677,7 @@ void __cdecl Image_GetPicmip(const GfxImage *image, Picmip *picmip)
     }
 }
 
-void __cdecl Image_Setup(GfxImage *image, int width, int height, int depth, int imageFlags, _D3DFORMAT imageFormat)
+void __cdecl Image_Setup(GfxImage *image, int width, int height, int depth, int imageFlags, GfxFormat imageFormat)
 {
     bool mipmapCount; // [esp+0h] [ebp-8h]
 
@@ -832,7 +724,7 @@ void __cdecl Image_SetupAndLoad(
                 int height,
                 int depth,
                 int imageFlags,
-                _D3DFORMAT imageFormat)
+                GfxFormat imageFormat)
 {
     Image_Setup(image, width, height, depth, imageFlags, imageFormat);
 }

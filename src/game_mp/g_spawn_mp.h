@@ -52,6 +52,8 @@ unsigned int __cdecl Scr_ExecEntThread(gentity_s *ent, int handle, unsigned int 
 void __cdecl Scr_Notify(gentity_s *ent, unsigned __int16 stringValue, unsigned int paramcount);
 void __cdecl Scr_GetEnt();
 void __cdecl Scr_GetEntArray();
+void GScr_T4HasSpawnBlocker();
+void GScr_T4NearestTarget();
 void __cdecl GScr_SetDynamicEntityField(gentity_s *ent, unsigned int index);
 void __cdecl SP_worldspawn(SpawnVar *spawnVar);
 void __cdecl G_SpawnEntitiesFromString();

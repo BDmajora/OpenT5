@@ -9,6 +9,7 @@
 #include "pathnode_load_obj.h"
 #include <qcommon/com_bsp_load_obj.h>
 #include <qcommon/cm_world.h>
+#include <qcommon/cm_mapkit.h>
 #include <win32/win_main.h>
 #include "actor_navigation.h"
 #include <clientscript/scr_const.h>
@@ -19,6 +20,8 @@
 #include "actor_exposed.h"
 
 #include <algorithm>
+#include <vector>
+#include <database/t4/t4_convert.h>
 #include <game_mp/actor_mp.h>
 #include <qcommon/dobj_management.h>
 #include <server/sv_game.h>
@@ -94,10 +97,10 @@ const float nodeColorTable[21][4] =
 pathlocal_t g_path;
 path_t *debugPath;
 path_t debugPathBuf;
-phys_inplace_avl_tree<unsigned int, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnode_resized_links_map;
+phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnode_resized_links_map;
 phys_simple_allocator<pathnode_parent_t> g_pathnode_parent_allocator;
-phys_inplace_avl_tree<unsigned int, generic_avl_map_node_t, generic_avl_map_node_t> g_parented_pathnode_list_map;
-phys_inplace_avl_tree<unsigned int, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnode_parent_map;
+phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t, generic_avl_map_node_t> g_parented_pathnode_list_map;
+phys_inplace_avl_tree<uintptr_t, generic_avl_map_node_t, generic_avl_map_node_t> g_pathnode_parent_map;
 
 pathnode_parent_t node_parent_world;
 
@@ -232,7 +235,7 @@ void    parented_pathnode_list_update(gentity_s *gent, const phys_mat44 *mat)
     pathnode_parent_t *node_parent; // [esp+4h] [ebp-1Ch]
     generic_avl_map_node_t *gamn; // [esp+8h] [ebp-18h]
     generic_avl_map_node_t *m_tree_root; // [esp+Ch] [ebp-14h]
-    unsigned int avl_key; // [esp+10h] [ebp-10h]
+    uintptr_t avl_key; // [esp+10h] [ebp-10h]
     //_UNKNOWN *v10[2]; // [esp+14h] [ebp-Ch] BYREF
     //const float *__formal; // [esp+20h] [ebp+0h]
     //
@@ -285,7 +288,7 @@ const pathnode_parent_t *__cdecl get_pathnode_parent(const pathnode_t *node)
     m_tree_root = g_pathnode_parent_map.m_tree_root;
     while ( m_tree_root && node != (const pathnode_t *)m_tree_root->m_avl_key )
     {
-        if ( (unsigned int)node >= m_tree_root->m_avl_key )
+        if ( (uintptr_t)node >= m_tree_root->m_avl_key )
             m_tree_root = m_tree_root->m_avl_tree_node.m_right;
         else
             m_tree_root = m_tree_root->m_avl_tree_node.m_left;
@@ -474,7 +477,7 @@ void __cdecl setup_pathnode_parent(pathnode_t *node, int entnum, const float *or
     node_parent->entnum = entnum;
     node_parent->m_node = node;
     node_parent->m_next = 0;
-    generic_avl_map_add(&g_pathnode_parent_map, node_parent, (unsigned int)node);
+    generic_avl_map_add(&g_pathnode_parent_map, node_parent, (uintptr_t)node);
 }
 
 bool __cdecl is_moving_entity(gentity_s *gent)
@@ -497,6 +500,12 @@ void __cdecl G_DropPathnodesToFloor()
     unsigned int backupEntContents[MAX_GENTITIES_SV]; // [esp+Ch] [ebp-1008h]
 
     iassert(g_path.actualNodeCount <= gameWorldCurrent->path.nodeCount);
+    const unsigned int nodeCount = gameWorldCurrent->path.nodeCount;
+    // Imported static nodes already have baked origins and links. The native
+    // floor pass is still needed by moving nodes and nodes added by MapKit.
+    const unsigned int firstStaticNodeToDrop = useFastFile->current.enabled && T4_ScriptCompatActive()
+        ? nodeCount - std::min(nodeCount, static_cast<unsigned int>(G_Mapkit_AddedNodeCount()))
+        : 0;
 
     for ( int i = 0; i < level.num_entities; ++i )
     {
@@ -508,7 +517,7 @@ void __cdecl G_DropPathnodesToFloor()
                 ent->r.contents = 0;
         }
     }
-    for ( unsigned int nodeIndex = 0; nodeIndex < gameWorldCurrent->path.nodeCount; ++nodeIndex )
+    for ( unsigned int nodeIndex = firstStaticNodeToDrop; nodeIndex < nodeCount; ++nodeIndex )
     {
         if ( (gameWorldCurrent->path.nodes[nodeIndex].constant.spawnflags & 0x100) == 0 )
             G_DropPathNodeToFloor(nodeIndex);
@@ -519,7 +528,7 @@ void __cdecl G_DropPathnodesToFloor()
         if ( ent->r.inuse )
             ent->r.contents = backupEntContents[i];
     }
-    for (unsigned int nodeIndex = 0; nodeIndex < gameWorldCurrent->path.nodeCount; ++nodeIndex )
+    for (unsigned int nodeIndex = 0; nodeIndex < nodeCount; ++nodeIndex )
     {
         if ( (gameWorldCurrent->path.nodes[nodeIndex].constant.spawnflags & 0x100) != 0 )
             G_DropPathNodeToFloor(nodeIndex);
@@ -593,7 +602,7 @@ void __cdecl G_SpawnPathnodeDynamic(SpawnVar *spawnVar)
                         {
                             animscript = SL_ConvertToString(loadNode->constant.animscript, SCRIPTINSTANCE_SERVER);
                             DataForFile = Hunk_FindDataForFile(1, animscript);
-                            loadNode->constant.animscriptfunc = (int)DataForFile;
+                            loadNode->constant.animscriptfunc = (int)(intptr_t)DataForFile;
                             if ( !loadNode->constant.animscriptfunc )
                             {
                                 printf(
@@ -1112,8 +1121,8 @@ void __cdecl Path_MovingNodesInCylinder()
             }
             if (m_tree_root)
             {
-                for (j = m_tree_root->m_data; j; j = (void *)*((_DWORD *)j + 5))
-                    Path_NodesInCylinder_process(*((pathnode_t **)j + 4));
+                for (const pathnode_parent_t *parent = (const pathnode_parent_t *)m_tree_root->m_data; parent; parent = parent->m_next)
+                    Path_NodesInCylinder_process(parent->m_node);
             }
         }
     }
@@ -1323,7 +1332,7 @@ void __cdecl Path_InitNodeDynamic(pathnode_t *loadNode)
 
 void __cdecl Path_InitPaths()
 {
-    _iobuf *v0; // eax
+    FILE *v0; // eax
 
     if ( !useFastFile->current.enabled )
     {
@@ -1518,71 +1527,44 @@ void __cdecl Path_DrawDebugNode(const float *cameraPos, const pathnode_t *node)
     sprintf(temp, "%s", nodeStringTable[node->constant.type]);
     if (!IsNodeEnabled(node))
     {
-        v20 = (char *)&boxsizeMin[2] + 3;
-        while (*++v20)
-            ;
-        strcpy(v20, ": DL");
+        I_strncat(temp, sizeof(temp), ": DL");
     }
     if ((node->constant.spawnflags & 4) != 0)
     {
-        v18 = (char *)&boxsizeMin[2] + 3;
-        while (*++v18)
-            ;
-        strcpy(v18, ":DS");
+        I_strncat(temp, sizeof(temp), ":DS");
     }
     if ((node->constant.spawnflags & 8) != 0)
     {
-        v16 = (char *)&boxsizeMin[2] + 3;
-        while (*++v16)
-            ;
-        strcpy(v16, ":DC");
+        I_strncat(temp, sizeof(temp), ":DC");
     }
     if ((node->constant.spawnflags & 0x10) != 0)
     {
-        v14 = (char *)&boxsizeMin[2] + 3;
-        while (*++v14)
-            ;
-        strcpy(v14, ":DP");
+        I_strncat(temp, sizeof(temp), ":DP");
     }
     if ((node->constant.spawnflags & 0x800) != 0)
     {
         if (node->constant.type == NODE_COVER_PILLAR)
         {
-            v12 = (char *)&boxsizeMin[2] + 3;
-            while (*++v12)
-                ;
-            strcpy(v12, ":DR");
+            I_strncat(temp, sizeof(temp), ":DR");
         }
         else if (node->constant.type == NODE_NEGOTIATION_BEGIN || node->constant.type == NODE_NEGOTIATION_END)
         {
-            v10 = (char *)&boxsizeMin[2] + 3;
-            while (*++v10)
-                ;
-            strcpy(v10, ":STRICT");
+            I_strncat(temp, sizeof(temp), ":STRICT");
         }
         else
         {
-            v8 = (char *)&boxsizeMin[2] + 3;
-            while (*++v8)
-                ;
-            strcpy(v8, ":BYNR");
+            I_strncat(temp, sizeof(temp), ":BYNR");
         }
     }
     if ((node->constant.spawnflags & 0x400) != 0)
     {
         if (node->constant.type == NODE_COVER_PILLAR)
         {
-            v6 = (char *)&boxsizeMin[2] + 3;
-            while (*++v6)
-                ;
-            strcpy(v6, ":DL");
+            I_strncat(temp, sizeof(temp), ":DL");
         }
         else
         {
-            v4 = (char *)&boxsizeMin[2] + 3;
-            while (*++v4)
-                ;
-            strcpy(v4, ":BY");
+            I_strncat(temp, sizeof(temp), ":BY");
         }
     }
     G_AddDebugString(org, colorYellow, scale, temp, 0);
@@ -2313,10 +2295,10 @@ pathnode_t *__cdecl Path_NearestNodeNotCrossPlanes(
     int iNodeCount; // [esp+B8h] [ebp-42Ch]
     float mins[3]; // [esp+BCh] [ebp-428h] BYREF
     float maxs[3]; // [esp+C8h] [ebp-41Ch] BYREF
-    pathnode_t *failedNodes[256]; // [esp+D4h] [ebp-410h]
+    std::vector<pathnode_t *> failedNodes;
     int i; // [esp+4D8h] [ebp-Ch]
     int hitNum; // [esp+4DCh] [ebp-8h] BYREF
-    int iFailedNodeCount; // [esp+4E0h] [ebp-4h]
+    const bool legacyMap = T4_ScriptCompatActive();
 
     //col_context_t::col_context_t(&context, (int)&loc_82000C + 5);
     col_context_t context(0x820011); // [esp+90h] [ebp-454h] BYREF
@@ -2329,7 +2311,7 @@ pathnode_t *__cdecl Path_NearestNodeNotCrossPlanes(
         adjustedOrigin[0] = *vOrigin;
         adjustedOrigin[1] = vOrigin[1];
         adjustedOrigin[2] = vOrigin[2];
-        if ( zombiemode->current.enabled )
+        if ( zombiemode->current.enabled && !legacyMap )
         {
             // zombies: V4 the node-snap window starts zombiemode_path_minz_bias below the origin and is
             // bias + 64 high, so a stacked floor below is not searched (SP Path_NearestNodeNotCrossPlanes
@@ -2356,7 +2338,7 @@ pathnode_t *__cdecl Path_NearestNodeNotCrossPlanes(
 
     // zombies: V3 the actor hull top is 72 in SP (0x0068e910 loads .rdata 0x00a50cb0 = 72 for the sight
     // capsule at 0x0068ea58 and for the in-node box test at 0x0068ebc0); the MP value 48 stays for MP.
-    const float hullTop = zombiemode->current.enabled ? 72.0f : 48.0f;
+    const float hullTop = zombiemode->current.enabled && !legacyMap ? 72.0f : 48.0f;
     mins[0] = actorMins[0];
     mins[1] = -15.0;
     maxs[0] = actorMaxs[0];
@@ -2381,7 +2363,6 @@ pathnode_t *__cdecl Path_NearestNodeNotCrossPlanes(
         maxs[0] = maxs[0] - fudge_0;
         maxs[1] = maxs[1] - fudge_0;
     }
-    iFailedNodeCount = 0;
     *returnCount = iNodeCount;
     for ( i = 0; i < iNodeCount; ++i )
     {
@@ -2411,17 +2392,17 @@ pathnode_t *__cdecl Path_NearestNodeNotCrossPlanes(
         else
         {
 failed_node:
-            failedNodes[iFailedNodeCount++] = node;
+            failedNodes.push_back(node);
         }
     }
-    for ( i = 0; i < iFailedNodeCount; ++i )
+    for (pathnode_t *candidate : failedNodes)
     {
         hitNum = 0;
-        SV_SightTraceCapsule(&hitNum, vOrigin, mins, maxs, failedNodes[i]->constant.vOrigin, &context);
+        SV_SightTraceCapsule(&hitNum, vOrigin, mins, maxs, candidate->constant.vOrigin, &context);
         if ( !hitNum )
-            return failedNodes[i];
+            return candidate;
     }
-    if ( !zombiemode->current.enabled )
+    if ( !zombiemode->current.enabled || legacyMap )
         return 0;
     closestNode = 0;
     for ( i = 0; i < iNodeCount; ++i )

@@ -5,62 +5,69 @@
 #include <DemonWare/bdPlatform/bdPlatformLog/bdPlatformLog.h>
 #include <DemonWare/bdCore/bdUtilities/bdBytePacker.h>
 
+// Creates a buffer with size bytes of storage or a size counting buffer when size is zero.
 bdByteBuffer::bdByteBuffer(unsigned int size, bool typeChecked)
 {
-    //this->__vftable = (bdByteBuffer_vtbl *)&bdReferencable::`vftable';
-    this->m_refCount = 0;
-    //this->__vftable = (bdByteBuffer_vtbl *)&bdByteBuffer::`vftable';
-    this->m_size = size;
-    this->m_data = 0;
-    this->m_typeChecked = typeChecked;
-    this->m_typeCheckedCopy = this->m_typeChecked;
-    this->m_allocatedData = 0;
+    m_refCount = 0;
+    m_size = size;
+    m_data = 0;
+    m_typeChecked = typeChecked;
+    m_typeCheckedCopy = m_typeChecked;
+    m_allocatedData = 0;
     if (size)
     {
-        this->m_data = (unsigned __int8 *)bdMemory::allocate(size);
-        this->m_allocatedData = 1;
+        m_data = static_cast<unsigned __int8 *>(bdMemory::allocate(size));
+        m_allocatedData = m_data != 0;
+        if (!m_data)
+            m_size = 0;
     }
-    this->m_writePtr = this->m_data;
-    this->m_readPtr = this->m_data;
+    m_writePtr = m_data;
+    m_readPtr = m_data;
 }
 
+// Releases the storage the buffer allocated.
 bdByteBuffer::~bdByteBuffer()
 {
-    //this->__vftable = (bdByteBuffer_vtbl *)&bdByteBuffer::`vftable';
-    if (this->m_data && this->m_allocatedData)
-        bdMemory::deallocate(this->m_data);
-    this->m_data = 0;
-    this->m_readPtr = 0;
-    this->m_writePtr = 0;
-    //bdReferencable::~bdReferencable();
+    if (m_data && m_allocatedData)
+        bdMemory::deallocate(m_data);
+    m_data = 0;
+    m_readPtr = 0;
+    m_writePtr = 0;
 }
 
-bdByteBuffer::bdByteBuffer(
-    unsigned __int8 *src,
-    unsigned int count,
-    bool typeChecked)
+// Creates a buffer holding a copy of count bytes from src and zero bytes when src is null.
+bdByteBuffer::bdByteBuffer(unsigned __int8 *src, unsigned int count, bool typeChecked)
 {
-    //this->__vftable = (bdByteBuffer_vtbl *)&bdReferencable::`vftable';
-    this->m_refCount = 0;
-    //this->__vftable = (bdByteBuffer_vtbl *)&bdByteBuffer::`vftable';
-    this->m_size = count;
-    this->m_data = 0;
-    this->m_typeChecked = typeChecked;
-    this->m_typeCheckedCopy = this->m_typeChecked;
-    this->m_allocatedData = 0;
+    m_refCount = 0;
+    m_size = count;
+    m_data = 0;
+    m_typeChecked = typeChecked;
+    m_typeCheckedCopy = m_typeChecked;
+    m_allocatedData = 0;
     if (count)
     {
-        this->m_data = (unsigned __int8 *)bdMemory::allocate(count);
-        this->m_allocatedData = 1;
-        memcpy(this->m_data, src, count);
+        m_data = static_cast<unsigned __int8 *>(bdMemory::allocate(count));
+        if (m_data)
+        {
+            m_allocatedData = 1;
+            if (src)
+                memcpy(m_data, src, count);
+            else
+                memset(m_data, 0, count);
+        }
+        else
+        {
+            m_size = 0;
+        }
     }
-    this->m_writePtr = this->m_data;
-    this->m_readPtr = this->m_data;
+    m_writePtr = m_data;
+    m_readPtr = m_data;
 }
 
+// Allocates m_size bytes of storage for a buffer that has none.
 void bdByteBuffer::allocateBuffer()
 {
-    if (this->m_data)
+    if (m_data)
     {
         bdLogMessage(
             BD_LOG_WARNING,
@@ -70,30 +77,31 @@ void bdByteBuffer::allocateBuffer()
             "bdByteBuffer::allocateBuffer",
             0x25u,
             "Buffer already allocated.");
+        return;
     }
-    else
-    {
-        this->m_data = (unsigned __int8 *)bdMemory::allocate(this->m_size);
-        this->m_allocatedData = 1;
-        this->m_writePtr = this->m_data;
-        this->m_readPtr = this->m_data;
-    }
+    m_data = static_cast<unsigned __int8 *>(bdMemory::allocate(m_size));
+    m_allocatedData = m_data != 0;
+    m_writePtr = m_data;
+    m_readPtr = m_data;
 }
 
+// Returns the number of bytes written.
 int bdByteBuffer::getDataSize()
 {
-    return this->m_writePtr - this->m_data;
+    return static_cast<int>(m_writePtr - m_data);
 }
 
+// Returns the number of bytes between the read position and the end of the storage.
+static unsigned int bdByteBufferReadable(const bdByteBuffer *buffer)
+{
+    return buffer->m_data ? buffer->m_size - static_cast<unsigned int>(buffer->m_readPtr - buffer->m_data) : 0;
+}
+
+// Copies count bytes at the read position into dst and advances past them.
 bool bdByteBuffer::read(unsigned __int8 *dst, unsigned int count)
 {
-    unsigned int v5; // [esp+4h] [ebp-Ch] BYREF
-    unsigned int v6; // [esp+8h] [ebp-8h]
-    bool v7; // [esp+Fh] [ebp-1h]
-
-    v7 = 0;
-    v6 = this->m_size - (this->m_readPtr - this->m_data);
-    if (count > v6)
+    const unsigned int available = bdByteBufferReadable(this);
+    if (!m_data || count > available)
     {
         bdLogMessage(
             BD_LOG_WARNING,
@@ -103,422 +111,299 @@ bool bdByteBuffer::read(unsigned __int8 *dst, unsigned int count)
             "bdByteBuffer::read",
             0x170u,
             "Could not read data from buffer. Insufficient data available.\n");
+        return false;
     }
-    else
-    {
-        v7 = bdBytePacker::removeBuffer(this->m_readPtr, v6, 0, &v5, dst, count);
-        this->m_readPtr += count;
-    }
-    return v7;
+    unsigned int end;
+    const bool ok = bdBytePacker::removeBuffer(m_readPtr, available, 0, &end, dst, count);
+    m_readPtr += count;
+    return ok;
 }
 
+// Reads a blob into a new bdMemory block and returns the block and its size.
 bool bdByteBuffer::readAndAllocateBlob(unsigned __int8 **src, unsigned int *count)
 {
-    unsigned __int8 *dst; // [esp+8h] [ebp-Ch]
-    unsigned int v6; // [esp+Ch] [ebp-8h] BYREF
-    bool DataType; // [esp+13h] [ebp-1h]
-
-    dst = 0;
-    v6 = 0;
-    DataType = bdByteBuffer::readDataType(BD_BB_BLOB_TYPE);
-    if (DataType)
-    {
-        DataType = bdByteBuffer::readUInt32(&v6);
-        if (DataType)
-            dst = (unsigned __int8 *)bdMemory::allocate(v6);
-        if (DataType && dst)
-            DataType = bdByteBuffer::read(dst, v6);
-    }
-    if (DataType)
-    {
-        *src = dst;
-        *count = v6;
-    }
-    else
-    {
-        bdMemory::deallocate(dst);
-    }
-    return DataType;
+    unsigned int size = 0;
+    if (!readDataType(BD_BB_BLOB_TYPE) || !readUInt32(&size))
+        return false;
+    if (size > bdByteBufferReadable(this))
+        return false;
+    unsigned __int8 *block = static_cast<unsigned __int8 *>(bdMemory::allocate(size));
+    if (size && !block)
+        return false;
+    read(block, size);
+    *src = block;
+    *count = size;
+    return true;
 }
 
+// Restores the type check setting saved by readArrayStart.
 void bdByteBuffer::readArrayEnd()
 {
-    this->m_typeChecked = this->m_typeCheckedCopy;
+    m_typeChecked = m_typeCheckedCopy;
 }
 
+// Reads an array header of element type type and stores the element count in buf.
 bool bdByteBuffer::readArrayStart(char type, unsigned int *buf)
 {
-    int v4; // [esp+0h] [ebp-1Ch]
-    bool v6; // [esp+4h] [ebp-18h]
-    bool v7; // [esp+8h] [ebp-14h]
-    unsigned __int8 v9; // [esp+13h] [ebp-9h] BYREF
-    unsigned int v10; // [esp+14h] [ebp-8h] BYREF
-    unsigned __int8 typeRead; // [esp+1Ah] [ebp-2h] BYREF
-    bool v12; // [esp+1Bh] [ebp-1h]
-
-    this->m_typeCheckedCopy = this->m_typeChecked;
-    this->m_typeChecked = 0;
-    v12 = bdByteBuffer::readUByte8(&typeRead);
-    if (v12)
+    m_typeCheckedCopy = m_typeChecked;
+    m_typeChecked = 0;
+    unsigned __int8 typeRead = 0;
+    if (!readUByte8(&typeRead))
     {
-        if (typeRead - 100 != (unsigned __int8)type)
-        {
-            bdLogMessage(
-                BD_LOG_ERROR,
-                "err/",
-                "err",
-                "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
-                "bdByteBuffer::readArrayStart",
-                0x72u,
-                "readArrayStart: Expected type %d but read type %d\n",
-                (unsigned __int8)type,
-                typeRead);
-            v12 = 0;
-        }
-        if (v12)
-        {
-            this->m_typeChecked = 0;
-            v7 = v12 && bdByteBuffer::readUByte8(&v9);
-            v12 = v7;
-            v6 = v7 && bdByteBuffer::readUInt32(&v10);
-            v12 = v6;
-            return v6 && bdByteBuffer::readUInt32(buf);
-        }
-        return v12;
-    }
-    else
-    {
-        //bdLogMessage(
-        //    BD_LOG_WARNING,
-        //    "warn/",
-        //    "warn",
-        //    "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
-        //    "bdByteBuffer::readArrayStart",
-        //    0x6Bu,
-        //    "readArrayStart: No array %d\n",
-        //    v4);
         *buf = 0;
-        return v12;
+        return false;
     }
+    if (static_cast<unsigned __int8>(typeRead - 100) != static_cast<unsigned __int8>(type))
+    {
+        bdLogMessage(
+            BD_LOG_ERROR,
+            "err/",
+            "err",
+            "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
+            "bdByteBuffer::readArrayStart",
+            0x72u,
+            "readArrayStart: Expected type %d but read type %d\n",
+            static_cast<unsigned __int8>(type),
+            typeRead);
+        return false;
+    }
+    unsigned __int8 sizeType = 0;
+    unsigned int byteSize = 0;
+    return readUByte8(&sizeType) && readUInt32(&byteSize) && readUInt32(buf);
 }
 
+// Reads a blob of at most pCount bytes into dst and stores the full blob size in pCount.
+// Stores only the size and leaves the payload when dst is null.
 bool bdByteBuffer::readBlob(unsigned __int8 *const dst, unsigned int *pCount)
 {
-    bool v3; // al
-    unsigned int v6; // [esp+8h] [ebp-8h] BYREF
-    bool DataType; // [esp+Fh] [ebp-1h]
-
-    DataType = bdByteBuffer::readDataType(BD_BB_BLOB_TYPE);
-    if (DataType)
+    if (!readDataType(BD_BB_BLOB_TYPE))
+        return false;
+    unsigned int size = 0;
+    bool ok = readUInt32(&size);
+    if (ok && dst)
     {
-        v6 = 0;
-        DataType = bdByteBuffer::readUInt32(&v6);
-        if (DataType && dst)
+        const unsigned int copied = *pCount >= size ? size : *pCount;
+        ok = read(dst, copied);
+        if (size > *pCount)
         {
-            if (*pCount >= v6)
-                v3 = bdByteBuffer::read(dst, v6);
-            else
-                v3 = bdByteBuffer::read(dst, *pCount);
-            DataType = v3;
-            if (v6 > *pCount)
-                bdLogMessage(
-                    BD_LOG_WARNING,
-                    "warn/",
-                    "core/bytebuffer",
-                    "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
-                    "bdByteBuffer::readBlob",
-                    0x238u,
-                    "Reading BLOB (%u bytes) buffer too small (%u bytes).",
-                    v6,
-                    *pCount);
+            bdLogMessage(
+                BD_LOG_WARNING,
+                "warn/",
+                "core/bytebuffer",
+                "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
+                "bdByteBuffer::readBlob",
+                0x238u,
+                "Reading BLOB (%u bytes) buffer too small (%u bytes).",
+                size,
+                *pCount);
+            const unsigned int rest = size - copied;
+            if (ok && rest <= bdByteBufferReadable(this))
+                m_readPtr += rest;
         }
-        *pCount = v6;
     }
-    return DataType;
+    *pCount = size;
+    return ok;
 }
 
+// Reads a bool.
 bool bdByteBuffer::readBool(bool *buf)
 {
-    unsigned __int8 dst; // [esp+6h] [ebp-2h] BYREF
-    bool DataType; // [esp+7h] [ebp-1h]
-
-    DataType = bdByteBuffer::readDataType(BD_BB_BOOL_TYPE);
-    if (DataType)
-    {
-        dst = 0;
-        DataType = bdByteBuffer::read(&dst, 1u);
-        if (DataType)
-        {
-            if (dst)
-                *buf = 1;
-            else
-                *buf = 0;
-        }
-    }
-    return DataType;
+    unsigned __int8 value = 0;
+    if (!readDataType(BD_BB_BOOL_TYPE) || !read(&value, 1u))
+        return false;
+    *buf = value != 0;
+    return true;
 }
 
+// Reads a type tag and fails when it differs from type.
 bool bdByteBuffer::readDataType(enum bdBitBufferDataType type)
 {
-    char dst[40]; // [esp+4h] [ebp-5Ch] BYREF
-    char v4[40]; // [esp+2Ch] [ebp-34h] BYREF
-    enum bdBitBufferDataType v5; // [esp+58h] [ebp-8h]
-    unsigned __int8 v6; // [esp+5Eh] [ebp-2h] BYREF
-    bool v7; // [esp+5Fh] [ebp-1h]
-
-    v7 = 1;
-    if (this->m_typeChecked)
-    {
-        v6 = 0;
-        v7 = bdByteBuffer::read(&v6, 1u);
-        if (v7)
-        {
-            v5 = (bdBitBufferDataType)v6;
-            v7 = v6 == type;
-            if (v6 != type)
-            {
-                bdBitBuffer::typeToString(type, dst, 0x28u);
-                bdBitBuffer::typeToString(v5, v4, 0x28u);
-                bdLogMessage(
-                    BD_LOG_ERROR,
-                    "err/",
-                    "core/bytebuffer",
-                    "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
-                    "bdByteBuffer::readDataType",
-                    0x2A5u,
-                    "Expected: %s , read: %s ",
-                    dst,
-                    v4);
-            }
-        }
-    }
-    return v7;
+    if (!m_typeChecked)
+        return true;
+    unsigned __int8 read = 0;
+    if (!bdByteBuffer::read(&read, 1u))
+        return false;
+    if (read == static_cast<unsigned int>(type))
+        return true;
+    char expected[40];
+    char found[40];
+    bdBitBuffer::typeToString(type, expected, sizeof(expected));
+    bdBitBuffer::typeToString(static_cast<bdBitBufferDataType>(read), found, sizeof(found));
+    bdLogMessage(
+        BD_LOG_ERROR,
+        "err/",
+        "core/bytebuffer",
+        "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
+        "bdByteBuffer::readDataType",
+        0x2A5u,
+        "Expected: %s , read: %s ",
+        expected,
+        found);
+    return false;
 }
 
+// Reads a typed value of sizeof Value bytes.
+template <typename Value>
+static bool bdByteBufferReadValue(bdByteBuffer *buffer, bdBitBufferDataType type, Value *out)
+{
+    unsigned __int8 bytes[sizeof(Value)];
+    if (!buffer->readDataType(type) || !buffer->read(bytes, sizeof(Value)))
+        return false;
+    memcpy(out, bytes, sizeof(Value));
+    return true;
+}
+
+// Reads a 32 bit signed integer.
 bool bdByteBuffer::readInt32(int *buf)
 {
-    bool v5; // [esp+Bh] [ebp-9h]
-    unsigned __int8 dst[7]; // [esp+Ch] [ebp-8h] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_SIGNED_INTEGER32_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(dst, 4u);
-    if (v5)
-        *buf = *(_DWORD *)dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_SIGNED_INTEGER32_TYPE, buf);
 }
 
-bool bdByteBuffer::readInt64(__int64 *a2)
+// Reads a 64 bit signed integer.
+bool bdByteBuffer::readInt64(__int64 *buf)
 {
-    bool v5; // [esp+Bh] [ebp-Dh]
-    unsigned __int8 dst[11]; // [esp+Ch] [ebp-Ch] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_SIGNED_INTEGER64_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(dst, 8u);
-    if (v5)
-        *a2 = *(_QWORD *)dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_SIGNED_INTEGER64_TYPE, buf);
 }
 
+// Reads a null terminated string and copies at most count minus one characters and a terminator into buf.
+// Consumes the whole string when it is longer than buf and fails when the data ends before a terminator.
 bool bdByteBuffer::readString(char *const buf, unsigned int count)
 {
-    unsigned __int8 dst; // [esp+7h] [ebp-9h] BYREF
-    unsigned int v6; // [esp+8h] [ebp-8h]
-    bool DataType; // [esp+Fh] [ebp-1h]
-
-    DataType = bdByteBuffer::readDataType(BD_BB_SIGNED_CHAR8_STRING_TYPE);
-    if (DataType && buf)
+    if (!readDataType(BD_BB_SIGNED_CHAR8_STRING_TYPE))
+        return false;
+    if (!buf)
+        return true;
+    const unsigned int available = bdByteBufferReadable(this);
+    const unsigned __int8 *terminator =
+        available ? static_cast<const unsigned __int8 *>(memchr(m_readPtr, 0, available)) : 0;
+    const unsigned int length = terminator ? static_cast<unsigned int>(terminator - m_readPtr) : available;
+    if (count)
     {
-        v6 = 0;
-        do
-        {
-            dst = 0;
-            DataType = bdByteBuffer::read(&dst, 1u);
-            if (v6 < count)
-                buf[v6] = dst;
-            if (DataType && dst)
-                ++v6;
-        } while (DataType && dst);
-        if (count)
-            buf[count - 1] = 0;
+        const unsigned int copied = length < count ? length : count;
+        if (copied)
+            memcpy(buf, m_readPtr, copied);
+        if (copied < count)
+            buf[copied] = 0;
+        buf[count - 1] = 0;
     }
-    return DataType;
+    if (!terminator)
+    {
+        m_readPtr += available;
+        read(0, 1u);
+        return false;
+    }
+    m_readPtr += length + 1;
+    return true;
 }
 
+// Reads an unsigned byte.
 bool bdByteBuffer::readUByte8(unsigned __int8 *buf)
 {
-    bool v5; // [esp+9h] [ebp-3h]
-    unsigned __int8 dst; // [esp+Ah] [ebp-2h] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_UNSIGNED_CHAR8_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(&dst, 1u);
-    if (v5)
-        *buf = dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_UNSIGNED_CHAR8_TYPE, buf);
 }
 
+// Reads a 16 bit unsigned integer.
 bool bdByteBuffer::readUInt16(unsigned __int16 *buf)
 {
-    bool v5; // [esp+Bh] [ebp-9h]
-    unsigned __int8 dst[7]; // [esp+Ch] [ebp-8h] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_UNSIGNED_INTEGER16_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(dst, 2u);
-    if (v5)
-        *buf = *(_WORD *)dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_UNSIGNED_INTEGER16_TYPE, buf);
 }
 
+// Reads a 32 bit unsigned integer.
 bool bdByteBuffer::readUInt32(unsigned int *buf)
 {
-    bool v5; // [esp+Bh] [ebp-9h]
-    unsigned __int8 dst[7]; // [esp+Ch] [ebp-8h] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_UNSIGNED_INTEGER32_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(dst, 4u);
-    if (v5)
-        *buf = *(_DWORD *)dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_UNSIGNED_INTEGER32_TYPE, buf);
 }
 
+// Reads a 64 bit unsigned integer.
 bool bdByteBuffer::readUInt64(unsigned __int64 *buf)
 {
-    bool v5; // [esp+Bh] [ebp-Dh]
-    unsigned __int8 dst[11]; // [esp+Ch] [ebp-Ch] BYREF
-
-    if (!bdByteBuffer::readDataType(BD_BB_UNSIGNED_INTEGER64_TYPE))
-        return 0;
-    v5 = bdByteBuffer::read(dst, 8u);
-    if (v5)
-        *buf = *(_QWORD *)dst;
-    return v5;
+    return bdByteBufferReadValue(this, BD_BB_UNSIGNED_INTEGER64_TYPE, buf);
 }
 
+// Appends count bytes from src or adds count to the size of a size counting buffer.
 bool bdByteBuffer::write(unsigned __int8 *src, unsigned int count)
 {
-    unsigned int v5; // [esp+4h] [ebp-Ch] BYREF
-    unsigned int v6; // [esp+8h] [ebp-8h]
-    bool appended; // [esp+Fh] [ebp-1h]
-
-    appended = 0;
-    if (this->m_data)
+    if (!m_data)
     {
-        v6 = this->m_size - (this->m_writePtr - this->m_data);
-        if (count <= v6)
-        {
-            appended = bdBytePacker::appendBuffer(this->m_writePtr, v6, 0, &v5, src, count);
-            if (appended)
-                this->m_writePtr += v5;
-        }
-        return appended;
+        if (count > UINT32_MAX - m_size)
+            return false;
+        m_size += count;
+        return true;
     }
-    else
-    {
-        this->m_size += count;
-        return 1;
-    }
+    const unsigned int space = m_size - static_cast<unsigned int>(m_writePtr - m_data);
+    if (count > space)
+        return false;
+    if (src && count)
+        memmove(m_writePtr, src, count);
+    m_writePtr += count;
+    return true;
 }
 
+// Writes an array header for size elements of stride bytes and turns type tags off until readArrayEnd.
 bool bdByteBuffer::writeArrayStart(char val, unsigned int size, unsigned int stride)
 {
-    bool v6; // [esp+4h] [ebp-Ch]
-    bool v8; // [esp+Fh] [ebp-1h]
-
-    this->m_typeCheckedCopy = this->m_typeChecked;
-    this->m_typeChecked = 0;
-    v8 = bdByteBuffer::writeUByte8(val + 100);
-    this->m_typeChecked = 1;
-    v6 = v8 && bdByteBuffer::writeUInt32(stride * size);
-    this->m_typeChecked = 0;
-    return v6 && bdByteBuffer::writeUInt32(size);
+    m_typeCheckedCopy = m_typeChecked;
+    m_typeChecked = 0;
+    if (stride && size > UINT32_MAX / stride)
+        return false;
+    bool ok = writeUByte8(static_cast<unsigned __int8>(val + 100));
+    m_typeChecked = 1;
+    ok = ok && writeUInt32(stride * size);
+    m_typeChecked = 0;
+    return ok && writeUInt32(size);
 }
 
+// Writes count bytes from src as a blob.
 bool bdByteBuffer::writeBlob(unsigned __int8 *src, unsigned int count)
 {
-    bool v5; // [esp+4h] [ebp-Ch]
-
-    v5 = bdByteBuffer::writeDataType(BD_BB_BLOB_TYPE) && bdByteBuffer::writeUInt32(count);
-    return v5 && bdByteBuffer::write(src, count);
+    return writeDataType(BD_BB_BLOB_TYPE) && writeUInt32(count) && write(src, count);
 }
 
+// Writes a bool.
 bool bdByteBuffer::writeBool(unsigned __int8 val)
 {
-    char v3; // [esp+0h] [ebp-Ch]
-    unsigned __int8 src; // [esp+Ah] [ebp-2h] BYREF
-    bool v6; // [esp+Bh] [ebp-1h]
-
-    v6 = bdByteBuffer::writeDataType(BD_BB_BOOL_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        src = val;
-        if (bdByteBuffer::write(&src, 1u))
-            return 1;
-    }
-    return v3;
+    return writeDataType(BD_BB_BOOL_TYPE) && write(&val, 1u);
 }
 
-bool bdByteBuffer::writeDataType(enum bdBitBufferDataType a2)
+// Writes a type tag when values carry type tags.
+bool bdByteBuffer::writeDataType(enum bdBitBufferDataType type)
 {
-    char v3; // [esp+6h] [ebp-2h]
-    unsigned __int8 src; // [esp+7h] [ebp-1h] BYREF
-
-    v3 = 1;
-    src = a2;
-    if (this->m_typeChecked)
-        return bdByteBuffer::write(&src, 1u);
-    return v3;
+    if (!m_typeChecked)
+        return true;
+    unsigned __int8 tag = static_cast<unsigned __int8>(type);
+    return write(&tag, 1u);
 }
 
+// Writes a typed value of sizeof Value bytes.
+template <typename Value>
+static bool bdByteBufferWriteValue(bdByteBuffer *buffer, bdBitBufferDataType type, Value value)
+{
+    unsigned __int8 bytes[sizeof(Value)];
+    memcpy(bytes, &value, sizeof(Value));
+    return buffer->writeDataType(type) && buffer->write(bytes, sizeof(Value));
+}
+
+// Writes a 32 bit signed integer and writes a NaN tag for INT32_MAX.
 bool bdByteBuffer::writeInt32(int val)
 {
-    bool v3; // [esp+0h] [ebp-10h]
-    unsigned __int8 src[7]; // [esp+8h] [ebp-8h] BYREF
-    char v6; // [esp+Fh] [ebp-1h]
-
     if (val == 0x7FFFFFFF)
-        return bdByteBuffer::writeNAN();
-    v6 = bdByteBuffer::writeDataType(BD_BB_SIGNED_INTEGER32_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        *(_DWORD *)src = val;
-        if (bdByteBuffer::write(src, 4u))
-            return 1;
-    }
-    return v3;
+        return writeNAN();
+    return bdByteBufferWriteValue(this, BD_BB_SIGNED_INTEGER32_TYPE, val);
 }
 
+// Writes a 64 bit signed integer and writes a NaN tag for INT64_MAX.
 bool bdByteBuffer::writeInt64(__int64 val)
 {
-    bool v3; // [esp+0h] [ebp-14h]
-    __int64 src; // [esp+8h] [ebp-Ch] BYREF
-    char v6; // [esp+13h] [ebp-1h]
-
     if (val == 0x7FFFFFFFFFFFFFFFLL)
-        return bdByteBuffer::writeNAN();
-    v6 = bdByteBuffer::writeDataType(BD_BB_SIGNED_INTEGER64_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        src = val;
-        if (bdByteBuffer::write((unsigned __int8 *)&src, 8u))
-            return 1;
-    }
-    return v3;
+        return writeNAN();
+    return bdByteBufferWriteValue(this, BD_BB_SIGNED_INTEGER64_TYPE, val);
 }
 
+// Writes a NaN tag and fails on buffers without type tags.
 bool bdByteBuffer::writeNAN()
 {
-    bool v2; // [esp+7h] [ebp-1h]
-
-    v2 = 0;
-    if (this->m_typeChecked)
-        return bdByteBuffer::writeDataType(BD_BB_NAN_TYPE);
+    if (m_typeChecked)
+        return writeDataType(BD_BB_NAN_TYPE);
     bdLogMessage(
         BD_LOG_ERROR,
         "err/",
@@ -527,16 +412,14 @@ bool bdByteBuffer::writeNAN()
         "bdByteBuffer::writeNAN",
         0xDEu,
         "NaN types cannot be used on not type checked byte buffers");
-    return v2;
+    return false;
 }
 
+// Writes a no type tag and fails on buffers without type tags.
 bool bdByteBuffer::writeNoType()
 {
-    bool v2; // [esp+7h] [ebp-1h]
-
-    v2 = 0;
-    if (this->m_typeChecked)
-        return bdByteBuffer::writeDataType(BD_BB_NO_TYPE);
+    if (m_typeChecked)
+        return writeDataType(BD_BB_NO_TYPE);
     bdLogMessage(
         BD_LOG_ERROR,
         "err/",
@@ -545,141 +428,57 @@ bool bdByteBuffer::writeNoType()
         "bdByteBuffer::writeNoType",
         0xECu,
         "No type cannot be written to not type checked byte buffers");
-    return v2;
+    return false;
 }
 
+// Writes the string in buf with its terminator and truncates it to cnt minus one characters.
+// Writes a NaN tag for a null string and fails for a zero cnt.
 bool bdByteBuffer::writeString(char *buf, unsigned int cnt)
 {
-    int v3; // eax
-    bool v5; // [esp+0h] [ebp-2Ch]
-    bool v6; // [esp+4h] [ebp-28h]
-    unsigned int v7; // [esp+8h] [ebp-24h]
-    unsigned __int8 src; // [esp+13h] [ebp-19h] BYREF
-    int v10; // [esp+14h] [ebp-18h]
-    unsigned int v11; // [esp+18h] [ebp-14h]
-    unsigned __int8 v12; // [esp+1Eh] [ebp-Eh]
-    char v13; // [esp+1Fh] [ebp-Dh]
-    unsigned int v14; // [esp+20h] [ebp-Ch]
-    unsigned int v15; // [esp+24h] [ebp-8h]
-    char v16; // [esp+2Bh] [ebp-1h]
-
-    v16 = 0;
     if (!buf)
-        return bdByteBuffer::writeNAN();
-    v14 = 0;
-    v13 = 0;
-    v16 = bdByteBuffer::writeDataType(BD_BB_SIGNED_CHAR8_STRING_TYPE);
-    v3 = (int)memchr((unsigned __int8 *)buf, 0, cnt);
-    v10 = v3;
-    if (v3)
-        v7 = v10 - (_DWORD)buf;
-    else
-        v7 = cnt;
-    v11 = v7;
-    v15 = v7;
-    if (v7 >= cnt)
-    {
-        v14 = cnt - 1;
-        v13 = 1;
-        bdLogMessage(
-            BD_LOG_WARNING,
-            "warn/",
-            "core/bytebuffer",
-            "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
-            "bdByteBuffer::writeString",
-            0x14Cu,
-            "String was not null terminated. Data will be truncated.");
-    }
-    else
-    {
-        v14 = v15 + 1;
-        v13 = 0;
-    }
-    v6 = v16 && bdByteBuffer::write((unsigned __int8 *)buf, v14);
-    v16 = v6;
-    if (v13 == 1)
-    {
-        v12 = 0;
-        v5 = 0;
-        if (v16)
-        {
-            src = v12;
-            if (bdByteBuffer::write(&src, 1u))
-                return 1;
-        }
-        return v5;
-    }
-    return v16;
+        return writeNAN();
+    if (!cnt)
+        return false;
+    bool ok = writeDataType(BD_BB_SIGNED_CHAR8_STRING_TYPE);
+    const char *terminator = static_cast<const char *>(memchr(buf, 0, cnt));
+    if (terminator)
+        return ok && write(reinterpret_cast<unsigned __int8 *>(buf), static_cast<unsigned int>(terminator - buf) + 1);
+    bdLogMessage(
+        BD_LOG_WARNING,
+        "warn/",
+        "core/bytebuffer",
+        "C:\\projects_pc\\cod\\codsrc\\DemonWare\\bdCore\\bdContainers\\bdByteBuffer.cpp",
+        "bdByteBuffer::writeString",
+        0x14Cu,
+        "String was not null terminated. Data will be truncated.");
+    unsigned __int8 zero = 0;
+    return ok && write(reinterpret_cast<unsigned __int8 *>(buf), cnt - 1) && write(&zero, 1u);
 }
 
+// Writes an unsigned byte.
 bool bdByteBuffer::writeUByte8(unsigned __int8 val)
 {
-    bool v3; // [esp+0h] [ebp-Ch]
-    unsigned __int8 src; // [esp+Ah] [ebp-2h] BYREF
-    char v6; // [esp+Bh] [ebp-1h]
-
-    v6 = bdByteBuffer::writeDataType(BD_BB_UNSIGNED_CHAR8_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        src = val;
-        if (bdByteBuffer::write(&src, 1u))
-            return 1;
-    }
-    return v3;
+    return bdByteBufferWriteValue(this, BD_BB_UNSIGNED_CHAR8_TYPE, val);
 }
 
+// Writes a 16 bit unsigned integer.
 bool bdByteBuffer::writeUInt16(unsigned __int16 val)
 {
-    bool v3; // [esp+0h] [ebp-10h]
-    unsigned __int8 src[7]; // [esp+8h] [ebp-8h] BYREF
-    char v6; // [esp+Fh] [ebp-1h]
-
-    v6 = bdByteBuffer::writeDataType(BD_BB_UNSIGNED_INTEGER16_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        *(_WORD *)src = val;
-        if (bdByteBuffer::write(src, 2u))
-            return 1;
-    }
-    return v3;
+    return bdByteBufferWriteValue(this, BD_BB_UNSIGNED_INTEGER16_TYPE, val);
 }
 
+// Writes a 32 bit unsigned integer and writes a NaN tag for UINT32_MAX.
 bool bdByteBuffer::writeUInt32(unsigned int val)
 {
-    bool v3; // [esp+0h] [ebp-10h]
-    unsigned __int8 src[7]; // [esp+8h] [ebp-8h] BYREF
-    char v6; // [esp+Fh] [ebp-1h]
-
-    if (val == -1)
-        return bdByteBuffer::writeNAN();
-    v6 = bdByteBuffer::writeDataType(BD_BB_UNSIGNED_INTEGER32_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        *(_DWORD *)src = val;
-        if (bdByteBuffer::write(src, 4u))
-            return 1;
-    }
-    return v3;
+    if (val == 0xFFFFFFFFu)
+        return writeNAN();
+    return bdByteBufferWriteValue(this, BD_BB_UNSIGNED_INTEGER32_TYPE, val);
 }
 
+// Writes a 64 bit unsigned integer and writes a NaN tag for UINT64_MAX.
 bool bdByteBuffer::writeUInt64(unsigned __int64 val)
 {
-    bool v3; // [esp+0h] [ebp-14h]
-    unsigned __int64 src; // [esp+8h] [ebp-Ch] BYREF
-    char v6; // [esp+13h] [ebp-1h]
-
-    if ((HIDWORD(val) & (unsigned int)val) == 0xFFFFFFFF)
-        return bdByteBuffer::writeNAN();
-    v6 = bdByteBuffer::writeDataType(BD_BB_UNSIGNED_INTEGER64_TYPE);
-    v3 = 0;
-    if (v6)
-    {
-        src = val;
-        if (bdByteBuffer::write((unsigned __int8 *)&src, 8u))
-            return 1;
-    }
-    return v3;
+    if (val == 0xFFFFFFFFFFFFFFFFull)
+        return writeNAN();
+    return bdByteBufferWriteValue(this, BD_BB_UNSIGNED_INTEGER64_TYPE, val);
 }

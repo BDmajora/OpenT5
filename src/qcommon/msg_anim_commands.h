@@ -17,7 +17,7 @@ struct AnimCommand
     float time;
     unsigned int flags;
 };
-static_assert(sizeof(AnimCommand) == 44);
+LAYOUT32_ASSERT(sizeof(AnimCommand) == 44);
 
 struct AnimCommandMsgState
 {

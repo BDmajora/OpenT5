@@ -1,6 +1,7 @@
 #include <server_mp/sv_main_mp.h>
 
 #include "sv_live_stats.h"
+#include <live/live_storage.h>
 #include <qcommon/common.h>
 
 int __cdecl SV_GetClientNumForBdOnlineUserID(unsigned __int64 uid)
@@ -19,7 +20,7 @@ int __cdecl SV_GetClientNumForBdOnlineUserID(unsigned __int64 uid)
 
 unsigned __int64 __cdecl SV_GetBdUidFromFileInfo(_QWORD *data)
 {
-    return data[34];
+    return reinterpret_cast<const dwFileOperationInfo *>(data)->ownerID;
 }
 
 client_t *__cdecl SV_GetClientFromFileInfo(_QWORD *data)
@@ -31,7 +32,7 @@ client_t *__cdecl SV_GetClientFromFileInfo(_QWORD *data)
     client = 0;
     if ( data )
     {
-        uid = data[34];
+        uid = SV_GetBdUidFromFileInfo(data);
         Com_DPrintf(15, "Read uid %llu, finding client\n", uid);
         clientNum = SV_GetClientNumForBdOnlineUserID(uid);
         if ( clientNum < 0 )

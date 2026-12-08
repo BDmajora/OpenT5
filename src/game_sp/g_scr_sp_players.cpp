@@ -29,6 +29,7 @@
 #include "g_sp_testplan.h"
 #include "scr_sp_debug.h"
 #include <qcommon/cmd.h>
+#include <database/t4/t4_convert.h>
 #include <win32/win_shared.h>
 
 void G_SP_ResetMissionFailed()
@@ -202,9 +203,12 @@ static void G_f_setsaveddvar()
         Scr_Error(va("SetSavedDvar(): The dvar \"%s\" does not exist.", name), false);
         return;
     }
+    // The server owns the replicated mode for an imported zombie map.
+    if (T4_ScriptCompatActive() && dvar == zombiemode)
+        return;
     if (!(dvar->flags & 0x1000)) // DVAR_SAVED, same bit in SP and KB.
     {
-        Scr_Error("SetSavedDvar can only be called on dvars with the SAVED flag set", false);
+        Scr_Error(va("SetSavedDvar: dvar '%s' does not have the SAVED flag", name), false);
         return;
     }
     Dvar_SetFromStringByNameFromSource(name, clean, DVAR_SOURCE_SCRIPT, 0);

@@ -227,9 +227,10 @@ struct DiskLeaf // sizeof=0x18
 };
 
 const Material *__cdecl R_GetBspMaterial(unsigned int materialIndex);
-void __cdecl R_CreateWorldVertexBuffer(IDirect3DVertexBuffer9 **vb, int *srcData, unsigned int sizeInBytes);
+void __cdecl R_CreateWorldVertexBuffer(GfxBufferObj **vb, int *srcData, unsigned int sizeInBytes);
 unsigned __int8 *__cdecl R_LoadSurfaceAlloc(unsigned int bytes);
-char *__cdecl R_ParseSunLight(struct SunLightParseParams *params, char *text);
+char *__cdecl R_ParseSunLight(struct SunLightParseParams *params, char *text,
+    char *skyboxName = nullptr, size_t skyboxNameSize = 0);
 struct GfxWorld *__cdecl R_LoadWorldInternal(const char *name);
 void __cdecl R_LoadLightmaps(GfxBspLoad *load);
 void __cdecl R_CopyLightmap(
@@ -294,7 +295,7 @@ char *R_LoadOutdoorBounds();
 unsigned __int8 *R_LoadOccluders();
 int R_LoadShadowMapVolumes();
 int R_LoadExposureVolumes();
-unsigned __int8 *R_LoadWorldLodData();
+void R_LoadWorldLodData();
 void __cdecl R_LoadMaterials(GfxBspLoad *load);
 signed int R_SortSurfaces();
 bool __cdecl R_CompareSurfaces(const GfxSurface &surf0, const GfxSurface &surf1);
@@ -324,7 +325,7 @@ void __cdecl R_CalculateWorldBounds(float *mins, float *maxs);
 void __cdecl R_MaterialUsage(Material *material, unsigned int firstVertex, int vertexCount, int surfPlusIndexSize);
 void __cdecl R_SetSkyImage(const Material *skyMaterial);
 void __cdecl R_ValidateSurfaceLightmapUsage(const GfxSurface *surface);
-GfxBrushModel *R_LoadSubmodels();
+void R_LoadSubmodels();
 void R_LoadSunSettings();
 void __cdecl R_LoadPrimaryLights(unsigned int bspVersion);
 void R_LoadLightRegions();

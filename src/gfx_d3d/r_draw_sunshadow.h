@@ -10,6 +10,5 @@ struct SunShadowMapCallbackUserData
 
 void    R_DrawSunShadowMap(
                 const GfxViewInfo *viewInfo,
-                unsigned int partitionIndex,
-                GfxCmdBuf *cmdBuf);
+                unsigned int partitionIndex);
 void __cdecl R_DrawSunShadowMapCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext);

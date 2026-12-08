@@ -1,3 +1,4 @@
+#include <database/t4/t4_convert.h>
 #include <game_sp/g_sp_measure.h>
 #include <game_sp/g_sp_headless_labs.h>
 #include "cscr_main.h"
@@ -116,7 +117,7 @@ int __cdecl Scr_GetFunctionHandle(scriptInstance_t inst, const char *filename, c
     }
     if ( !Scr_IsInOpcodeMemory(inst, pos.u.codePosValue) )
         return 0;
-    result = pos.u.intValue - (unsigned int)gScrVarPub[inst].programBuffer;
+    result = (int)(pos.u.codePosValue - gScrVarPub[inst].programBuffer);
     if ( !result
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_main.cpp", 105, 0, "%s", "result") )
     {
@@ -242,7 +243,7 @@ void __cdecl Scr_BeginLoadScripts(scriptInstance_t inst, int user)
     gScrVarPub[inst].programHunkUser = Hunk_UserCreate(0x100000, HU_SCHEME_DEFAULT, 4u, 0, "Scr_BeginLoadScripts", 7);
     TempMemoryReset(gScrVarPub[inst].programHunkUser);
     gScrVarPub[inst].programBuffer = TempMallocAlignStrict(0);
-    if ( ((int)gScrVarPub[inst].programBuffer & 0x1F) != 0
+    if ( ((intptr_t)gScrVarPub[inst].programBuffer & 0x1F) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_main.cpp",
                     242,
@@ -264,6 +265,14 @@ void __cdecl Scr_BeginLoadScripts(scriptInstance_t inst, int user)
     gScrAnimPub[inst].animTreeNames = 0;
     Scr_SetLoadedImpureScript(0);
     Scr_BeginLoadAnimTrees(inst, user);
+    // mod (T4 maps): the stub that calls to functions only WaW's base scripts had link to (LinkFile)
+    Scr_SetOptionalStub(inst, nullptr);
+    if ( T4_ScriptCompatActive() && Scr_LoadScript(inst, (char *)T4_SCRIPT_STUB_FILE) )
+    {
+        const int handle = Scr_GetFunctionHandle(inst, T4_SCRIPT_STUB_FILE, T4_SCRIPT_STUB_FUNC);
+        if (handle)
+            Scr_SetOptionalStub(inst, gScrVarPub[inst].programBuffer + handle);
+    }
 }
 
 void __cdecl SL_BeginLoadScripts(scriptInstance_t inst)
@@ -285,6 +294,7 @@ void __cdecl Scr_BeginLoadAnimTrees(scriptInstance_t inst, int user)
     {
         __debugbreak();
     }
+    Scr_ResetAnimFixups(inst);
     gScrAnimPub[inst].animtree_loading = 1;
     gScrAnimPub[inst].xanim_num[user] = 0;
     gScrAnimPub[inst].xanim_lookup[user][0].anims = 0;
@@ -400,7 +410,8 @@ unsigned int __cdecl Scr_LoadScriptInternal(
         SL_RemoveRefToString(inst, name);
         formatExtString = "%s.gsc";
         if (inst == SCRIPTINSTANCE_CLIENT
-            && (!I_strncmp(filename, "clientscripts", 13) || !I_strncmp(filename, "character/clientscripts", 23)))
+            && (!I_strncmp(filename, "clientscripts", 13) || !I_strncmp(filename, "character/clientscripts", 23)
+                || (T4_ScriptCompatActive() && !I_stricmp(filename, T4_SCRIPT_STUB_FILE))))
         {
             formatExtString = "%s.csc";
         }
@@ -414,6 +425,14 @@ unsigned int __cdecl Scr_LoadScriptInternal(
         v6 = SL_ConvertToString(name, inst);
         sourceBuffer = Scr_AddSourceBuffer(inst, v6, extFilename, v9, 1);
         ProfLoad_End();
+        // mod (T4 maps): a script only WaW's base zones had: compiled as an empty file, so the calls into it link
+        // to the compat stub (LinkFile)
+        if (!sourceBuffer && T4_ScriptCompatActive())
+        {
+            Com_PrintWarning(23, "t4 scripts: '%s' is not in this game: its functions do nothing\n", extFilename);
+            static char emptyScript[] = "\n";
+            sourceBuffer = emptyScript;
+        }
         if (sourceBuffer)
         {
             //NtCurrentTeb()->ThreadLocalStoragePointer[_tls_index]->gScriptIndentLevel = NtCurrentTeb()->ThreadLocalStoragePointer[_tls_index]->gScriptIndentLevel + 1;
@@ -657,6 +676,7 @@ void __cdecl Scr_EndLoadAnimTrees(scriptInstance_t inst)
         --gScrVarDebugPub[inst]->extRefCount[gScrAnimPub[inst].animtrees];
     RemoveRefToObject(inst, gScrAnimPub[inst].animtrees);
     gScrAnimPub[inst].animtrees = 0;
+    Scr_ResetAnimFixups(inst);
     if (gScrAnimPub[inst].animtree_node)
         RemoveRefToObject(inst, gScrAnimPub[inst].animtree_node);
     SL_ShutdownSystem(inst, 2u);
@@ -668,6 +688,7 @@ void __cdecl Scr_EndLoadAnimTrees(scriptInstance_t inst)
 
 void __cdecl Scr_FreeScripts(scriptInstance_t inst, unsigned __int8 sys)
 {
+    Scr_SetOptionalStub(inst, nullptr);
     unsigned int *xanim_num; // ecx
 
     if (sys != 1

@@ -48,29 +48,30 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
     }
     if ( isDemoSnapshot )
         return Demo_GetStateFieldListForEntityType(eType);
-    if (eType == ET_SCRIPTMOVER && zombiemode && zombiemode->current.enabled)
+    const bool spLevel = Com_IsSPLevel();
+    if (eType == ET_SCRIPTMOVER && spLevel)
     {
         // zombies: SP sends animtreeIndex (es+0xd0, netfield name SP 0x009d8538, 4 bits) in every entity table;
         // the client builds a script model's anim tree from it (CG_GetAnimations SP 0x007766e0). KB appends it
-        // to MP's script mover table in zombie mode only, with 7 bits for MAX_XANIMTREE_NUM (128) trees.
-        static NetField moverFields[73];
-        static const NetFieldList moverList = { moverFields, 73u, "spScriptMoverStateFields" };
+        // to MP's script mover table on SP levels, with 7 bits for MAX_XANIMTREE_NUM (128) trees.
+        // The final field carries uniform model scale for the same movers.
+        static NetField moverFields[74];
+        static const NetFieldList moverList = { moverFields, 74u, "spScriptMoverStateFields" };
         static bool moverInitialized;
         if (!moverInitialized)
         {
-            memcpy(moverFields, scriptMoverStateFields, sizeof(scriptMoverStateFields));
-            static_assert(sizeof(scriptMoverStateFields) == 72 * sizeof(NetField), "MP script mover table");
+            memcpy(moverFields, scriptMoverStateFields, sizeof(scriptMoverStateFields)); // audit:size-ok the static table is shorter than the list; the last entries are set below
+            LAYOUT32_ASSERT(sizeof(scriptMoverStateFields) == 72 * sizeof(NetField), "MP script mover table");
             moverFields[72] = { "animtreeIndex", (int)offsetof(entityState_s, animtreeIndex), 1, 7, 0u, "7", "0" };
+            moverFields[73] = { "lerp.u.scriptMover.scale", (int)offsetof(entityState_s, lerp.u.scriptMover.scale), 2, 16, 0u, "16", "0" };
             MSG_LoopThroughFields(&moverList);
             moverInitialized = true;
         }
         return &moverList;
     }
-    if (eType == ET_ACTOR && zombiemode && zombiemode->current.enabled)
+    if (eType == ET_ACTOR && spLevel)
     {
-        // zombies: actor un3 is mutable and 32 bits (SP netfield 0x00A58AE0).
-        // A freed trigger's hintString can remain in the archive baseline when its
-        // slot becomes an actor. Preserve the MP table for MP and actor corpses.
+        // The archive can retain a trigger's hintString after its slot becomes an actor.
         // zombies: SP's actor table (0x00A58838, field 48) also sends animtreeIndex, so the client builds a dog's own
         // tree (SP 0x00454430 -> 0x0060a060); 7 bits as in the mover table above.
         static NetField actorFields[70];
@@ -78,7 +79,7 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
         static bool initialized;
         if (!initialized)
         {
-            memcpy(actorFields, actorStateFields, sizeof(actorStateFields));
+            memcpy(actorFields, actorStateFields, sizeof(actorStateFields)); // audit:size-ok the static table is shorter than the list; the last entries are set below
             iassert(!strcmp(actorFields[68].name, "un3"));
             actorFields[68].bits = 32;
             actorFields[68].changeHints = 0;
@@ -108,21 +109,23 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
         }
         return &actorList;
     }
-    if (eType == ET_ACTOR_CORPSE && zombiemode && zombiemode->current.enabled)
+    if (eType == ET_ACTOR_CORPSE && spLevel)
     {
-        // zombies: an SP actor corpse is the actor entity itself (G_CorpseFromActor SP 0x00642B80) and carries the
-        // actor's un3. SP's corpse un3 field (.rdata 0x00A591C0) is 32 bits and still NEVER_CHANGES (hint 1); MP's is
-        // a 10-bit submodel. SP's corpse table (field 62) also sends animtreeIndex: a dog corpse keeps its tree.
+        // An SP corpse inherits its actor's 32-bit un3. The archived base can
+        // still contain a previous occupant of that slot, as for a living actor.
+        // Keep the actor's animation tree so the client can finish its death animation.
         static NetField corpseFields[70];
         static const NetFieldList corpseList = { corpseFields, 70u, "spActorCorpseStateFields" };
         static bool corpseInitialized;
         if (!corpseInitialized)
         {
-            memcpy(corpseFields, actorStateFields, sizeof(actorStateFields));
+            memcpy(corpseFields, actorStateFields, sizeof(actorStateFields)); // audit:size-ok the static table is shorter than the list; the last entries are set below
             corpseFields[69] = { "animtreeIndex", (int)offsetof(entityState_s, animtreeIndex), 1, 7, 0u, "7", "0" };
             iassert(!strcmp(corpseFields[68].name, "un3"));
             corpseFields[68].bits = 32;
+            corpseFields[68].changeHints = 0;
             corpseFields[68].bitsStr = "32";
+            corpseFields[68].changeHintsStr = "0";
             MSG_LoopThroughFields(&corpseList);
             corpseInitialized = true;
         }
@@ -1714,7 +1717,10 @@ char __cdecl MSG_WriteDeltaField(
         {
             __debugbreak();
         }
-        if ( field->changeHints == 1 && (!snapInfo->fromBaseline || fieldNum) )
+        // zombies: the svc_baseline write (SV_SendClientGameState, snapshotDeltaTime -1) deltas each baseline against
+        // an all-zero state, so nothing in it has changed: the map turrets simply start with a faction.
+        const bool gamestateBaseline = snapInfo->fromBaseline && snapInfo->snapshotDeltaTime == -1;
+        if ( field->changeHints == 1 && !gamestateBaseline && (!snapInfo->fromBaseline || fieldNum) )
         {
             if ( snapInfo->packetEntityTypeArchived )
                 v14 = "archived";

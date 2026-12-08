@@ -1,8 +1,14 @@
+#include <qcommon/com_custommaps.h>
 #include "common.h"
+#include <platform/pcompat_paths.h>
 
 #include <string.h>
 #include <universal/mem_userhunk.h>
 #include <game_mp/g_main_mp.h>
+#include <sound/snd.h>
+#include <sound/snd_driver_xaudio2.h>
+#include <map>
+#include <string>
 #include <client/con_channels.h>
 #include <win32/win_common.h>
 #include <client/cl_console.h>
@@ -158,9 +164,13 @@ const dvar_t *com_first_time;
 const dvar_t *com_first_time_pc;
 const dvar_t *dedicated;
 const dvar_t *com_maxfps;
+int R_GetFrameRateLimit(); // gfx_d3d/r_init.cpp
+static const dvar_t *bo1_maxfps_profile; // mod: 1 once a profile's com_maxfps has been moved off the retail default
 const dvar_t *arcademode;
 const dvar_t *zombiemode;
 const dvar_t *bo1_zombies; // zombies: boot with the SP code zones
+const dvar_t *bo1_zombies_map; // zombies: boot straight into this zombies map instead of the front end
+static bool com_zombiesBootMapPending; // set once at init, consumed by the first Com_LoadFrontEnd_SP
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
 const dvar_t *legacy_zombiemode;
@@ -382,7 +392,9 @@ int __cdecl Com_GetFirstFreeEntityNum()
 
 bool __cdecl Com_IsZombieMap(const char *mapName)
 {
-    return mapName && !I_strncmp(mapName, "zombie", 6);
+    // mod: a custom map (mods/<name>/<map>.ff, usermaps/<map>/<map>.ff; com_custommaps.h) is a Zombies map whatever its
+    // name (World at War's nazi_zombie_*, BO3's zm_*)
+    return mapName && (!I_strncmp(mapName, "zombie", 6) || Com_CustomMaps_IsCustom(mapName));
 }
 
 void __cdecl Com_BeginRedirect(char *buffer, unsigned int buffersize, void (__cdecl *flush)(char *))
@@ -594,25 +606,41 @@ void Com_PrintWarning(int channel, const char *fmt, ...)
     Com_PrintMessage(channel, dest, 2);
 }
 
-void __cdecl Com_Shutdown(const char *finalmsg)
+void __cdecl Com_Shutdown(const char *finalmsg, bool restartRenderer)
 {
-    Com_ShutdownInternal(finalmsg);
+    const bool rebuildRenderCommands = restartRenderer && cls.rendererStarted;
+    Com_ShutdownInternal(finalmsg, restartRenderer);
 
     if (!IsDedicatedServer())
     {
+        if (rebuildRenderCommands)
+        {
+            // A device shutdown unloads the code fastfiles and frees the render command buffers.
+            if (useFastFile->current.enabled)
+                Com_InitCodeXAssets();
+            CL_InitRef();
+            CL_InitRenderer();
+            R_Cinematic_Init();
+            Com_InitUIAndCommonXAssets();
+            R_BeginRemoteScreenUpdate();
+            CL_StartHunkUsers();
+            R_EndRemoteScreenUpdate(nullptr);
+            Com_LoadFrontEnd();
+            return;
+        }
         CL_InitRenderer();
         Com_AssetLoadUIAfterShutdown(finalmsg); // zombies: was Com_AssetLoadUI(); SP 0x0069D250 passes finalmsg
     }
 }
 
-void __cdecl Com_ShutdownInternal(const char *finalmsg)
+void __cdecl Com_ShutdownInternal(const char *finalmsg, bool restartRenderer)
 {
     int localClientNum; // [esp+0h] [ebp-4h]
 
     for ( localClientNum = 0; localClientNum < 1; ++localClientNum )
         CL_Disconnect(localClientNum, 0);
     SV_AllowPackets(0);
-    CL_ShutdownAll();
+    CL_ShutdownAll(restartRenderer);
     CL_ShutdownDemo();
     SV_Shutdown(finalmsg);
     Dvar_ResetDvars(8u, DVAR_SOURCE_INTERNAL);
@@ -727,7 +755,7 @@ void __cdecl Com_PrintStackTrace()
 {
     Assert_DoStackTrace(g_stackTrace, 1, 2, 0);
     Com_Printf(16, "STACKBEGIN -------------------------------------------------------------------\n");
-    Com_Printf(16, g_stackTrace);
+    Com_Printf(16, "%s", g_stackTrace);
     Com_Printf(16, "STACKEND ---------------------------------------------------------------------\n");
 }
 
@@ -738,7 +766,7 @@ void __cdecl    Com_ErrorAbort()
 
 void Com_Error(errorParm_t code, const char *fmt, ...)
 {
-    _iobuf *v2; // eax
+    FILE *v2; // eax
     int *Value; // eax
     va_list va; // [esp+18h] [ebp+10h] BYREF
 
@@ -747,8 +775,8 @@ void Com_Error(errorParm_t code, const char *fmt, ...)
     {
         _vsnprintf(com_errorMessage, 0x1000u, fmt, va);
         com_errorMessage[4095] = 0;
-        printf(com_errorMessage);
-        Com_Printf(16, com_errorMessage);
+        printf("%s", com_errorMessage);
+        Com_Printf(16, "%s", com_errorMessage);
         Com_PrintStackTrace();
     }
     else
@@ -805,7 +833,7 @@ void Com_Error(errorParm_t code, const char *fmt, ...)
             TaskManager2_ComErrorCleanup();
             GlassCl_WaitUpdate();
             Value = (int *)Sys_GetValue(2);
-            longjmp(Value, -1);
+            longjmp(*(jmp_buf *)Value, -1);
         }
         if ( !com_fixedConsolePosition )
         {
@@ -833,7 +861,7 @@ void __cdecl Com_CheckError()
     if ( errorEntered )
     {
         Value = (int *)Sys_GetValue(2);
-        longjmp(Value, -1);
+        longjmp(*(jmp_buf *)Value, -1);
     }
 }
 
@@ -842,7 +870,6 @@ void __cdecl    Com_Quit_f()
     int localClientNum; // [esp+0h] [ebp-4h]
 
     Com_Printf(0, "quitting...\n");
-    Sys_SetQuitRequested(); // L5: lets a render thread parked on a lost D3D device end the process (win_main.cpp)
     R_PopRemoteScreenUpdate();
     Com_SyncThreads();
     Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
@@ -1158,7 +1185,7 @@ void __cdecl Com_DispatchClientPacketEvent(netadr_t adr, msg_t *netmsg)
 void __cdecl Com_ReadCDKey()
 {
     unsigned int size; // [esp+0h] [ebp-2Ch]
-    _iobuf *f; // [esp+4h] [ebp-28h]
+    FILE *f; // [esp+4h] [ebp-28h]
     char regkey[32]; // [esp+8h] [ebp-24h] BYREF
 
     f = fopen("dwclientkey.txt", "rt");
@@ -1373,6 +1400,14 @@ void __cdecl Com_SetConfigureDvars(int dvarCount, const char (*dvarNames)[32], c
 
     for ( dvarIndex = 0; dvarIndex < dvarCount; ++dvarIndex )
     {
+        // portable build: the shipped table predates today's graphics cards, which all fall through to its "*" row,
+        // 1024x768 - a 4:3 mode. The resolution stays r_mode's default, the desktop's (see R_EnumDisplayModes).
+        if ( !I_stricmp(&(*dvarNames)[32 * dvarIndex], "r_mode") )
+        {
+            if ( const dvar_s *mode = Dvar_FindVar("r_mode") ) // not yet registered at startup
+                Dvar_Reset(const_cast<dvar_s *>(mode), DVAR_SOURCE_EXTERNAL);
+            continue;
+        }
         Dvar_SetFromStringByNameFromSource(
             &(*dvarNames)[32 * dvarIndex],
             (char *)&(*dvarValues)[32 * dvarIndex],
@@ -1727,7 +1762,7 @@ static void Com_InitContentPacks_SP()
 
 void __cdecl Com_Init(char *commandLine)
 {
-    if ( _setjmp((int *)Sys_GetValue(2)) )
+    if ( setjmp(*(jmp_buf *)Sys_GetValue(2)) )
     {
         Sys_Error(va("Error during initialization:\n%s\n", com_errorMessage));
     }
@@ -1736,8 +1771,10 @@ void __cdecl Com_Init(char *commandLine)
 
     Monkey_Start();
 
-    if ( !_setjmp((int*)Sys_GetValue(2)) )
+    if ( !setjmp(*(jmp_buf *)Sys_GetValue(2)) )
         Com_AddStartupCommands();
+    if ( com_sv_running->current.enabled )
+        com_zombiesBootMapPending = false; // a + command started a level; bo1_zombies_map must not replace a later front end
 
     if ( !I_strcmp(sv_mapname->current.string, "") )
         Com_InitUIAndCommonXAssets();
@@ -1748,7 +1785,7 @@ void __cdecl Com_Init(char *commandLine)
 #ifndef BO1_DEDICATED
     if (!com_sv_running->current.enabled && !IsDedicatedServer())
     {
-        if (_setjmp((int *)Sys_GetValue(2)))
+        if (setjmp(*(jmp_buf *)Sys_GetValue(2)))
         {
             Sys_Error(va("Error during initialization:\n%s\n", com_errorMessage));
         }
@@ -1908,6 +1945,33 @@ void Com_ErrorCleanup()
         Monkey_Event("disconnected");
 }
 
+// zombies: bo1_zombies_map, after the command line's +set values are in (Com_Init_Try_Block_Function). It needs the SP
+// code zones, so it turns bo1_zombies on before anything reads it (the zones load with the renderer, later in Com_Init).
+// A dedicated server boots maps with +map as before; a + command that already starts a map wins over it.
+static void Com_InitZombiesBootMap()
+{
+    const char *map = bo1_zombies_map ? bo1_zombies_map->current.string : "";
+    com_zombiesBootMapPending = false;
+    if ( !*map )
+        return;
+    if ( !Com_IsZombieMap(map) || Com_IsSPFrontEndLevel(map) || strchr(map, ';') || strchr(map, '"') )
+    {
+        Com_PrintWarning(16, "bo1_zombies_map '%s' is not a zombies map (zombie_*); booting to the front end\n", map);
+        return;
+    }
+    if ( IsDedicatedServer() )
+    {
+        Com_PrintWarning(16, "bo1_zombies_map is for clients; a dedicated server starts its map with +map %s\n", map);
+        return;
+    }
+    if ( !bo1_zombies->current.enabled )
+    {
+        Com_Printf(16, "bo1_zombies_map %s: enabling bo1_zombies (SP code zones)\n", map);
+        Dvar_SetBool((dvar_s *)bo1_zombies, 1);
+    }
+    com_zombiesBootMapPending = true;
+}
+
 void Com_AddStartupCommands()
 {
     int ControllerIndex; // eax
@@ -1941,7 +2005,7 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
 
     max = Com_GetBuildName();
     BuildVersion = Com_GetBuildVersion();
-    Com_Printf(16, "%s %s build %s %s\n", BuildVersion, max, "win-x86", "Nov    5 2010");
+    Com_Printf(16, "%s %s build %s %s\n", BuildVersion, max, CPUSTRING, "Nov    5 2010");
     Com_ParseCommandLine(commandLine);
     SL_Init(SCRIPTINSTANCE_SERVER);
     SL_Init(SCRIPTINSTANCE_CLIENT);
@@ -2005,6 +2069,7 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     com_recommendedSet = _Dvar_RegisterBool("com_recommendedSet", 0, 1u, "Use recommended settings");
     Com_CheckSetRecommended(0);
     Com_StartupVariable(0);
+    Com_InitZombiesBootMap();
 
     if ( !useFastFile->current.enabled )
         SEH_UpdateLanguageInfo();
@@ -2049,6 +2114,7 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     }
 
     Cmd_AddCommandInternal("quit", (void(__cdecl *)())Com_Quit_f, &Com_Quit_f_VAR);
+    Com_CustomMaps_RegisterCommands(); // mod: bo1_custommaps, bo1_prepmap
     Cmd_AddCommandInternal("writeconfig", Com_WriteConfig_f, &Com_WriteConfig_f_VAR);
     Cmd_AddCommandInternal("writekeyconfig", Com_WriteKeyConfig_f, &Com_WriteKeyConfig_f_VAR);
     Cmd_AddCommandInternal("savekeys", Com_SaveKeys_f, &Com_SaveKeys_f_VAR);
@@ -2064,10 +2130,10 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
         Com_sprintf(spBuildVersion, sizeof(spBuildVersion), "%s.%s.%d CL(%d) %s %s", "7", "0", 152, 966072,
             "CODPCAB-V64 CEG", "Thu Sep 01 16:06:17 2011");
         Dvar_SetString((dvar_s *)version, va("%s %s build %s %s", "Call of Duty Singleplayer - Ship", "COD_T5_S SP",
-            spBuildVersion, "win-x86"));
+            spBuildVersion, CPUSTRING));
     }
     else
-        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s", Com_GetBuildDisplayName(), Com_GetBuildName(), Com_GetBuildVersion(), "win-x86"));
+        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s", Com_GetBuildDisplayName(), Com_GetBuildName(), Com_GetBuildVersion(), CPUSTRING));
     shortversion = _Dvar_RegisterString("shortversion", "7", 0x44u, "Short game version");
 
     Sys_Init();
@@ -2296,7 +2362,12 @@ void Com_InitDvars()
     if (dedicated->current.integer)
         _Dvar_RegisterEnum("dedicated", g_dedicatedEnumNames, 0, 64, "Dedicated Server");
 #endif
-    com_maxfps = _Dvar_RegisterInt("com_maxfps", 85, 0, 1000, 1u, "Cap frames per second");
+    // mod: 0 (the default) caps the frame rate at the screen refresh rate chosen in the graphics menu (the monitor's own
+    // rate unless a lower one is picked); retail defaulted to a fixed 85. 1000 is effectively uncapped.
+    com_maxfps = _Dvar_RegisterInt("com_maxfps", 0, 0, 1000, 1u,
+                                   "Cap frames per second (0 = the screen refresh rate)");
+    bo1_maxfps_profile = _Dvar_RegisterInt("bo1_maxfps_profile", 0, 0, 1, 1u,
+                                           "internal: 1 once com_maxfps no longer holds the retail default of 85");
     arcademode = _Dvar_RegisterBool("arcademode", 0, 0x100u, "Current game is an arcade mode game");
     zombiemode = _Dvar_RegisterBool("zombiemode", 0, 0x40u, "Current game is an zombie game");
     // zombies: command-line switch that adds SP's code zones (code_post_gfx, patch; SP exe 0x00571DB0) after the MP
@@ -2304,6 +2375,10 @@ void Com_InitDvars()
     // code_post_gfx. Both sets together need the localize pool raise and the SndDriverGlobals rule in db_registry.cpp.
     // Read once, at boot, by DB_LoadGraphicsAssetsForPC / DB_LoadFastFilesForPC / Load_SndDriverGlobalsAsset.
     bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 0, 0x10u, "Boot with the SP code zones (zombies); set on the command line");
+    // Direct boot: "+set bo1_zombies_map zombie_theater" starts that map in place of the SP front end level (the main
+    // menu), with the game mode dvars the front end's Solo path leaves (offline, no system link). Implies bo1_zombies.
+    // Only the first front-end load is replaced; leaving the level goes to the front end as usual.
+    bo1_zombies_map = _Dvar_RegisterString("bo1_zombies_map", "", 0x10u, "Boot straight into this zombies map (implies bo1_zombies); set on the command line");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
     legacy_zombiemode = _Dvar_RegisterBool("legacy_zombiemode", 0, 0x40u, "Current game is a legacy zombie game");
     zombieStopSplitScreen = _Dvar_RegisterBool(
@@ -2546,7 +2621,7 @@ static void Com_ModFov_ReadShared()
     float value;
 
     Com_ModFov_SharedPath(path, sizeof(path));
-    f = fopen(path, "rb");
+    f = Sys_PlatFopen(path, "rb");
     if ( !f )
         return;
     len = fread(text, 1, sizeof(text) - 1, f);
@@ -2575,7 +2650,8 @@ void __cdecl Com_ModFov_SaveShared(float value)
         return;
     com_modFovShared = value;
     Com_ModFov_SharedPath(path, sizeof(path));
-    f = fopen(path, "wb");
+    FS_CreatePath(path); // a fresh profile has no players folder yet
+    f = Sys_PlatFopen(path, "wb");
     if ( !f )
     {
         Com_Printf(16, "bo1_mod_fov: couldn't write %s\n", path);
@@ -2584,6 +2660,17 @@ void __cdecl Com_ModFov_SaveShared(float value)
     fprintf(f, "// mod: shared by every mode (fs_game), written by the engine\r\nseta bo1_mod_fov \"%g\"\r\n", value);
     fclose(f);
     Com_Printf(16, "bo1_mod_fov %g saved to players\\bo1_shared.cfg\n", value);
+}
+
+// mod: a cg_fov the player types or binds (65-120) becomes the saved field of view, so a map restart or a script
+// resetting cg_fov keeps it. Other values (a zoom bind) only apply until the next reset.
+void __cdecl Com_ModFov_PlayerSet(const dvar_s *dvar)
+{
+    if ( bo1_mod_fov && bo1_zombies && bo1_zombies->current.enabled && !I_stricmp(dvar->name, "cg_fov")
+        && dvar->current.value >= 65.0f && dvar->current.value <= 120.0f )
+    {
+        Dvar_SetFloat((dvar_s *)bo1_mod_fov, dvar->current.value);
+    }
 }
 
 void __cdecl Com_StartupConfigs(int localClientNum)
@@ -2608,10 +2695,13 @@ void __cdecl Com_InitCodeXAssets()
     XZoneInfo zoneInfo[4]; // [esp+0h] [ebp-34h] BYREF
     unsigned int zoneCount; // [esp+30h] [ebp-4h]
 
-    DB_InitThread();
     if ( !g_loadedPreXAssets )
     {
+        DB_InitThread();
         g_loadedPreXAssets = 1;
+    }
+    if ( !DB_IsZoneLoaded("code_pre_gfx_mp") )
+    {
         // zombies: code_pre_gfx_mp in both modes. SP's Com_InitCodeXAssets (0x00457300) loads code_pre_gfx, but that
         // holds SP configs only; this exe's init needs its own (default_mp.cfg, init_dvars_pc_dedicated_mp.cfg and the
         // mp/devconsole_restrict_access_*.csv tables, which are requested before code_post_gfx brings the default
@@ -2886,7 +2976,7 @@ void __cdecl Com_LoadLevelFastFiles(char *mapName)
 {
     int ControllerIndex; // eax
     const char *basename; // [esp+44h] [ebp-C4h]
-    XZoneInfo zoneInfo[5 + BO1_MOD_ZONES_MAX]; // [esp+48h] [ebp-C0h] BYREF (zombies: +1 for SP's patch_ui; mod: + bo1_mod_zones)
+    XZoneInfo zoneInfo[8 + BO1_MOD_ZONES_MAX];
     char specOpsZoneName[68]; // [esp+78h] [ebp-90h] BYREF
     const char *levelSharedFastFile; // [esp+BCh] [ebp-4Ch]
     char levelPatchZoneName[64]; // [esp+C0h] [ebp-48h] BYREF
@@ -2965,6 +3055,27 @@ void __cdecl Com_LoadLevelFastFiles(char *mapName)
         zoneInfo[zoneCount].allocFlags = 0x4000;
         zoneInfo[zoneCount++].freeFlags = 0;
     }
+    // Legacy mods can ship localized shared assets under the same name.
+    char localCommonPath[512];
+    if (Com_CustomMaps_ZonePath("localized_common", localCommonPath, sizeof(localCommonPath)))
+    {
+        zoneInfo[zoneCount].name = "localized_common";
+        zoneInfo[zoneCount].allocFlags = 0x4000;
+        zoneInfo[zoneCount++].freeFlags = 0;
+    }
+    // mod: a custom map from mods/<name> loads its folder's mod.ff (weapons, sounds, scripts the map shares) in front of
+    // it, freed with the level; mod.ff from the command line's fs_game is already resident (DB_LoadFastFilesForPC).
+    if ( !spFrontEnd && !Com_IsMenuLevel(mapName) && !DB_IsZoneLoaded("mod") )
+    {
+        const CustomMapInfo *custom = Com_CustomMaps_Active();
+        if ( custom && custom->hasModFF )
+        {
+            Com_Printf(10, "custom maps: loading %s's mod.ff with %s\n", custom->folder, mapName);
+            zoneInfo[zoneCount].name = "mod";
+            zoneInfo[zoneCount].allocFlags = 0x4000;
+            zoneInfo[zoneCount++].freeFlags = 0;
+        }
+    }
     zoneInfo[zoneCount].name = mapName;
     if ( I_strncmp("so_", mapName, strlen("so_")) )
         zoneInfo[zoneCount].allocFlags = 0x4000;
@@ -2988,6 +3099,8 @@ void __cdecl Com_LoadLevelFastFiles(char *mapName)
     extern bool g_modLazyModels;
     g_modLazyModels = bo1_mod_lazymodels->current.enabled;
     DB_SetModExtraZones("");
+    char extraModPath[512];
+    const bool hasT4Overlay = Com_CustomMaps_ZonePath("mod_ex", extraModPath, sizeof(extraModPath));
     if ( !spFrontEnd && !Com_IsMenuLevel(mapName) && FS_ModsActive() // mod: fs_game or fs_mods
         && *bo1_mod_zones->current.string )
     {
@@ -3002,12 +3115,25 @@ void __cdecl Com_LoadLevelFastFiles(char *mapName)
             modZoneNames[m][n] = 0;
             if ( !n )
                 break;
+            if ( hasT4Overlay && !I_stricmp(modZoneNames[m], "mod_ex") )
+            {
+                // The active map's T4M overlay is queued with override semantics below.
+                modZoneNames[m][0] = 0;
+                continue;
+            }
             Com_Printf(16, "mod: extra zone '%s' after '%s'\n", modZoneNames[m], mapName);
             zoneInfo[zoneCount].name = modZoneNames[m];
             zoneInfo[zoneCount].allocFlags = 0x4000;
             zoneInfo[zoneCount++].freeFlags = 0;
         }
         DB_SetModExtraZones(bo1_mod_zones->current.string);
+    }
+    if (hasT4Overlay)
+    {
+        // T4M loads this fastfile as an override after the other mod assets.
+        zoneInfo[zoneCount].name = "mod_ex";
+        zoneInfo[zoneCount].allocFlags = 0x4000;
+        zoneInfo[zoneCount++].freeFlags = 0;
     }
     R_BeginRemoteScreenUpdate();
     DB_LoadXAssets(zoneInfo, zoneCount, 0);
@@ -3108,6 +3234,11 @@ static void Com_LoadFrontEnd_SP()
 {
     if ( sv_mapname && com_sv_running->current.enabled && Com_IsSPFrontEndLevel(sv_mapname->current.string) )
         return;
+    const bool bootMap = com_zombiesBootMapPending;
+    com_zombiesBootMapPending = false;
+    // mod: a custom map started from the front end set fs_game to its mod folder; the front end runs without it again
+    // (SV_SpawnServer's FS_Restart drops the folder from the search path)
+    Com_CustomMaps_RestoreGameDir();
     if ( const dvar_s *menuLvlNotify = Dvar_FindVar("ui_menuLvlNotify") )
         Dvar_Reset((dvar_s *)menuLvlNotify, DVAR_SOURCE_INTERNAL);
     Dvar_SetInt((dvar_s *)com_desiredMenu, UI_GetMenuScreen());
@@ -3128,6 +3259,16 @@ static void Com_LoadFrontEnd_SP()
         primary = 0;
     if ( !Com_LocalClient_IsBeingUsed(0) )
         Com_LocalClient_SetBeingUsed(primary, 1);
+    if ( bootMap )
+    {
+        // The level's own load sets zombiemode / zombietron from its name (Com_LoadMapLoadingScreenFastFile).
+        Com_Printf(16, "Com_LoadFrontEnd: bo1_zombies_map: queueing \"map %s\" instead of the front end\n",
+                   bo1_zombies_map->current.string);
+        // mod: a custom map's mod folder goes on the search path first (fs_game), as the lobby's START does
+        Com_CustomMaps_PrepareLaunch(bo1_zombies_map->current.string);
+        Cbuf_AddText(primary, va("map %s\n", bo1_zombies_map->current.string));
+        return;
+    }
     Com_Printf(16, "Com_LoadFrontEnd: queueing \"map frontend\" (SP 0x00449E80)\n");
     Cbuf_AddText(primary, "map frontend\n");
 }
@@ -3267,6 +3408,52 @@ void __cdecl Com_CheckSyncFrame()
     UI_ViewerCheckStreamer();
 }
 
+// BO1_FRAME_STATS=1: every 5 s print the frame time, entity count and the sound voices in use (diagnostics).
+static void Com_FrameStats(int frameMs)
+{
+    static const bool enabled = getenv("BO1_FRAME_STATS") && *getenv("BO1_FRAME_STATS") == '1';
+    if (!enabled)
+        return;
+    static int windowStart, frames, totalMs, maxMs, slowFrames;
+    const int now = Sys_Milliseconds();
+    if (!windowStart)
+        windowStart = now;
+    ++frames;
+    totalMs += frameMs;
+    maxMs = frameMs > maxMs ? frameMs : maxMs;
+    slowFrames += frameMs > 33;
+    if (now - windowStart < 5000)
+        return;
+    int voices = 0;
+    for (unsigned int i = 0; i < ARRAY_COUNT(g_snd.voiceAliasHash); ++i)
+        voices += g_snd.voiceAliasHash[i] != 0;
+    fprintf(stderr, "frame_stats: fps %.1f avg %.2f ms max %d ms slow %d | entities %d | snd voices %d\n",
+            frames * 1000.0 / (now - windowStart), (double)totalMs / frames, maxMs, slowFrames, level.num_entities, voices);
+    if (voices >= 56)
+    {
+        std::map<std::string, int> names;
+        for (unsigned int i = 0; i < ARRAY_COUNT(g_snd.voiceAliasHash); ++i)
+            if (g_snd.voiceAliasHash[i] && g_snd.voice[i].alias && g_snd.voice[i].alias->name)
+                ++names[std::string(g_snd.voice[i].alias->name) + ((g_snd.voice[i].alias->flags & 1) ? "(loop)" : "")];
+        std::string line;
+        for (const auto &[name, count] : names)
+            line += " " + name + "x" + std::to_string(count);
+        fprintf(stderr, "frame_stats: voices in use:%s\n", line.c_str());
+        int shown = 0;
+        for (unsigned int i = 0; i < ARRAY_COUNT(g_snd.voiceAliasHash) && shown < 6; ++i)
+            if (g_snd.voiceAliasHash[i] && g_snd.voice[i].alias)
+            {
+                const snd_voice_t &v = g_snd.voice[i];
+                fprintf(stderr, "frame_stats: voice %u %s delay %d start %d now %d total %d paused %d fade %.3f/%.3f played %lld load %d\n",
+                        i, v.alias->name, v.startDelay, v.startTime, g_snd.time, v.totalMsec, v.paused, v.fade.value,
+                        v.fade.goal, (long long)SD_BO1SamplesPlayed(i), (int)v.soundFileInfo.loadingState);
+                ++shown;
+            }
+    }
+    windowStart = now;
+    frames = totalMs = maxMs = slowFrames = 0;
+}
+
 void __cdecl Com_Frame()
 {
     void *Value; // eax
@@ -3276,11 +3463,13 @@ void __cdecl Com_Frame()
     cl_flame_proftimer.reset();
     Value = Sys_GetValue(2);
     //if ( !_setjmp3(Value, 0) )
-    if ( !_setjmp((int*)Value) )
+    if ( !setjmp(*(jmp_buf *)Value) )
     {
         Com_CheckSyncFrame();
+        const int frameStart = Sys_Milliseconds();
         Com_Frame_Try_Block_Function();
         ++com_frameNumber;
+        Com_FrameStats(Sys_Milliseconds() - frameStart);
     }
 
     Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
@@ -3325,7 +3514,19 @@ unsigned int Com_Frame_Try_Block_Function()
     SetAnimCheck(com_animCheck->current.color[0], SCRIPTINSTANCE_SERVER);
 
     minMsec = 1;
+    // mod: every profile saved the retail default com_maxfps 85 (an archived dvar), which capped the game near 90 FPS
+    // whatever the monitor. Move a saved 85 to the new default once; a value set after that is kept.
+    if ( bo1_maxfps_profile && !bo1_maxfps_profile->current.integer )
+    {
+        if ( com_maxfps->current.integer == 85 )
+            Dvar_SetInt((dvar_s *)com_maxfps, 0);
+        Dvar_SetInt((dvar_s *)bo1_maxfps_profile, 1);
+    }
     maxFPS = com_maxfps->current.integer;
+    if ( !maxFPS )
+#ifndef BO1_DEDICATED
+        maxFPS = Sys_IsHeadlessClient() ? 85 : R_GetFrameRateLimit(); // headless test runs keep the retail pace
+#endif
     Com_AdjustMaxFPS(&maxFPS);
 
     if (!IsDedicatedServer() && maxFPS > 0)
@@ -3619,7 +3820,7 @@ void Com_StartHunkUsers()
 
     Value = Sys_GetValue(2);
     //if ( _setjmp3(Value, 0) )
-    if (_setjmp((int *)Value))
+    if (setjmp(*(jmp_buf *)Value))
     {
         Sys_Error((char*)"Error during initialization:\n%s\n", com_errorMessage);
 

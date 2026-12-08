@@ -1,256 +1,157 @@
 #include "memfile.h"
-#include "com_memory.h"
-#include <qcommon/common.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <live/live.h>
-#include "physicalmemory.h"
-#include <minilzo/minilzo.h>
+#include <qcommon/common.h>
 
-bool s_isLzoInitialized;
+#include "assertive.h"
+#include "mem_largelocal.h"
+#include "memfile_lzo.h"
 
-void __cdecl MemFile_CommonInit(
-                MemoryFile *memFile,
-                int size,
-                unsigned __int8 *buffer,
-                bool errorOnOverflow,
-                bool compress_enabled)
+namespace
 {
-    if ( !s_isLzoInitialized )
-    {
-        //__lzopro_lzo_init_v2(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
-        lzo_init(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
-        s_isLzoInitialized = 1;
-    }
-    if ( !memFile
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 26, 0, "%s", "memFile") )
-    {
-        __debugbreak();
-    }
-    if ( !buffer && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 27, 0, "%s", "buffer") )
-        __debugbreak();
-    if ( size <= 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    28,
-                    0,
-                    "%s\n\t(size) = %i",
-                    "(size > 0)",
-                    size) )
-    {
-        __debugbreak();
-    }
+constexpr int LengthBytes = sizeof(uint32_t);
+constexpr unsigned int SegmentCount = 6;
+constexpr char ReadError[] = "Trying to read corrupted file";
+constexpr char WriteError[] = "Memory file write exceeded capacity or used an invalid segment";
+
+void MemFile_Fail(MemoryFile *memFile, const char *message)
+{
+    memFile->memoryOverflow = true;
+    if (memFile->errorOnOverflow)
+        Com_Error(ERR_DROP, "%s", message);
+    Com_Printf(10, "%s\n", message);
+}
+
+bool MemFile_HasSpace(int position, int limit, size_t count)
+{
+    return position >= 0 && position <= limit && count <= static_cast<size_t>(limit - position);
+}
+
+uint32_t MemFile_LoadLength(const unsigned char *data)
+{
+    uint32_t length;
+    std::memcpy(&length, data, sizeof(length));
+    return length;
+}
+
+void MemFile_CheckGuests()
+{
+    const int error = Live_CountGuestsInUse();
+    iassert(error == 0);
+}
+}
+
+void __cdecl MemFile_CommonInit(MemoryFile *memFile, int size, unsigned char *buffer,
+                                bool errorOnOverflow, bool compress_enabled)
+{
     memFile->buffer = buffer;
     memFile->bufferSize = size;
     memFile->bytesUsed = 0;
     memFile->errorOnOverflow = errorOnOverflow;
-    memFile->memoryOverflow = 0;
+    memFile->memoryOverflow = false;
     memFile->segmentIndex = -1;
     memFile->segmentStart = 0;
     memFile->compress_enabled = compress_enabled;
-    memFile->rle_enabled = 1;
+    memFile->rle_enabled = !compress_enabled;
     memFile->cacheBufferUsed = 0;
-    if ( compress_enabled )
-        memFile->rle_enabled = 0;
-}
-
-void __cdecl MemFile_InitForReading(MemoryFile *memFile, int size, unsigned __int8 *buffer, bool compress_enabled)
-{
-    MemFile_CommonInit(memFile, size, buffer, 1, compress_enabled);
-    memFile->is_writing = 0;
+    memFile->cacheBufferAvail = 0;
     memFile->zeroCount = 0;
     memFile->nonZeroCount = 0;
-    memFile->bytesUsed = 0;
+
+    static const int lzoStatus = lzo_init();
+    (void)lzoStatus;
+    if (!buffer || size < 0)
+        MemFile_Fail(memFile, "Invalid memory file buffer");
+}
+
+void __cdecl MemFile_InitForReading(MemoryFile *memFile, int size, unsigned char *buffer, bool compress_enabled)
+{
+    MemFile_CommonInit(memFile, size, buffer, true, compress_enabled);
+    memFile->is_writing = false;
     MemFile_MoveToSegment(memFile, 0);
 }
 
-void __cdecl MemFile_InitForWriting(
-                MemoryFile *memFile,
-                int size,
-                unsigned __int8 *buffer,
-                bool errorOnOverflow,
-                bool compress_enabled)
+void __cdecl MemFile_InitForWriting(MemoryFile *memFile, int size, unsigned char *buffer,
+                                    bool errorOnOverflow, bool compress_enabled)
 {
     MemFile_CommonInit(memFile, size, buffer, errorOnOverflow, compress_enabled);
-    memFile->is_writing = 1;
-    memFile->zeroCount = 0;
-    memFile->nonZeroCount = 0;
-    memFile->bytesUsed = 0;
+    memFile->is_writing = true;
     MemFile_StartSegment(memFile, 0);
 }
 
 void __cdecl MemFile_StartSegment(MemoryFile *memFile, int index)
 {
-    int segmentIndex; // [esp+0h] [ebp-4h]
+    if (memFile->memoryOverflow)
+        return;
 
-    if ( (index < -1 || index >= 6)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    360,
-                    0,
-                    "%s\n\t(index) = %i",
-                    "((index >= -1) && (index < SAVE_SEGMENT_COUNT))",
-                    index) )
+    const int previous = memFile->segmentIndex;
+    if (index != -1 && (index != previous + 1 || static_cast<unsigned int>(index) >= SegmentCount))
     {
-        __debugbreak();
+        MemFile_Fail(memFile, WriteError);
+        return;
     }
-    if ( !memFile->memoryOverflow )
+
+    if (previous >= 0)
+        MemFile_EndSegment(memFile);
+    if (memFile->memoryOverflow)
+        return;
+
+    if (index < 0)
     {
-        segmentIndex = memFile->segmentIndex;
-        if ( segmentIndex < 0 || (MemFile_EndSegment(memFile), !memFile->memoryOverflow) )
-        {
-            memFile->segmentIndex = index;
-            if ( index >= 0 )
-            {
-                if ( segmentIndex + 1 != index
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                                383,
-                                0,
-                                "%s",
-                                "segmentIndex + 1 == index") )
-                {
-                    __debugbreak();
-                }
-                memFile->segmentStart = memFile->bytesUsed;
-                memFile->bytesUsed += 4;
-                if ( memFile->memoryOverflow
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                                399,
-                                0,
-                                "%s",
-                                "!memFile->memoryOverflow") )
-                {
-                    __debugbreak();
-                }
-                //BLOPS_NULLSUB();
-            }
-            else
-            {
-                memFile->bufferSize = memFile->bytesUsed;
-            }
-        }
+        memFile->bufferSize = memFile->bytesUsed;
+        return;
     }
+    if (!MemFile_HasSpace(memFile->bytesUsed, memFile->bufferSize, LengthBytes))
+    {
+        MemFile_Fail(memFile, WriteError);
+        return;
+    }
+
+    memFile->segmentIndex = index;
+    memFile->segmentStart = memFile->bytesUsed;
+    memFile->bytesUsed += LengthBytes;
 }
 
 void __cdecl MemFile_EndSegment(MemoryFile *memFile)
 {
-    // zombies: SP reserves 0x2000 for its compressor (SP 0x006531B2 -> 0x007124B0).
-    // KB substitutes miniLZO: use its workspace size to avoid overrunning the server's LargeLocal arena.
-    LargeLocal workmem_large_local(LZO1X_1_MEM_COMPRESS); // [esp+0h] [ebp-1Ch] BYREF
-    unsigned int *out_len; // [esp+8h] [ebp-14h]
-    unsigned __int8 *workmem; // [esp+Ch] [ebp-10h]
-    int err; // [esp+10h] [ebp-Ch]
-    int len; // [esp+14h] [ebp-8h]
-    int index; // [esp+18h] [ebp-4h]
+    if (memFile->memoryOverflow || memFile->segmentIndex < 0)
+        return;
 
-    if ( memFile->memoryOverflow
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    410,
-                    0,
-                    "%s",
-                    "!memFile->memoryOverflow") )
-    {
-        __debugbreak();
-    }
-    if ( !memFile->memoryOverflow )
-    {
-        index = memFile->segmentIndex;
-        if ( (unsigned int)index >= 6
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                        417,
-                        0,
-                        "%s\n\t(index) = %i",
-                        "((index >= 0) && (index < SAVE_SEGMENT_COUNT))",
-                        index) )
-        {
-            __debugbreak();
-        }
-        if ( memFile->compress_enabled )
-        {
-            if ( memFile->cacheBufferUsed > 0 )
-            {
-                if ( memFile->bytesUsed >= memFile->bufferSize )
-                {
-                    if ( memFile->errorOnOverflow )
-                        Com_Error(ERR_DROP, "MemFile_EndSegment: Out of memory");
-                    Com_Printf(10, "MemFile_EndSegment: Out of memory");
-                    memFile->memoryOverflow = 1;
-                    return;
-                }
-                workmem = workmem_large_local.GetBuf(); // LargeLocal::GetBuf(&workmem_large_local);
-                out_len = (unsigned int *)&memFile->buffer[memFile->bytesUsed];
-                memFile->bytesUsed += 4;
-                //lzopro_lzo1x_1_11_compress(
-                lzo1x_1_compress(
-                    memFile->cacheBuffer,
-                    memFile->cacheBufferUsed,
-                    &memFile->buffer[memFile->bytesUsed],
-                    (lzo_uint*)out_len,
-                    workmem);
-                memFile->cacheBufferUsed = 0;
-                memFile->bytesUsed += *out_len;
-                //LargeLocal::~LargeLocal(&workmem_large_local);
-            }
-        }
-        else
-        {
-            MemFile_WriteDataFlushInternal(memFile);
-        }
-        err = Live_CountGuestsInUse();
-        if ( err
-            && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 492, 0, "%s", "err == Z_OK") )
-        {
-            __debugbreak();
-        }
-        if ( memFile->memoryOverflow
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                        493,
-                        0,
-                        "%s\n\t%s",
-                        "!memFile->memoryOverflow",
-                        "Save Buffer Overflow") )
-        {
-            __debugbreak();
-        }
-        memFile->segmentIndex = -1;
-        len = memFile->bytesUsed - memFile->segmentStart;
-        *(unsigned int *)&memFile->buffer[memFile->segmentStart] = len;
-    }
+    MemFile_WriteDataFlushInternal(memFile);
+    if (memFile->memoryOverflow)
+        return;
+
+    MemFile_CheckGuests();
+    const auto length = static_cast<uint32_t>(memFile->bytesUsed - memFile->segmentStart);
+    std::memcpy(memFile->buffer + memFile->segmentStart, &length, sizeof(length));
+    memFile->segmentIndex = -1;
 }
 
 void __cdecl MemFile_MoveToSegment(MemoryFile *memFile, int index)
 {
-    if ( (index < -1 || index >= 6)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    570,
-                    0,
-                    "%s\n\t(index) = %i",
-                    "((index >= -1) && (index < SAVE_SEGMENT_COUNT))",
-                    index) )
+    if (memFile->memoryOverflow)
+        return;
+    if (memFile->segmentIndex >= 0)
+        MemFile_CheckGuests();
+    if (index == -1)
     {
-        __debugbreak();
+        memFile->segmentIndex = -1;
+        return;
     }
-    if ( !memFile->memoryOverflow )
-    {
-        if ( memFile->segmentIndex >= 0
-            && Live_CountGuestsInUse()
-            && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 578, 0, "%s", "err == Z_OK") )
-        {
-            __debugbreak();
-        }
-        memFile->segmentIndex = index;
-        if ( index >= 0 )
-        {
-            memFile->nonZeroCount = 0;
-            memFile->zeroCount = 0;
-            memFile->bytesUsed = MemFile_GetSegmentAddess(memFile, index) - memFile->buffer + 4;
-            MemFile_inflateInit(memFile);
-        }
-    }
+
+    const auto *segment = MemFile_GetSegmentAddess(memFile, index);
+    if (!segment)
+        return;
+    const auto offset = static_cast<int>(segment - memFile->buffer);
+    memFile->segmentIndex = index;
+    memFile->segmentEnd = offset + static_cast<int>(MemFile_LoadLength(segment));
+    memFile->bytesUsed = offset + LengthBytes;
+    memFile->nonZeroCount = 0;
+    memFile->zeroCount = 0;
+    MemFile_inflateInit(memFile);
 }
 
 void __cdecl MemFile_inflateInit(MemoryFile *memFile)
@@ -259,325 +160,216 @@ void __cdecl MemFile_inflateInit(MemoryFile *memFile)
     memFile->cacheBufferUsed = 0;
 }
 
-unsigned __int8 *__cdecl MemFile_GetSegmentAddess(MemoryFile *memFile, unsigned int index)
+unsigned char *__cdecl MemFile_GetSegmentAddess(MemoryFile *memFile, unsigned int index)
 {
-    int segmentStart; // [esp+0h] [ebp-4h]
-
-    if ( index >= 6
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    542,
-                    0,
-                    "%s\n\t(index) = %i",
-                    "((index >= 0) && (index < SAVE_SEGMENT_COUNT))",
-                    index) )
+    if (memFile->memoryOverflow)
+        return nullptr;
+    if (index < SegmentCount)
     {
-        __debugbreak();
-    }
-    if ( memFile->memoryOverflow
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    543,
-                    0,
-                    "%s",
-                    "!memFile->memoryOverflow") )
-    {
-        __debugbreak();
-    }
-    segmentStart = 0;
-    while ( index )
-    {
-        if ( segmentStart + 4 > memFile->bufferSize
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                        548,
-                        0,
-                        "%s",
-                        "segmentStart + static_cast< int >( sizeof( int ) ) <= memFile->bufferSize") )
+        int offset = 0;
+        for (unsigned int i = 0; i <= index; ++i)
         {
-            __debugbreak();
+            if (!MemFile_HasSpace(offset, memFile->bufferSize, LengthBytes))
+                break;
+            auto *segment = memFile->buffer + offset;
+            const uint32_t length = MemFile_LoadLength(segment);
+            if (length < LengthBytes || !MemFile_HasSpace(offset, memFile->bufferSize, length))
+                break;
+            if (i == index)
+                return segment;
+            offset += static_cast<int>(length);
         }
-        segmentStart += *(unsigned int *)&memFile->buffer[segmentStart];
-        --index;
     }
-    if ( segmentStart + 4 > memFile->bufferSize
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    553,
-                    0,
-                    "%s",
-                    "segmentStart + static_cast< int >( sizeof( int ) ) <= memFile->bufferSize") )
-    {
-        __debugbreak();
-    }
-    return &memFile->buffer[segmentStart];
+    MemFile_Fail(memFile, ReadError);
+    return nullptr;
 }
 
 bool __cdecl MemFile_IsReading(MemoryFile *memFile)
 {
-    if ( !memFile
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 623, 0, "%s", "memFile") )
-    {
-        __debugbreak();
-    }
     return !memFile->is_writing;
 }
 
 void __cdecl MemFile_WriteDataFlushInternal(MemoryFile *memFile)
 {
-    // zombies: the linked miniLZO compressor needs more workspace than SP's 0x2000 (SP 0x006531B2).
-    LargeLocal workmem_large_local(LZO1X_1_MEM_COMPRESS); // [esp+0h] [ebp-10h] BYREF
-    unsigned int *len; // [esp+8h] [ebp-8h]
-    unsigned __int8 *workmem; // [esp+Ch] [ebp-4h]
-
-    if ( !memFile->compress_enabled )
-    {
-        if ( memFile->cacheBufferUsed + memFile->bytesUsed <= memFile->bufferSize )
-        {
-            memcpy(&memFile->buffer[memFile->bytesUsed], memFile->cacheBuffer, memFile->cacheBufferUsed);
-            memFile->bytesUsed += memFile->cacheBufferUsed;
-        }
-        else
-        {
-            if ( memFile->errorOnOverflow )
-                Com_Error(ERR_DROP, "Trying to write corrupted file");
-            Com_Printf(10, "Trying to write corrupted file");
-            memFile->memoryOverflow = 1;
-        }
-        goto LABEL_14;
-    }
-    if ( memFile->cacheBufferUsed <= 0 )
-    {
-LABEL_14:
-        memFile->cacheBufferUsed = 0;
+    if (memFile->memoryOverflow || memFile->cacheBufferUsed == 0)
         return;
-    }
-    if ( memFile->bytesUsed < memFile->bufferSize )
-    {
-        workmem = workmem_large_local.GetBuf(); // LargeLocal::GetBuf(&workmem_large_local);
-        len = (unsigned int *)&memFile->buffer[memFile->bytesUsed];
-        memFile->bytesUsed += 4;
-        //lzopro_lzo1x_1_11_compress(
-        lzo1x_1_compress(
-            memFile->cacheBuffer,
-            memFile->cacheBufferUsed,
-            &memFile->buffer[memFile->bytesUsed],
-            (lzo_uint*)len,
-            workmem);
-        memFile->cacheBufferUsed = 0;
-        memFile->bytesUsed += *len;
-        //LargeLocal::~LargeLocal(&workmem_large_local);
-        goto LABEL_14;
-    }
-    if ( memFile->errorOnOverflow )
-        Com_Error(ERR_DROP, "MemFile_EndSegment: Out of memory");
-    Com_Printf(10, "MemFile_EndSegment: Out of memory");
-    memFile->memoryOverflow = 1;
-}
 
-void __cdecl MemFile_WriteDataInternal(MemoryFile *memFile, unsigned int byteCount, unsigned __int8 *p)
-{
-    unsigned int v3; // [esp+0h] [ebp-Ch]
-    int bytesLeft; // [esp+8h] [ebp-4h]
-
-    MemFile_WriteDataFlushInternal(memFile);
-    if ( memFile->compress_enabled )
+    if (memFile->compress_enabled)
     {
-        bytesLeft = byteCount;
-        while ( bytesLeft > 0 )
+        // miniLZO requires this worst-case destination capacity, regardless of the final block length.
+        constexpr size_t CacheSize = sizeof(memFile->cacheBuffer);
+        unsigned char compressed[CacheSize + CacheSize / 16 + 64 + 3];
+        uint32_t length;
+        int status;
         {
-            if ( bytesLeft > 32760 )
-                v3 = 32760;
-            else
-                v3 = bytesLeft;
-            memcpy(&memFile->cacheBuffer[memFile->cacheBufferUsed], &p[byteCount - bytesLeft], v3);
-            memFile->cacheBufferUsed += v3;
-            bytesLeft -= v3;
-            if ( bytesLeft > 0 )
-                MemFile_WriteDataFlushInternal(memFile);
+            LargeLocal workmem(LZO1X_1_MEM_COMPRESS);
+            status = MemFile_LzoCompress(memFile->cacheBuffer, memFile->cacheBufferUsed, compressed,
+                                         &length, workmem.GetBuf());
         }
-    }
-    else if ( (signed int)(byteCount + memFile->bytesUsed) <= memFile->bufferSize )
-    {
-        memcpy(&memFile->buffer[memFile->bytesUsed], p, byteCount);
-        memFile->bytesUsed += byteCount;
+        if (status != LZO_E_OK || !MemFile_HasSpace(memFile->bytesUsed, memFile->bufferSize, LengthBytes + length))
+        {
+            MemFile_Fail(memFile, WriteError);
+            return;
+        }
+        auto *output = memFile->buffer + memFile->bytesUsed;
+        std::memcpy(output, &length, sizeof(length));
+        std::memcpy(output + LengthBytes, compressed, length);
+        memFile->bytesUsed += LengthBytes + static_cast<int>(length);
     }
     else
     {
-        if ( memFile->errorOnOverflow )
-            Com_Error(ERR_DROP, "Trying to write corrupted file");
-        Com_Printf(10, "Trying to write corrupted file");
-        memFile->memoryOverflow = 1;
+        if (!MemFile_HasSpace(memFile->bytesUsed, memFile->bufferSize, memFile->cacheBufferUsed))
+        {
+            MemFile_Fail(memFile, WriteError);
+            return;
+        }
+        std::memcpy(memFile->buffer + memFile->bytesUsed, memFile->cacheBuffer, memFile->cacheBufferUsed);
+        memFile->bytesUsed += memFile->cacheBufferUsed;
     }
+    memFile->cacheBufferUsed = 0;
 }
 
+void __cdecl MemFile_WriteData(MemoryFile *memFile, size_t byteCount, const unsigned char *source)
+{
+    if (memFile->memoryOverflow || byteCount == 0)
+        return;
+    if (!source || byteCount > INT32_MAX)
+    {
+        MemFile_Fail(memFile, WriteError);
+        return;
+    }
+    constexpr size_t CacheSize = sizeof(memFile->cacheBuffer);
+    if (byteCount < CacheSize - memFile->cacheBufferUsed)
+    {
+        std::memcpy(memFile->cacheBuffer + memFile->cacheBufferUsed, source, byteCount);
+        memFile->cacheBufferUsed += static_cast<int>(byteCount);
+        return;
+    }
 
-static char buffer[1024];
+    MemFile_WriteDataFlushInternal(memFile);
+    if (memFile->memoryOverflow)
+        return;
+    if (!memFile->compress_enabled)
+    {
+        if (!MemFile_HasSpace(memFile->bytesUsed, memFile->bufferSize, byteCount))
+        {
+            MemFile_Fail(memFile, WriteError);
+            return;
+        }
+        std::memcpy(memFile->buffer + memFile->bytesUsed, source, byteCount);
+        memFile->bytesUsed += static_cast<int>(byteCount);
+        return;
+    }
+
+    while (byteCount > CacheSize)
+    {
+        std::memcpy(memFile->cacheBuffer, source, CacheSize);
+        memFile->cacheBufferUsed = CacheSize;
+        MemFile_WriteDataFlushInternal(memFile);
+        if (memFile->memoryOverflow)
+            return;
+        source += CacheSize;
+        byteCount -= CacheSize;
+    }
+    std::memcpy(memFile->cacheBuffer, source, byteCount);
+    memFile->cacheBufferUsed = static_cast<int>(byteCount);
+}
+
+void __cdecl MemFile_WriteCString(MemoryFile *memFile, const char *string)
+{
+    if (!string)
+    {
+        MemFile_Fail(memFile, WriteError);
+        return;
+    }
+    MemFile_WriteData(memFile, std::strlen(string) + 1, reinterpret_cast<const unsigned char *>(string));
+}
+
 char *__cdecl MemFile_ReadCString(MemoryFile *memFile)
 {
-    char *string; // [esp+0h] [ebp-4h]
-
-    if ( !memFile
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 781, 0, "%s", "memFile") )
+    static thread_local char string[1024];
+    for (char &character : string)
     {
-        __debugbreak();
-    }
-    if ( !memFile->buffer
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 782, 0, "%s", "memFile->buffer") )
-    {
-        __debugbreak();
-    }
-    if ( (memFile->bytesUsed < 0 || memFile->bytesUsed > memFile->bufferSize)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    783,
-                    0,
-                    "memFile->bytesUsed not in [0, memFile->bufferSize]\n\t%i not in [%i, %i]",
-                    memFile->bytesUsed,
-                    0,
-                    memFile->bufferSize) )
-    {
-        __debugbreak();
-    }
-    string = buffer;
-    while ( 1 )
-    {
-        MemFile_ReadData(memFile, 1, (unsigned __int8 *)string);
-        if ( memFile->memoryOverflow )
-            return (char *)"";
-        if ( !*string )
+        MemFile_ReadData(memFile, 1, reinterpret_cast<unsigned char *>(&character));
+        if (memFile->memoryOverflow)
             break;
-        if ( ++string >= (char *)&g_mem )
-            Com_Error(ERR_DROP, "Trying to read corrupted file");
+        if (!character)
+            return string;
     }
-    return buffer;
+    if (!memFile->memoryOverflow)
+        MemFile_Fail(memFile, ReadError);
+    string[0] = '\0';
+    return string;
 }
 
-void __cdecl MemFile_ReadData(MemoryFile *memFile, int byteCount, unsigned __int8 *p)
+void __cdecl MemFile_ReadData(MemoryFile *memFile, int byteCount, unsigned char *dest)
 {
-    int cacheBufferAvail; // [esp+0h] [ebp-18h]
-    unsigned int in_len; // [esp+8h] [ebp-10h]
-    unsigned int len; // [esp+Ch] [ebp-Ch] BYREF
-    int size; // [esp+10h] [ebp-8h]
-    int bytesLeft; // [esp+14h] [ebp-4h]
+    if (memFile->memoryOverflow || byteCount == 0)
+        return;
+    if (byteCount < 0 || !dest || !MemFile_IsReading(memFile) || memFile->segmentIndex < 0)
+    {
+        MemFile_Fail(memFile, ReadError);
+        return;
+    }
 
-    if ( !memFile
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 803, 0, "%s", "memFile") )
+    if (!memFile->compress_enabled)
     {
-        __debugbreak();
-    }
-    if ( !MemFile_IsReading(memFile)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    804,
-                    0,
-                    "%s",
-                    "MemFile_IsReading( memFile )") )
-    {
-        __debugbreak();
-    }
-    if ( !memFile->buffer
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp", 805, 0, "%s", "memFile->buffer") )
-    {
-        __debugbreak();
-    }
-    if ( (memFile->bytesUsed < 0 || memFile->bytesUsed > memFile->bufferSize)
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    806,
-                    0,
-                    "memFile->bytesUsed not in [0, memFile->bufferSize]\n\t%i not in [%i, %i]",
-                    memFile->bytesUsed,
-                    0,
-                    memFile->bufferSize) )
-    {
-        __debugbreak();
-    }
-    if ( byteCount < 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                    807,
-                    0,
-                    "%s\n\t(byteCount) = %i",
-                    "(byteCount >= 0)",
-                    byteCount) )
-    {
-        __debugbreak();
-    }
-    if ( byteCount && !memFile->memoryOverflow )
-    {
-        if ( memFile->compress_enabled )
+        if (!MemFile_HasSpace(memFile->bytesUsed, memFile->segmentEnd, byteCount))
         {
-            bytesLeft = byteCount;
-            while ( bytesLeft > 0 )
+            MemFile_Fail(memFile, ReadError);
+            return;
+        }
+        std::memcpy(dest, memFile->buffer + memFile->bytesUsed, byteCount);
+        memFile->bytesUsed += byteCount;
+        return;
+    }
+
+    while (byteCount > 0)
+    {
+        if (memFile->cacheBufferUsed == memFile->cacheBufferAvail)
+        {
+            if (!MemFile_HasSpace(memFile->bytesUsed, memFile->segmentEnd, LengthBytes))
             {
-                if ( memFile->cacheBufferUsed == memFile->cacheBufferAvail )
-                {
-                    in_len = *(unsigned int *)&memFile->buffer[memFile->bytesUsed];
-                    memFile->bytesUsed += 4;
-                    //lzopro_lzo1x_decompress(&memFile->buffer[memFile->bytesUsed], 0, memFile->cacheBuffer, &len);
-                    lzo1x_decompress(&memFile->buffer[memFile->bytesUsed], 0, memFile->cacheBuffer, (lzo_uint*)&len, NULL);
-                    memFile->cacheBufferAvail = len;
-                    memFile->cacheBufferUsed = 0;
-                    memFile->bytesUsed += in_len;
-                }
-                if ( memFile->cacheBufferUsed >= memFile->cacheBufferAvail
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                                849,
-                                0,
-                                "%s",
-                                "memFile->cacheBufferUsed<memFile->cacheBufferAvail") )
-                {
-                    __debugbreak();
-                }
-                if ( memFile->cacheBufferAvail < bytesLeft )
-                    cacheBufferAvail = memFile->cacheBufferAvail;
-                else
-                    cacheBufferAvail = bytesLeft;
-                size = cacheBufferAvail;
-                if ( cacheBufferAvail + memFile->cacheBufferUsed > memFile->cacheBufferAvail
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\memfile.cpp",
-                                851,
-                                0,
-                                "%s",
-                                "memFile->cacheBufferUsed + size <= memFile->cacheBufferAvail") )
-                {
-                    __debugbreak();
-                }
-                memcpy(&p[byteCount - bytesLeft], &memFile->cacheBuffer[memFile->cacheBufferUsed], size);
-                bytesLeft -= size;
-                memFile->cacheBufferUsed += size;
+                MemFile_Fail(memFile, ReadError);
+                return;
             }
+            const uint32_t length = MemFile_LoadLength(memFile->buffer + memFile->bytesUsed);
+            const int offset = memFile->bytesUsed + LengthBytes;
+            if (!MemFile_HasSpace(offset, memFile->segmentEnd, length))
+            {
+                MemFile_Fail(memFile, ReadError);
+                return;
+            }
+
+            uint32_t available = sizeof(memFile->cacheBuffer);
+            if (MemFile_LzoDecompress(memFile->buffer + offset, length, memFile->cacheBuffer, &available) != LZO_E_OK ||
+                available == 0)
+            {
+                MemFile_Fail(memFile, ReadError);
+                return;
+            }
+            memFile->bytesUsed = offset + static_cast<int>(length);
+            memFile->cacheBufferAvail = static_cast<int>(available);
+            memFile->cacheBufferUsed = 0;
         }
-        else if ( byteCount + memFile->bytesUsed <= memFile->bufferSize )
-        {
-            memcpy(p, &memFile->buffer[memFile->bytesUsed], byteCount);
-            memFile->bytesUsed += byteCount;
-        }
-        else
-        {
-            if ( memFile->errorOnOverflow )
-                Com_Error(ERR_DROP, "Trying to read corrupted file");
-            Com_Printf(10, "Trying to read corrupted file");
-            memFile->memoryOverflow = 1;
-        }
+        const int count = std::min(byteCount, memFile->cacheBufferAvail - memFile->cacheBufferUsed);
+        std::memcpy(dest, memFile->cacheBuffer + memFile->cacheBufferUsed, count);
+        memFile->cacheBufferUsed += count;
+        dest += count;
+        byteCount -= count;
     }
 }
 
 void __cdecl MemFile_WriteInt(MemoryFile *memFile, int value)
 {
-    if ((unsigned int)(memFile->cacheBufferUsed + 4) >= 0x7FF8)
+    if (memFile->cacheBufferUsed + sizeof(value) >= sizeof(memFile->cacheBuffer))
         MemFile_WriteDataFlushInternal(memFile);
-    *(unsigned int *)&memFile->cacheBuffer[memFile->cacheBufferUsed] = value;
-    memFile->cacheBufferUsed += 4;
+    MemFile_WriteData(memFile, sizeof(value), reinterpret_cast<const unsigned char *>(&value));
 }
 
-void __cdecl MemFile_WriteFloat(MemoryFile *memFile, float valuef)
+void __cdecl MemFile_WriteFloat(MemoryFile *memFile, float value)
 {
-    if ((unsigned int)(memFile->cacheBufferUsed + 4) >= 0x7FF8)
+    if (memFile->cacheBufferUsed + sizeof(value) >= sizeof(memFile->cacheBuffer))
         MemFile_WriteDataFlushInternal(memFile);
-    *(float *)&memFile->cacheBuffer[memFile->cacheBufferUsed] = valuef;
-    memFile->cacheBufferUsed += 4;
+    MemFile_WriteData(memFile, sizeof(value), reinterpret_cast<const unsigned char *>(&value));
 }

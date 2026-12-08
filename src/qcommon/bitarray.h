@@ -15,7 +15,7 @@ struct bitarray // sizeof=0x10
     {
         unsigned int v2; // kr00_4
         int i; // [esp+0h] [ebp-Ch]
-        char *argList; // [esp+8h] [ebp-4h]
+        va_list argList; // [esp+8h] [ebp-4h]
         va_list va; // [esp+1Ch] [ebp+10h] BYREF
 
         va_start(va, first);
@@ -78,8 +78,8 @@ struct bitarray // sizeof=0x10
     //static_assert((BIT_COUNT % 32) == 0, "BIT_COUNT is not mul of 32!");
 };
 
-//static_assert(sizeof(bitarray<51>) == sizeof(int) * 2);
-//static_assert(sizeof(bitarray<54>) == sizeof(int) * 2);
-//static_assert(sizeof(bitarray<160>) == sizeof(int) * 5);
+//LAYOUT32_ASSERT(sizeof(bitarray<51>) == sizeof(int) * 2);
+//LAYOUT32_ASSERT(sizeof(bitarray<54>) == sizeof(int) * 2);
+//LAYOUT32_ASSERT(sizeof(bitarray<160>) == sizeof(int) * 5);
 
 //#define BIT_COUNT 0x80 // bitarray size for variables such as `ignorePartBits`

@@ -39,7 +39,7 @@ struct __declspec(align(4)) CompositeJob // sizeof=0x19C
     // padding byte
 };
 
-void __cdecl CL_CompositeSetupImageCallback(unsigned int *param);
+void __cdecl CL_CompositeSetupImageCallback(GfxImage **param);
 GfxImage *__cdecl CL_CompositeSetupImage();
 void __cdecl CL_CompositeReleaseImage(GfxImage *image);
 bool __cdecl CL_CompositeValidateImage(GfxImage *image);
@@ -50,10 +50,8 @@ GfxImage *__cdecl CL_CompositePopImage(int id);
 bool __cdecl CL_CompositeUseGenerated(float w, float h);
 bool __cdecl CL_CompositeCheckStreaming(CompositeEmblemLayer *layers, int layerCount);
 void __cdecl CL_CompositeEmblemCallback(GfxImage *result);
-void __cdecl R_HW_InsertFence(IDirect3DQuery9 **fence);
 void __cdecl CL_PCCopyImageGenMIPCallback(unsigned int *job);
 void __cdecl CL_CompositeRender();
-bool __cdecl R_HW_IsFencePending(IDirect3DQuery9 *const *fence);
 char    CL_CompositeDrawEmblemPhysical(
                 float x,
                 float y,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdio.h> // FILE?
+#include <cstdint>
 #include <win32/win_common.h>
 #include <universal/dvar.h>
 
@@ -161,6 +162,8 @@ bool __cdecl FS_PureIgnoreFiles(const char *filename);
 int __cdecl FS_FOpenFileRead(const char *filename, int *file);
 unsigned int __cdecl FS_FOpenFileReadCurrentThread(const char *filename, int *file);
 unsigned int __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, FsThread thread);
+int __cdecl FS_FOpenT4ImageRead(const char *filename, int *file);
+const char *FS_StagedT4DataPath();
 char __cdecl FS_SanitizeFilename(const char *filename, char *sanitizedName, int sanitizedNameSize);
 bool __cdecl FS_IsBackupSubStr(const char *filenameSubStr);
 char __cdecl FS_FilesAreLoadedGlobally(const char *filename);
@@ -190,7 +193,7 @@ const char **__cdecl FS_ListFilteredFiles(
                 char *filter,
                 FsListBehavior_e behavior,
                 int *numfiles);
-int __cdecl FS_ReturnPath(const char *zname, char *zpath, int *depth);
+int __cdecl FS_ReturnPath(const char *name, int *depth);
 int __cdecl FS_AddFileToList(HunkUser *user, const char *name, const char **list, int nfiles);
 const char **__cdecl FS_ListFiles(const char *path, char *extension, FsListBehavior_e behavior, int *numfiles);
 const char **__cdecl FS_ListFilesInLocation(
@@ -216,6 +219,7 @@ void __cdecl FS_DisplayPath(int bLanguageCull);
 void __cdecl FS_FullPath_f();
 void __cdecl FS_Path_f();
 void __cdecl FS_AddUserMapDirIWDs(char *pszGameFolder);
+void FS_AddCustomMapIWDs(const char *root, const char *pszGameFolder); // mod: com_custommaps.h
 void __cdecl FS_AddIwdFilesForGameDirectory(char *path, char *pszGameFolder);
 iwd_t *__cdecl FS_LoadZipFile(char *zipfile, const char *basename);
 iwd_t *__cdecl FS_LoadFakeIwdFile(char *fakeiwdfile, const char *basename);
@@ -241,7 +245,7 @@ void __cdecl FS_InitFilesystem(bool allow_devraw);
 void __cdecl FS_Restart(int localClientNum, int checksumFeed);
 bool __cdecl FS_NeedRestart(int checksumFeed);
 unsigned int __cdecl FS_FOpenFileByMode(char *qpath, int *f, fsMode_t mode);
-unsigned int __cdecl FS_FTell(int f);
+int64_t __cdecl FS_FTell(int f);
 void __cdecl FS_Flush(int f);
 void __cdecl Com_GetBspFilename(char *filename, unsigned int size, const char *mapname);
 

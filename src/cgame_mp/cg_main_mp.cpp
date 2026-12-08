@@ -6,6 +6,7 @@
 #include <game_sp/g_sp_levelstart.h>
 #include <game_mp/actor_mp.h>
 #include "cg_main_mp.h"
+#include <database/t4/t4_convert.h>
 #include <universal/q_shared.h>
 #include <universal/com_memory.h>
 #include <universal/assertive.h>
@@ -132,7 +133,7 @@ int cg_usedTriggers[300];
 bool g_mapLoaded;
 bool g_ambientStarted;
 
-bool cg_fakeEntitiesInuseArray[512];
+bool cg_fakeEntitiesInuseArray[CG_FAKE_ENTITY_COUNT];
 int cg_fakeEntitiesInuseCount[1];
 int cg_fakeEntitiesInuseCountFromMap;
 int cg_fakeEntitiesInuseCountFromLoadScript;
@@ -534,7 +535,9 @@ void __cdecl CG_RegisterDvars()
                                                     0x7FFFFFFF,
                                                     1u,
                                                     "Time in milliseconds for the seat hint to fade");
-    cg_fov = _Dvar_RegisterFloat("cg_fov", 65.0, 1.0, 160.0, 0x80u, "The field of view angle in degrees");
+    // mod: in zombies the player may set cg_fov from the console (the retail MP build cheat protects it)
+    cg_fov = _Dvar_RegisterFloat("cg_fov", 65.0, 1.0, 160.0, bo1_zombies && bo1_zombies->current.enabled ? 0u : 0x80u,
+                                 "The field of view angle in degrees");
     cg_fov_default = _Dvar_RegisterFloat(
                                          "cg_fov_default",
                                          65.0,
@@ -1919,38 +1922,58 @@ void __cdecl CG_RegisterDvars()
 
 int cg_entArrayCount = MAX_GENTITIES; // mod (L43): see cg_local_mp.h
 
+// Per local client pools. Every size below is the native sizeof of the element type: these structures hold pointers,
+// so the byte counts of the 32-bit exe (466048 cg_s, 415744 fake entities, 73728 weapon infos, 24768 destructibles,
+// 117760 IK states, 52 view models) under-allocate on a 64-bit build and the clears below ran past the blocks.
+
+// Worst-case bytes one aligned hunk block consumes (SizeRequired must reserve at least what the allocator hands out).
+static size_t CG_ClientBlockBytes(size_t bytes, size_t alignment)
+{
+    return bytes + alignment - 1;
+}
+
 int __cdecl CG_AllocateClientMemory_SizeRequired(int maxLocalClients)
 {
-    int localClientNum; // [esp+0h] [ebp-8h]
-    int size; // [esp+4h] [ebp-4h]
-
     // mod (L43): bo1_mod_netents (command line) sizes cg_entitiesArray / cg_entityOriginArray for numbers 1537..2046
     cg_entArrayCount = Dvar_GetInt("bo1_mod_netents") ? MAX_CL_ENTNUM : MAX_GENTITIES;
-    size = 907268 * maxLocalClients;
-    for ( localClientNum = 0; localClientNum < maxLocalClients; ++localClientNum )
-        size += 1062080 + (cg_entArrayCount - MAX_GENTITIES) * (int)sizeof(centity_s) + (cg_entArrayCount > MAX_GENTITIES ? (MAX_CL_ENTNUM - 1536) * 12 : 0);
-    return size;
+    const size_t originCount = cg_entArrayCount > MAX_GENTITIES ? MAX_CL_ENTNUM : 1536;
+
+    // Blocks shared by all local clients, in the order CG_AllocateClientMemory takes them.
+    size_t size = CG_ClientBlockBytes(sizeof(cg_s) * maxLocalClients, 128)
+                + CG_ClientBlockBytes(sizeof(cgs_t) * maxLocalClients, 8)
+                + CG_ClientBlockBytes(sizeof(fake_centity_s) * CG_FAKE_ENTITY_COUNT * maxLocalClients, alignof(fake_centity_s))
+                + CG_ClientBlockBytes(sizeof(ViewModelInfo) * maxLocalClients, alignof(ViewModelInfo));
+    // Blocks allocated once per local client.
+    for ( int localClientNum = 0; localClientNum < maxLocalClients; ++localClientNum )
+    {
+        size += CG_ClientBlockBytes(sizeof(weaponInfo_s) * CG_WEAPON_INFO_COUNT, alignof(weaponInfo_s))
+              + CG_ClientBlockBytes(sizeof(centity_s) * cg_entArrayCount, alignof(centity_s))
+              + CG_ClientBlockBytes(sizeof(float[3]) * originCount, alignof(float))
+              + CG_ClientBlockBytes(sizeof(Destructible) * CG_DESTRUCTIBLE_COUNT, alignof(Destructible))
+              + CG_ClientBlockBytes(sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT, alignof(IKState));
+    }
+    return (int)size;
 }
 
 void __cdecl CG_AllocateClientMemory(HunkUser *hunk, int maxLocalClients)
 {
     int localClientNum; // [esp+0h] [ebp-4h]
 
-    cgArray = (cg_s *)Hunk_UserAlloc(hunk, 466048 * maxLocalClients, 128, "cgArray");
+    cgArray = (cg_s *)Hunk_UserAlloc(hunk, (int)(sizeof(cg_s) * maxLocalClients), 128, "cgArray");
+    LAYOUT32_ASSERT(alignof(cg_s) <= 128, "cgArray alignment");
     // zombies: was 12712 * maxLocalClients (the MP exe's sizeof(cgs_t)); cgs_t holds 32 actor corpses now
     // (MAX_ACTOR_CORPSES_SP), and the literal let cgsArray overrun into the next hunk block.
-    static_assert(sizeof(cg_s) <= 466048, "cgArray literal");
-    cgsArray = (cgs_t *)Hunk_UserAlloc(hunk, sizeof(cgs_t) * maxLocalClients, 8, "cgsArray");
-    cg_fakeEntitiesArray = (fake_centity_s *)Hunk_UserAlloc(hunk, 415744 * maxLocalClients, 4, "cg_fakeEntitiesArray");
-    cg_viewModelArray = (ViewModelInfo *)Hunk_UserAlloc(hunk, 52 * maxLocalClients, 4, "cg_viewModelArray");
+    cgsArray = (cgs_t *)Hunk_UserAlloc(hunk, (int)(sizeof(cgs_t) * maxLocalClients), 8, "cgsArray");
+    cg_fakeEntitiesArray = (fake_centity_s *)Hunk_UserAlloc(hunk, (int)(sizeof(fake_centity_s) * CG_FAKE_ENTITY_COUNT * maxLocalClients), (int)alignof(fake_centity_s), "cg_fakeEntitiesArray");
+    cg_viewModelArray = (ViewModelInfo *)Hunk_UserAlloc(hunk, (int)(sizeof(ViewModelInfo) * maxLocalClients), (int)alignof(ViewModelInfo), "cg_viewModelArray");
     for ( localClientNum = 0; localClientNum < maxLocalClients; ++localClientNum )
     {
-        cg_weaponsArray[localClientNum] = (weaponInfo_s *)Hunk_UserAlloc(hunk, 73728, 4, "cg_weaponsArray");
-        cg_entitiesArray[localClientNum] = (centity_s *)Hunk_UserAlloc(hunk, cg_entArrayCount * sizeof(centity_s), 4, "cg_entitiesArray"); // mod (L43): retail 827392
-        cg_entityOriginArray[localClientNum] = (float (*)[3])Hunk_UserAlloc(hunk, (cg_entArrayCount > MAX_GENTITIES ? MAX_CL_ENTNUM : 1536) * 12, 4, "cg_entityOriginArray"); // mod (L43): retail 18432
-        cg_destructibles[localClientNum] = (Destructible *)Hunk_UserAlloc(hunk, 24768, 4, "cg_destructibles");
-        cg_ikBuf[localClientNum] = (unsigned __int8 *)Hunk_UserAlloc(hunk, 117760, 16, "ikStatesArray");
-        memset(cg_ikBuf[localClientNum], 0, 0x1CC00u);
+        cg_weaponsArray[localClientNum] = (weaponInfo_s *)Hunk_UserAlloc(hunk, (int)(sizeof(weaponInfo_s) * CG_WEAPON_INFO_COUNT), (int)alignof(weaponInfo_s), "cg_weaponsArray");
+        cg_entitiesArray[localClientNum] = (centity_s *)Hunk_UserAlloc(hunk, cg_entArrayCount * (int)sizeof(centity_s), (int)alignof(centity_s), "cg_entitiesArray"); // mod (L43): retail 827392
+        cg_entityOriginArray[localClientNum] = (float (*)[3])Hunk_UserAlloc(hunk, (cg_entArrayCount > MAX_GENTITIES ? MAX_CL_ENTNUM : 1536) * (int)sizeof(float[3]), (int)alignof(float), "cg_entityOriginArray"); // mod (L43): retail 18432
+        cg_destructibles[localClientNum] = (Destructible *)Hunk_UserAlloc(hunk, (int)(sizeof(Destructible) * CG_DESTRUCTIBLE_COUNT), (int)alignof(Destructible), "cg_destructibles");
+        cg_ikBuf[localClientNum] = (unsigned __int8 *)Hunk_UserAlloc(hunk, (int)(sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT), (int)alignof(IKState), "ikStatesArray");
+        memset(cg_ikBuf[localClientNum], 0, sizeof(IKState) * IK_STATE_COUNT_PER_CLIENT);
         IK_AllocateLocalClientMemory(cg_ikBuf[localClientNum], localClientNum);
     }
 }
@@ -2502,6 +2525,8 @@ static void CGScr_LoadClientScripts_SP(const char *mapname, ScriptFunctions *fun
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_callbacks", "CodeCallback_PlayerLand", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_callbacks", "CodeCallback_PlayerFoliage", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_footsteps", "playAIFootstep", functions);
+    if (T4_ScriptCompatActive())
+        CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_footsteps", "playFootstep", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_callbacks", "callback_activate_exploder", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_callbacks", "callback_deactivate_exploder", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_CLIENT, "clientscripts/_callbacks", "level_notify", functions);
@@ -2654,7 +2679,7 @@ bool __cdecl CG_GetEntityOriginAngles(int localClientNum, int entityNum, float *
     cent = CG_GetEntity(localClientNum, entityNum);
     if ( !cent && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_main_mp.cpp", 2544, 0, "%s", "cent") )
         __debugbreak();
-    if ( ((*((unsigned int *)cent + 201) >> 1) & 1) == 0 )
+    if ( ((cent->flagBits >> 1) & 1) == 0 )
         return 0;
     *origin = cent->pose.origin[0];
     origin[1] = cent->pose.origin[1];
@@ -2695,7 +2720,7 @@ unsigned __int16 __cdecl CG_GetVehicleTypeString(int clientNum, int entityNum)
     cent = CG_GetEntity(localClientNum, entityNum);
     if ( !cent && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_main_mp.cpp", 2576, 0, "%s", "cent") )
         __debugbreak();
-    if ( ((*((unsigned int *)cent + 201) >> 1) & 1) == 0 )
+    if ( ((cent->flagBits >> 1) & 1) == 0 )
         return 0;
     info = CG_GetVehicleInfo(cent->nextState.vehicleState.vehicleInfoIndex);
     if ( !info )
@@ -2848,12 +2873,12 @@ void __cdecl CG_InitClientEntityCaches(int localClientNum)
         cent = CG_GetEntity(localClientNum, i);
         if ( !cent->clientTagCache )
         {
-            cent->clientTagCache = (ClientTagCache *)MT_Alloc(96, 22, SCRIPTINSTANCE_SERVER);
+            cent->clientTagCache = (ClientTagCache *)MT_Alloc(sizeof(ClientTagCache), 22, SCRIPTINSTANCE_SERVER);
             memset((unsigned __int8 *)cent->clientTagCache, 0, sizeof(ClientTagCache));
         }
         if ( !cent->aimTargetInfo )
         {
-            cent->aimTargetInfo = (AimTargetCache *)MT_Alloc(8, 22, SCRIPTINSTANCE_SERVER);
+            cent->aimTargetInfo = (AimTargetCache *)MT_Alloc(sizeof(AimTargetCache), 22, SCRIPTINSTANCE_SERVER);
             aimTargetInfo = cent->aimTargetInfo;
             aimTargetInfo->lastUpdateTime = 0;
             aimTargetInfo->targetHeight = 0.0;
@@ -2871,12 +2896,12 @@ void __cdecl CG_FreeClientEntityCaches(int localClientNum)
         cent = CG_GetEntity(localClientNum, i);
         if ( cent->clientTagCache )
         {
-            MT_Free((unsigned char*)cent->clientTagCache, 96, SCRIPTINSTANCE_SERVER);
+            MT_Free((unsigned char*)cent->clientTagCache, sizeof(ClientTagCache), SCRIPTINSTANCE_SERVER);
             cent->clientTagCache = 0;
         }
         if ( cent->aimTargetInfo )
         {
-            MT_Free((unsigned char *)cent->aimTargetInfo, 8, SCRIPTINSTANCE_SERVER);
+            MT_Free((unsigned char *)cent->aimTargetInfo, sizeof(AimTargetCache), SCRIPTINSTANCE_SERVER);
             cent->aimTargetInfo = 0;
         }
     }
@@ -2916,7 +2941,7 @@ void __cdecl CG_Init(int localClientNum, int serverMessageNum, int serverCommand
         CG_SP_ResetClientBlur(localClientNum);
     memset(&cgDC[localClientNum], 0, sizeof(UiContext));
     memset(cg_entitiesArray[localClientNum], 0, cg_entArrayCount * sizeof(centity_s)/*0xCA000u*/); // mod (L43)
-    memset(cg_weaponsArray[localClientNum], 0, 2048 * sizeof(weaponInfo_s) /*0x12000u*/);
+    memset(cg_weaponsArray[localClientNum], 0, CG_WEAPON_INFO_COUNT * sizeof(weaponInfo_s) /*0x12000u*/);
     memset(&cg_viewModelArray[localClientNum], 0, sizeof(ViewModelInfo));
     memset(&cg_BattleChatters[0].WhichSoundIsPlaying, 0, sizeof(cg_BattleChatters));
 
@@ -2990,17 +3015,19 @@ void __cdecl CG_Init(int localClientNum, int serverMessageNum, int serverCommand
     cgMedia.smallDevFont = CL_RegisterFont("fonts/smallDevFont", 1);
     cgMedia.bigDevFont = CL_RegisterFont("fonts/bigDevFont", 1);
     Material_RegisterHandle("net_disconnect", 7);
-    cgMedia.hudDpadLeftHighlight = Material_RegisterHandle("nightvision_overlay_goggles", 7);
-    cgMedia.ammoCounterBullet = Material_RegisterHandle("hud_icon_nvg", 7);
-    cgMedia.ammoCounterBeltBullet = Material_RegisterHandle("hud_dpad_arrow", 7);
-    cgMedia.ammoCounterRifleBullet = Material_RegisterHandle("hud_dpad_eqip_count_backing", 7);
-    cgMedia.ammoCounterRocket = Material_RegisterHandle("hud_dpad_outer_frame_highlight_side", 7);
-    cgMedia.ammoCounterShotgunShell = Material_RegisterHandle("ammo_counter_bullet", 7);
-    cgMedia.ammoCounterSingle = Material_RegisterHandle("ammo_counter_beltbullet", 7);
-    cgMedia.lifeCounterAlive = Material_RegisterHandle("ammo_counter_riflebullet", 7);
-    cgMedia.lifeCounterDead = Material_RegisterHandle("ammo_counter_rocket", 7);
-    cgMedia.textDecodeCharacters = Material_RegisterHandle("ammo_counter_shotgunshell", 7);
-    cgMedia.textDecodeCharactersGlow = Material_RegisterHandle("ammo_counter_single", 7);
+    cgMedia.nightVisionOverlay = Material_RegisterHandle("nightvision_overlay_goggles", 7);
+    cgMedia.hudIconNVG = Material_RegisterHandle("hud_icon_nvg", 7);
+    cgMedia.hudDpadArrow = Material_RegisterHandle("hud_dpad_arrow", 7);
+    cgMedia.hudDpadCircle = Material_RegisterHandle("hud_dpad_eqip_count_backing", 7);
+    cgMedia.hudDpadLeftHighlight = Material_RegisterHandle("hud_dpad_outer_frame_highlight_side", 7);
+    cgMedia.ammoCounterBullet = Material_RegisterHandle("ammo_counter_bullet", 7);
+    cgMedia.ammoCounterBeltBullet = Material_RegisterHandle("ammo_counter_beltbullet", 7);
+    cgMedia.ammoCounterRifleBullet = Material_RegisterHandle("ammo_counter_riflebullet", 7);
+    cgMedia.ammoCounterRocket = Material_RegisterHandle("ammo_counter_rocket", 7);
+    cgMedia.ammoCounterShotgunShell = Material_RegisterHandle("ammo_counter_shotgunshell", 7);
+    cgMedia.ammoCounterSingle = Material_RegisterHandle("ammo_counter_single", 7);
+    if (Material_IsDefault(cgMedia.ammoCounterSingle))
+        cgMedia.ammoCounterSingle = cgMedia.ammoCounterBullet;
     cgMedia.lifeCounterAlive = Material_RegisterHandle("life_counter_alive", 7);
     cgMedia.lifeCounterDead = Material_RegisterHandle("life_counter_dead", 7);
     cgMedia.textDecodeCharacters = Material_RegisterHandle("decode_characters", 7);
@@ -3719,7 +3746,7 @@ void __cdecl CG_InitEntities(int localClientNum)
         }
         cent->pose.localClientNum = localClientNum;
     }
-    memset((unsigned __int8 *)&cg_fakeEntitiesArray[512 * localClientNum], 0, 0x65800u);
+    memset((unsigned __int8 *)&cg_fakeEntitiesArray[CG_FAKE_ENTITY_COUNT * localClientNum], 0, sizeof(fake_centity_s) * CG_FAKE_ENTITY_COUNT);
     CG_InitFakeEntities(localClientNum, 1);
     LocalClientGlobals = CG_GetLocalClientGlobals(localClientNum);
     LocalClientGlobals->predictedPlayerEntity.pose.localClientNum = localClientNum;
@@ -4083,7 +4110,7 @@ int __cdecl CG_NotifyTriggers()
         {
             other = (unsigned int *)CG_GetEntity(0, trigger_info->otherEntnum);
             if ( other[151] == trigger_info->otherUseCount
-                && ((*((unsigned int *)ent + 201) >> 1) & 1) != 0
+                && ((ent->flagBits >> 1) & 1) != 0
                 && ((other[201] >> 1) & 1) != 0 )
             {
                 if ( cg_level.entTriggerIndex[entnum] == cg_level.triggerIndex )
@@ -4110,7 +4137,7 @@ void __cdecl CG_Trigger(centity_s *self, centity_s *other)
 {
     trigger_info_t *trigger_info; // [esp+4h] [ebp-4h]
 
-    if ( ((*((unsigned int *)other + 201) >> 1) & 1) == 0
+    if ( ((other->flagBits >> 1) & 1) == 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_main_mp.cpp",
                     3630,
@@ -4141,13 +4168,13 @@ void __cdecl CG_Trigger(centity_s *self, centity_s *other)
 
 void __cdecl CG_multi_trigger(centity_s *ent)
 {
-    if ( ((*((unsigned int *)ent + 201) >> 17) & 1) != 0 )
+    if ( ((ent->flagBits >> 17) & 1) != 0 )
         CG_FreeEntityDelay(ent);
 }
 
 void __cdecl CG_Touch_Multi(centity_s *self, centity_s *other)
 {
-    if ( ((*((unsigned int *)other + 201) >> 1) & 1) != 0 )
+    if ( ((other->flagBits >> 1) & 1) != 0 )
     {
         CG_Trigger(self, other);
         CG_multi_trigger(other);

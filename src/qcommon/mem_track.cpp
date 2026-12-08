@@ -533,7 +533,7 @@ void __cdecl track_userhunk_free(void *ptr)
     //Sys_LeaveCriticalSection(CRITSECT_MEMTRACK);
 }
 
-void __cdecl track_userhunk_alloc(int size, int pos, const char *name, int type)
+void __cdecl track_userhunk_alloc(int size, const void *pos, const char *name, int type)
 {
     //char v4; // [esp+3h] [ebp-1Dh]
     //mem_track_t *v5; // [esp+8h] [ebp-18h]

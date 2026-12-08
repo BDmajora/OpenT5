@@ -212,23 +212,43 @@ jpeg_stdio_src (j_decompress_ptr cinfo, FILE * infile)
 }
 
 // ADD
-static void NULLSUBB(struct jpeg_decompress_struct *__formal)
+METHODDEF(boolean)
+fill_memory_input_buffer(j_decompress_ptr cinfo)
 {
-
+    ERREXIT(cinfo, JERR_INPUT_EOF);
+    return FALSE;
 }
+
+METHODDEF(void)
+skip_memory_input_data(j_decompress_ptr cinfo, long count)
+{
+    if (count <= 0)
+        return;
+    if ((size_t)count > cinfo->src->bytes_in_buffer)
+    {
+        ERREXIT(cinfo, JERR_INPUT_EOF);
+        return;
+    }
+    cinfo->src->next_input_byte += count;
+    cinfo->src->bytes_in_buffer -= (size_t)count;
+}
+
 void __cdecl jpeg_memory_src(j_decompress_ptr cinfo, const unsigned __int8 *pubData, int iBytes)
 {
-    my_source_mgr *src; // [esp+0h] [ebp-4h]
+    if (!pubData || iBytes <= 0)
+    {
+        ERREXIT(cinfo, JERR_INPUT_EMPTY);
+        return;
+    }
 
     if (!cinfo->src)
-        cinfo->src = (struct jpeg_source_mgr *)cinfo->mem->alloc_small((struct jpeg_common_struct *)cinfo, 0, 32);
-    src = (my_source_mgr *)cinfo->src;
-    src->pub.init_source = init_source;
-    src->pub.fill_input_buffer = 0;
-    src->pub.skip_input_data = skip_input_data;
-    src->pub.resync_to_restart = (unsigned __int8(__cdecl *)(struct jpeg_decompress_struct *, int))jpeg_resync_to_restart;
-    src->pub.term_source = NULLSUBB;
-    src->pub.bytes_in_buffer = iBytes;
-    src->pub.next_input_byte = pubData;
+        cinfo->src = (struct jpeg_source_mgr *)cinfo->mem->alloc_small((j_common_ptr)cinfo, JPOOL_PERMANENT, sizeof(my_source_mgr));
+    cinfo->src->init_source = term_source;
+    cinfo->src->fill_input_buffer = fill_memory_input_buffer;
+    cinfo->src->skip_input_data = skip_memory_input_data;
+    cinfo->src->resync_to_restart = jpeg_resync_to_restart;
+    cinfo->src->term_source = term_source;
+    cinfo->src->bytes_in_buffer = (size_t)iBytes;
+    cinfo->src->next_input_byte = pubData;
 }
 // END

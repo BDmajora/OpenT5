@@ -6,6 +6,7 @@ enum sysEventType_t : __int32
     SE_KEY     = 0x1,
     SE_CHAR    = 0x2,
     SE_CONSOLE = 0x3,
+    SE_WINDOW_ACTIVATE = 0x4,
 };
 
 struct sysEvent_t // sizeof=0x18

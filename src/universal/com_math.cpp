@@ -208,14 +208,14 @@ float bradfordMI[4][4] =
 
 
 
-double __cdecl random()
+double __cdecl Com_Random01()
 {
     return (double)rand() / 32768.0;
 }
 
 double __cdecl crandom()
 {
-    return random() * 2.0 - 1.0;
+    return Com_Random01() * 2.0 - 1.0;
 }
 
 void __cdecl GaussianRandom(float *f0, float *f1)
@@ -350,6 +350,8 @@ double __cdecl GraphGetValueFromFraction(int knotCount, const float (*knots)[2],
     {
         __debugbreak();
     }
+    if ( !knots || knotCount < 2 )
+        return result;
     if ( (fraction < 0.0 || fraction > 1.0)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
@@ -361,23 +363,23 @@ double __cdecl GraphGetValueFromFraction(int knotCount, const float (*knots)[2],
     {
         __debugbreak();
     }
-    if ( (*knots)[2 * knotCount - 2] != 1.0
+    if ( knots[knotCount - 1][0] != 1.0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
                     470,
                     0,
                     "%s\n\t(knots[knotCount - 1][0]) = %g",
                     "(knots[knotCount - 1][0] == 1.0f)",
-                    (*knots)[2 * knotCount - 2]) )
+                    knots[knotCount - 1][0]) )
     {
         __debugbreak();
     }
     for ( knotIndex = 1; knotIndex < knotCount; ++knotIndex )
     {
-        if ( (*knots)[2 * knotIndex] >= fraction )
+        if ( knots[knotIndex][0] >= fraction )
         {
-            adjustedFrac = (float)(fraction - (float)(*knots)[2 * knotIndex - 2])
-                                     / (float)((float)(*knots)[2 * knotIndex] - (float)(*knots)[2 * knotIndex - 2]);
+            adjustedFrac = (float)(fraction - (float)knots[knotIndex - 1][0])
+                                     / (float)((float)knots[knotIndex][0] - (float)knots[knotIndex - 1][0]);
             if ( (adjustedFrac < 0.0 || adjustedFrac > 1.0)
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
@@ -389,30 +391,30 @@ double __cdecl GraphGetValueFromFraction(int knotCount, const float (*knots)[2],
             {
                 __debugbreak();
             }
-            if ( ((*knots)[2 * knotIndex - 1] < 0.0 || (*knots)[2 * knotIndex - 1] > 1.0)
+            if ( (knots[knotIndex - 1][1] < 0.0 || knots[knotIndex - 1][1] > 1.0)
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
                             479,
                             0,
                             "%s\n\t(knots[knotIndex - 1][1]) = %g",
                             "(knots[knotIndex - 1][1] >= 0.0f && knots[knotIndex - 1][1] <= 1.0f)",
-                            (*knots)[2 * knotIndex - 1]) )
+                            knots[knotIndex - 1][1]) )
             {
                 __debugbreak();
             }
-            if ( ((*knots)[2 * knotIndex + 1] < 0.0 || (*knots)[2 * knotIndex + 1] > 1.0)
+            if ( (knots[knotIndex][1] < 0.0 || knots[knotIndex][1] > 1.0)
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
                             480,
                             0,
                             "%s\n\t(knots[knotIndex][1]) = %g",
                             "(knots[knotIndex][1] >= 0.0f && knots[knotIndex][1] <= 1.0f)",
-                            (*knots)[2 * knotIndex + 1]) )
+                            knots[knotIndex][1]) )
             {
                 __debugbreak();
             }
-            result = (float)((float)((float)(*knots)[2 * knotIndex + 1] - (float)(*knots)[2 * knotIndex - 1]) * adjustedFrac)
-                         + (float)(*knots)[2 * knotIndex - 1];
+            result = (float)((float)((float)knots[knotIndex][1] - (float)knots[knotIndex - 1][1]) * adjustedFrac)
+                         + (float)knots[knotIndex - 1][1];
             break;
         }
     }
@@ -434,12 +436,12 @@ double __cdecl Q_acos(float c)
 {
     float v2; // [esp+0h] [ebp-8h]
 
-    v2 = acos(c);
-    if (v2 > 3.141592741012573)
+    if (c >= 1.0f)
+        return 0.0;
+    if (!(c > -1.0f))
         return 3.1415927f;
-    if (v2 >= -3.141592741012573)
-        return v2;
-    return 3.1415927f;
+    v2 = acos(c);
+    return v2;
 }
 
 char __cdecl ClampChar(int i)
@@ -845,6 +847,8 @@ double __cdecl PointToLineDistSq(const float *point, const float *start, const f
     segDot = (float)((float)(seg * seg) + (float)(seg_4 * seg_4)) + (float)(seg_8 * seg_8);
 
     iassert(segDot);
+    if (segDot == 0.0f)
+        return ptToLine * ptToLine + ptToLine_4 * ptToLine_4 + ptToLine_8 * ptToLine_8;
 
     ptToLineDot = (float)((float)(ptToLine * seg) + (float)(ptToLine_4 * seg_4)) + (float)(ptToLine_8 * seg_8);
     return     (float)((float)(-(ptToLineDot / segDot) * seg_8) + ptToLine_8)
@@ -895,7 +899,7 @@ int __cdecl BoxInPlanes(const float (*planes)[4], unsigned int numPlanes, const 
 
     for ( planeIndex = 0; planeIndex < numPlanes; ++planeIndex )
     {
-        plane = &(*planes)[4 * planeIndex];
+        plane = planes[planeIndex];
         if ( (float)((float)((float)((float)(*plane * *mins) + (float)(plane[1] * mins[1])) + (float)(plane[2] * mins[2]))
                              + plane[3]) < 0.0 )
             v12 = 1.0f;
@@ -949,10 +953,10 @@ int __cdecl SphereInPlanes(const float (*planes)[4], unsigned int numPlanes, con
 
     for ( planeIndex = 0; planeIndex < numPlanes; ++planeIndex )
     {
-        if ( (float)((float)((float)((float)((float)((float)(*planes)[4 * planeIndex] * *center)
-                                                                             + (float)((float)(*planes)[4 * planeIndex + 1] * center[1]))
-                                                             + (float)((float)(*planes)[4 * planeIndex + 2] * center[2]))
-                                             + (float)(*planes)[4 * planeIndex + 3])
+        if ( (float)((float)((float)((float)((float)((float)planes[planeIndex][0] * *center)
+                                                                             + (float)((float)planes[planeIndex][1] * center[1]))
+                                                             + (float)((float)planes[planeIndex][2] * center[2]))
+                                             + (float)planes[planeIndex][3])
                              - radius) > 0.0 )
             return 0;
     }
@@ -963,57 +967,61 @@ void __cdecl MatrixIdentity33(float (*out)[3])
 {
     if ( !out && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp", 1227, 0, "%s", "out") )
         __debugbreak();
+    if ( !out )
+        return;
     (*out)[0] = 0.0;
     (*out)[1] = 0.0;
     (*out)[2] = 0.0;
-    (*out)[3] = 0.0;
-    (*out)[4] = 0.0;
-    (*out)[5] = 0.0;
-    (*out)[6] = 0.0;
-    (*out)[7] = 0.0;
-    (*out)[8] = 0.0;
+    out[1][0] = 0.0;
+    out[1][1] = 0.0;
+    out[1][2] = 0.0;
+    out[2][0] = 0.0;
+    out[2][1] = 0.0;
+    out[2][2] = 0.0;
     (*out)[0] = 1.0f;
-    (*out)[4] = 1.0f;
-    (*out)[8] = 1.0f;
+    out[1][1] = 1.0f;
+    out[2][2] = 1.0f;
 }
 
 void __cdecl MatrixIdentity44(float (*out)[4])
 {
     if ( !out && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp", 1236, 0, "%s", "out") )
         __debugbreak();
+    if ( !out )
+        return;
     memcpy(out, identityMatrix44, 0x40u);
 }
 
 void __cdecl MatrixMultiply(const float (*in1)[3], const float (*in2)[3], float (*out)[3])
 {
-    (*out)[0] = (float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[6]);
-    (*out)[1] = (float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[7]);
-    (*out)[2] = (float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[8]);
-    (*out)[3] = (float)((float)((float)(*in1)[3] * (*in2)[0]) + (float)((float)(*in1)[4] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[6]);
-    (*out)[4] = (float)((float)((float)(*in1)[3] * (float)(*in2)[1]) + (float)((float)(*in1)[4] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[7]);
-    (*out)[5] = (float)((float)((float)(*in1)[3] * (float)(*in2)[2]) + (float)((float)(*in1)[4] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[8]);
-    (*out)[6] = (float)((float)((float)(*in1)[6] * (*in2)[0]) + (float)((float)(*in1)[7] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[6]);
-    (*out)[7] = (float)((float)((float)(*in1)[6] * (float)(*in2)[1]) + (float)((float)(*in1)[7] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[7]);
-    (*out)[8] = (float)((float)((float)(*in1)[6] * (float)(*in2)[2]) + (float)((float)(*in1)[7] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[8]);
+    (*out)[0] = (float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)in2[1][0]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][0]);
+    (*out)[1] = (float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)in2[1][1]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][1]);
+    (*out)[2] = (float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)in2[1][2]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][2]);
+    out[1][0] = (float)((float)((float)in1[1][0] * (*in2)[0]) + (float)((float)in1[1][1] * (float)in2[1][0]))
+                        + (float)((float)in1[1][2] * (float)in2[2][0]);
+    out[1][1] = (float)((float)((float)in1[1][0] * (float)(*in2)[1]) + (float)((float)in1[1][1] * (float)in2[1][1]))
+                        + (float)((float)in1[1][2] * (float)in2[2][1]);
+    out[1][2] = (float)((float)((float)in1[1][0] * (float)(*in2)[2]) + (float)((float)in1[1][1] * (float)in2[1][2]))
+                        + (float)((float)in1[1][2] * (float)in2[2][2]);
+    out[2][0] = (float)((float)((float)in1[2][0] * (*in2)[0]) + (float)((float)in1[2][1] * (float)in2[1][0]))
+                        + (float)((float)in1[2][2] * (float)in2[2][0]);
+    out[2][1] = (float)((float)((float)in1[2][0] * (float)(*in2)[1]) + (float)((float)in1[2][1] * (float)in2[1][1]))
+                        + (float)((float)in1[2][2] * (float)in2[2][1]);
+    out[2][2] = (float)((float)((float)in1[2][0] * (float)(*in2)[2]) + (float)((float)in1[2][1] * (float)in2[1][2]))
+                        + (float)((float)in1[2][2] * (float)in2[2][2]);
 }
 
 void __cdecl MatrixVecMultiply(const float (*mulMat)[3], const float *mulVec, float *solution)
 {
     *solution = (float)((float)((*mulMat)[0] * *mulVec) + (float)((float)(*mulMat)[1] * mulVec[1]))
                         + (float)((float)(*mulMat)[2] * mulVec[2]);
-    solution[1] = (float)((float)((float)(*mulMat)[3] * *mulVec) + (float)((float)(*mulMat)[4] * mulVec[1]))
-                            + (float)((float)(*mulMat)[5] * mulVec[2]);
-    solution[2] = (float)((float)((float)(*mulMat)[6] * *mulVec) + (float)((float)(*mulMat)[7] * mulVec[1]))
-                            + (float)((float)(*mulMat)[8] * mulVec[2]);
+    solution[1] = (float)((float)((float)mulMat[1][0] * *mulVec) + (float)((float)mulMat[1][1] * mulVec[1]))
+                            + (float)((float)mulMat[1][2] * mulVec[2]);
+    solution[2] = (float)((float)((float)mulMat[2][0] * *mulVec) + (float)((float)mulMat[2][1] * mulVec[1]))
+                            + (float)((float)mulMat[2][2] * mulVec[2]);
 }
 
 void __cdecl MatrixVecMultiply(const float (*mulMat)[4], const float *mulVec, float *solution)
@@ -1021,15 +1029,15 @@ void __cdecl MatrixVecMultiply(const float (*mulMat)[4], const float *mulVec, fl
     *solution = (float)((float)((float)((*mulMat)[0] * *mulVec) + (float)((float)(*mulMat)[1] * mulVec[1]))
                                         + (float)((float)(*mulMat)[2] * mulVec[2]))
                         + (float)((float)(*mulMat)[3] * mulVec[3]);
-    solution[1] = (float)((float)((float)((float)(*mulMat)[4] * *mulVec) + (float)((float)(*mulMat)[5] * mulVec[1]))
-                                            + (float)((float)(*mulMat)[6] * mulVec[2]))
-                            + (float)((float)(*mulMat)[7] * mulVec[3]);
-    solution[2] = (float)((float)((float)((float)(*mulMat)[8] * *mulVec) + (float)((float)(*mulMat)[9] * mulVec[1]))
-                                            + (float)((float)(*mulMat)[10] * mulVec[2]))
-                            + (float)((float)(*mulMat)[11] * mulVec[3]);
-    solution[3] = (float)((float)((float)((float)(*mulMat)[12] * *mulVec) + (float)((float)(*mulMat)[13] * mulVec[1]))
-                                            + (float)((float)(*mulMat)[14] * mulVec[2]))
-                            + (float)((float)(*mulMat)[15] * mulVec[3]);
+    solution[1] = (float)((float)((float)((float)mulMat[1][0] * *mulVec) + (float)((float)mulMat[1][1] * mulVec[1]))
+                                            + (float)((float)mulMat[1][2] * mulVec[2]))
+                            + (float)((float)mulMat[1][3] * mulVec[3]);
+    solution[2] = (float)((float)((float)((float)mulMat[2][0] * *mulVec) + (float)((float)mulMat[2][1] * mulVec[1]))
+                                            + (float)((float)mulMat[2][2] * mulVec[2]))
+                            + (float)((float)mulMat[2][3] * mulVec[3]);
+    solution[3] = (float)((float)((float)((float)mulMat[3][0] * *mulVec) + (float)((float)mulMat[3][1] * mulVec[1]))
+                                            + (float)((float)mulMat[3][2] * mulVec[2]))
+                            + (float)((float)mulMat[3][3] * mulVec[3]);
 }
 
 void __cdecl MatrixVecMultiplyProject(const float (*mulMat)[4], const float *mulVec, float *solution)
@@ -1059,31 +1067,31 @@ void __cdecl MatrixMultiplyEquals(const float (*in)[3], float (*out)[3])
     float temp_16; // [esp+18h] [ebp-8h]
     float temp_20; // [esp+1Ch] [ebp-4h]
 
-    temp_0 = (float)((float)((*in)[0] * (*out)[0]) + (float)((float)(*in)[1] * (*out)[3]))
-                                    + (float)((float)(*in)[2] * (*out)[6]);
-    temp_4 = (float)((float)((*in)[0] * (*out)[1]) + (float)((float)(*in)[1] * (*out)[4]))
-                                                + (float)((float)(*in)[2] * (*out)[7]);
-    temp_8 = (float)((float)((*in)[0] * (*out)[2]) + (float)((float)(*in)[1] * (*out)[5]))
-                 + (float)((float)(*in)[2] * (*out)[8]);
-    temp_12 = (float)((float)((float)(*in)[3] * (*out)[0]) + (float)((float)(*in)[4] * (*out)[3]))
-                    + (float)((float)(*in)[5] * (*out)[6]);
-    temp_16 = (float)((float)((float)(*in)[3] * (*out)[1]) + (float)((float)(*in)[4] * (*out)[4]))
-                    + (float)((float)(*in)[5] * (*out)[7]);
-    temp_20 = (float)((float)((float)(*in)[3] * (*out)[2]) + (float)((float)(*in)[4] * (*out)[5]))
-                    + (float)((float)(*in)[5] * (*out)[8]);
-    (*out)[6] = (float)((float)((float)(*in)[6] * (*out)[0]) + (float)((float)(*in)[7] * (*out)[3]))
-                        + (float)((float)(*in)[8] * (*out)[6]);
-    (*out)[7] = (float)((float)((float)(*in)[6] * (*out)[1]) + (float)((float)(*in)[7] * (*out)[4]))
-                        + (float)((float)(*in)[8] * (*out)[7]);
-    (*out)[8] = (float)((float)((float)(*in)[6] * (*out)[2]) + (float)((float)(*in)[7] * (*out)[5]))
-                        + (float)((float)(*in)[8] * (*out)[8]);
+    temp_0 = (float)((float)((*in)[0] * (*out)[0]) + (float)((float)(*in)[1] * out[1][0]))
+                                    + (float)((float)(*in)[2] * out[2][0]);
+    temp_4 = (float)((float)((*in)[0] * (*out)[1]) + (float)((float)(*in)[1] * out[1][1]))
+                                                + (float)((float)(*in)[2] * out[2][1]);
+    temp_8 = (float)((float)((*in)[0] * (*out)[2]) + (float)((float)(*in)[1] * out[1][2]))
+                 + (float)((float)(*in)[2] * out[2][2]);
+    temp_12 = (float)((float)((float)in[1][0] * (*out)[0]) + (float)((float)in[1][1] * out[1][0]))
+                    + (float)((float)in[1][2] * out[2][0]);
+    temp_16 = (float)((float)((float)in[1][0] * (*out)[1]) + (float)((float)in[1][1] * out[1][1]))
+                    + (float)((float)in[1][2] * out[2][1]);
+    temp_20 = (float)((float)((float)in[1][0] * (*out)[2]) + (float)((float)in[1][1] * out[1][2]))
+                    + (float)((float)in[1][2] * out[2][2]);
+    out[2][0] = (float)((float)((float)in[2][0] * (*out)[0]) + (float)((float)in[2][1] * out[1][0]))
+                        + (float)((float)in[2][2] * out[2][0]);
+    out[2][1] = (float)((float)((float)in[2][0] * (*out)[1]) + (float)((float)in[2][1] * out[1][1]))
+                        + (float)((float)in[2][2] * out[2][1]);
+    out[2][2] = (float)((float)((float)in[2][0] * (*out)[2]) + (float)((float)in[2][1] * out[1][2]))
+                        + (float)((float)in[2][2] * out[2][2]);
     //*(_QWORD *)&(*out)[0] = temp;
     (*out)[0] = temp_0;
     (*out)[1] = temp_4;
     (*out)[2] = temp_8;
-    (*out)[3] = temp_12;
-    (*out)[4] = temp_16;
-    (*out)[5] = temp_20;
+    out[1][0] = temp_12;
+    out[1][1] = temp_16;
+    out[1][2] = temp_20;
 }
 
 void __cdecl MatrixMultiply43(const float (*in1)[3], const float (*in2)[3], float (*out)[3])
@@ -1098,35 +1106,35 @@ void __cdecl MatrixMultiply43(const float (*in1)[3], const float (*in2)[3], floa
     {
         __debugbreak();
     }
-    (*out)[0] = (float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[6]);
-    (*out)[3] = (float)((float)((float)(*in1)[3] * (*in2)[0]) + (float)((float)(*in1)[4] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[6]);
-    (*out)[6] = (float)((float)((float)(*in1)[6] * (*in2)[0]) + (float)((float)(*in1)[7] * (float)(*in2)[3]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[6]);
-    (*out)[1] = (float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[7]);
-    (*out)[4] = (float)((float)((float)(*in1)[3] * (float)(*in2)[1]) + (float)((float)(*in1)[4] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[7]);
-    (*out)[7] = (float)((float)((float)(*in1)[6] * (float)(*in2)[1]) + (float)((float)(*in1)[7] * (float)(*in2)[4]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[7]);
-    (*out)[2] = (float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[2] * (float)(*in2)[8]);
-    (*out)[5] = (float)((float)((float)(*in1)[3] * (float)(*in2)[2]) + (float)((float)(*in1)[4] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[5] * (float)(*in2)[8]);
-    (*out)[8] = (float)((float)((float)(*in1)[6] * (float)(*in2)[2]) + (float)((float)(*in1)[7] * (float)(*in2)[5]))
-                        + (float)((float)(*in1)[8] * (float)(*in2)[8]);
-    (*out)[9] = (float)((float)((float)((float)(*in1)[9] * (*in2)[0]) + (float)((float)(*in1)[10] * (float)(*in2)[3]))
-                                        + (float)((float)(*in1)[11] * (float)(*in2)[6]))
-                        + (float)(*in2)[9];
-    (*out)[10] = (float)((float)((float)((float)(*in1)[9] * (float)(*in2)[1])
-                                                         + (float)((float)(*in1)[10] * (float)(*in2)[4]))
-                                         + (float)((float)(*in1)[11] * (float)(*in2)[7]))
-                         + (float)(*in2)[10];
-    (*out)[11] = (float)((float)((float)((float)(*in1)[9] * (float)(*in2)[2])
-                                                         + (float)((float)(*in1)[10] * (float)(*in2)[5]))
-                                         + (float)((float)(*in1)[11] * (float)(*in2)[8]))
-                         + (float)(*in2)[11];
+    (*out)[0] = (float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)in2[1][0]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][0]);
+    out[1][0] = (float)((float)((float)in1[1][0] * (*in2)[0]) + (float)((float)in1[1][1] * (float)in2[1][0]))
+                        + (float)((float)in1[1][2] * (float)in2[2][0]);
+    out[2][0] = (float)((float)((float)in1[2][0] * (*in2)[0]) + (float)((float)in1[2][1] * (float)in2[1][0]))
+                        + (float)((float)in1[2][2] * (float)in2[2][0]);
+    (*out)[1] = (float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)in2[1][1]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][1]);
+    out[1][1] = (float)((float)((float)in1[1][0] * (float)(*in2)[1]) + (float)((float)in1[1][1] * (float)in2[1][1]))
+                        + (float)((float)in1[1][2] * (float)in2[2][1]);
+    out[2][1] = (float)((float)((float)in1[2][0] * (float)(*in2)[1]) + (float)((float)in1[2][1] * (float)in2[1][1]))
+                        + (float)((float)in1[2][2] * (float)in2[2][1]);
+    (*out)[2] = (float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)in2[1][2]))
+                        + (float)((float)(*in1)[2] * (float)in2[2][2]);
+    out[1][2] = (float)((float)((float)in1[1][0] * (float)(*in2)[2]) + (float)((float)in1[1][1] * (float)in2[1][2]))
+                        + (float)((float)in1[1][2] * (float)in2[2][2]);
+    out[2][2] = (float)((float)((float)in1[2][0] * (float)(*in2)[2]) + (float)((float)in1[2][1] * (float)in2[1][2]))
+                        + (float)((float)in1[2][2] * (float)in2[2][2]);
+    out[3][0] = (float)((float)((float)((float)in1[3][0] * (*in2)[0]) + (float)((float)in1[3][1] * (float)in2[1][0]))
+                                        + (float)((float)in1[3][2] * (float)in2[2][0]))
+                        + (float)in2[3][0];
+    out[3][1] = (float)((float)((float)((float)in1[3][0] * (float)(*in2)[1])
+                                                         + (float)((float)in1[3][1] * (float)in2[1][1]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][1]))
+                         + (float)in2[3][1];
+    out[3][2] = (float)((float)((float)((float)in1[3][0] * (float)(*in2)[2])
+                                                         + (float)((float)in1[3][1] * (float)in2[1][2]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][2]))
+                         + (float)in2[3][2];
 }
 
 void __cdecl MatrixMultiply44(const float (*in1)[4], const float (*in2)[4], float (*out)[4])
@@ -1141,59 +1149,59 @@ void __cdecl MatrixMultiply44(const float (*in1)[4], const float (*in2)[4], floa
     {
         __debugbreak();
     }
-    (*out)[0] = (float)((float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)(*in2)[4]))
-                                        + (float)((float)(*in1)[2] * (float)(*in2)[8]))
-                        + (float)((float)(*in1)[3] * (float)(*in2)[12]);
-    (*out)[1] = (float)((float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)(*in2)[5]))
-                                        + (float)((float)(*in1)[2] * (float)(*in2)[9]))
-                        + (float)((float)(*in1)[3] * (float)(*in2)[13]);
-    (*out)[2] = (float)((float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)(*in2)[6]))
-                                        + (float)((float)(*in1)[2] * (float)(*in2)[10]))
-                        + (float)((float)(*in1)[3] * (float)(*in2)[14]);
-    (*out)[3] = (float)((float)((float)((*in1)[0] * (float)(*in2)[3]) + (float)((float)(*in1)[1] * (float)(*in2)[7]))
-                                        + (float)((float)(*in1)[2] * (float)(*in2)[11]))
-                        + (float)((float)(*in1)[3] * (float)(*in2)[15]);
-    (*out)[4] = (float)((float)((float)((float)(*in1)[4] * (*in2)[0]) + (float)((float)(*in1)[5] * (float)(*in2)[4]))
-                                        + (float)((float)(*in1)[6] * (float)(*in2)[8]))
-                        + (float)((float)(*in1)[7] * (float)(*in2)[12]);
-    (*out)[5] = (float)((float)((float)((float)(*in1)[4] * (float)(*in2)[1]) + (float)((float)(*in1)[5] * (float)(*in2)[5]))
-                                        + (float)((float)(*in1)[6] * (float)(*in2)[9]))
-                        + (float)((float)(*in1)[7] * (float)(*in2)[13]);
-    (*out)[6] = (float)((float)((float)((float)(*in1)[4] * (float)(*in2)[2]) + (float)((float)(*in1)[5] * (float)(*in2)[6]))
-                                        + (float)((float)(*in1)[6] * (float)(*in2)[10]))
-                        + (float)((float)(*in1)[7] * (float)(*in2)[14]);
-    (*out)[7] = (float)((float)((float)((float)(*in1)[4] * (float)(*in2)[3]) + (float)((float)(*in1)[5] * (float)(*in2)[7]))
-                                        + (float)((float)(*in1)[6] * (float)(*in2)[11]))
-                        + (float)((float)(*in1)[7] * (float)(*in2)[15]);
-    (*out)[8] = (float)((float)((float)((float)(*in1)[8] * (*in2)[0]) + (float)((float)(*in1)[9] * (float)(*in2)[4]))
-                                        + (float)((float)(*in1)[10] * (float)(*in2)[8]))
-                        + (float)((float)(*in1)[11] * (float)(*in2)[12]);
-    (*out)[9] = (float)((float)((float)((float)(*in1)[8] * (float)(*in2)[1]) + (float)((float)(*in1)[9] * (float)(*in2)[5]))
-                                        + (float)((float)(*in1)[10] * (float)(*in2)[9]))
-                        + (float)((float)(*in1)[11] * (float)(*in2)[13]);
-    (*out)[10] = (float)((float)((float)((float)(*in1)[8] * (float)(*in2)[2])
-                                                         + (float)((float)(*in1)[9] * (float)(*in2)[6]))
-                                         + (float)((float)(*in1)[10] * (float)(*in2)[10]))
-                         + (float)((float)(*in1)[11] * (float)(*in2)[14]);
-    (*out)[11] = (float)((float)((float)((float)(*in1)[8] * (float)(*in2)[3])
-                                                         + (float)((float)(*in1)[9] * (float)(*in2)[7]))
-                                         + (float)((float)(*in1)[10] * (float)(*in2)[11]))
-                         + (float)((float)(*in1)[11] * (float)(*in2)[15]);
-    (*out)[12] = (float)((float)((float)((float)(*in1)[12] * (*in2)[0]) + (float)((float)(*in1)[13] * (float)(*in2)[4]))
-                                         + (float)((float)(*in1)[14] * (float)(*in2)[8]))
-                         + (float)((float)(*in1)[15] * (float)(*in2)[12]);
-    (*out)[13] = (float)((float)((float)((float)(*in1)[12] * (float)(*in2)[1])
-                                                         + (float)((float)(*in1)[13] * (float)(*in2)[5]))
-                                         + (float)((float)(*in1)[14] * (float)(*in2)[9]))
-                         + (float)((float)(*in1)[15] * (float)(*in2)[13]);
-    (*out)[14] = (float)((float)((float)((float)(*in1)[12] * (float)(*in2)[2])
-                                                         + (float)((float)(*in1)[13] * (float)(*in2)[6]))
-                                         + (float)((float)(*in1)[14] * (float)(*in2)[10]))
-                         + (float)((float)(*in1)[15] * (float)(*in2)[14]);
-    (*out)[15] = (float)((float)((float)((float)(*in1)[12] * (float)(*in2)[3])
-                                                         + (float)((float)(*in1)[13] * (float)(*in2)[7]))
-                                         + (float)((float)(*in1)[14] * (float)(*in2)[11]))
-                         + (float)((float)(*in1)[15] * (float)(*in2)[15]);
+    (*out)[0] = (float)((float)((float)((*in1)[0] * (*in2)[0]) + (float)((float)(*in1)[1] * (float)in2[1][0]))
+                                        + (float)((float)(*in1)[2] * (float)in2[2][0]))
+                        + (float)((float)(*in1)[3] * (float)in2[3][0]);
+    (*out)[1] = (float)((float)((float)((*in1)[0] * (float)(*in2)[1]) + (float)((float)(*in1)[1] * (float)in2[1][1]))
+                                        + (float)((float)(*in1)[2] * (float)in2[2][1]))
+                        + (float)((float)(*in1)[3] * (float)in2[3][1]);
+    (*out)[2] = (float)((float)((float)((*in1)[0] * (float)(*in2)[2]) + (float)((float)(*in1)[1] * (float)in2[1][2]))
+                                        + (float)((float)(*in1)[2] * (float)in2[2][2]))
+                        + (float)((float)(*in1)[3] * (float)in2[3][2]);
+    (*out)[3] = (float)((float)((float)((*in1)[0] * (float)(*in2)[3]) + (float)((float)(*in1)[1] * (float)in2[1][3]))
+                                        + (float)((float)(*in1)[2] * (float)in2[2][3]))
+                        + (float)((float)(*in1)[3] * (float)in2[3][3]);
+    out[1][0] = (float)((float)((float)((float)in1[1][0] * (*in2)[0]) + (float)((float)in1[1][1] * (float)in2[1][0]))
+                                        + (float)((float)in1[1][2] * (float)in2[2][0]))
+                        + (float)((float)in1[1][3] * (float)in2[3][0]);
+    out[1][1] = (float)((float)((float)((float)in1[1][0] * (float)(*in2)[1]) + (float)((float)in1[1][1] * (float)in2[1][1]))
+                                        + (float)((float)in1[1][2] * (float)in2[2][1]))
+                        + (float)((float)in1[1][3] * (float)in2[3][1]);
+    out[1][2] = (float)((float)((float)((float)in1[1][0] * (float)(*in2)[2]) + (float)((float)in1[1][1] * (float)in2[1][2]))
+                                        + (float)((float)in1[1][2] * (float)in2[2][2]))
+                        + (float)((float)in1[1][3] * (float)in2[3][2]);
+    out[1][3] = (float)((float)((float)((float)in1[1][0] * (float)(*in2)[3]) + (float)((float)in1[1][1] * (float)in2[1][3]))
+                                        + (float)((float)in1[1][2] * (float)in2[2][3]))
+                        + (float)((float)in1[1][3] * (float)in2[3][3]);
+    out[2][0] = (float)((float)((float)((float)in1[2][0] * (*in2)[0]) + (float)((float)in1[2][1] * (float)in2[1][0]))
+                                        + (float)((float)in1[2][2] * (float)in2[2][0]))
+                        + (float)((float)in1[2][3] * (float)in2[3][0]);
+    out[2][1] = (float)((float)((float)((float)in1[2][0] * (float)(*in2)[1]) + (float)((float)in1[2][1] * (float)in2[1][1]))
+                                        + (float)((float)in1[2][2] * (float)in2[2][1]))
+                        + (float)((float)in1[2][3] * (float)in2[3][1]);
+    out[2][2] = (float)((float)((float)((float)in1[2][0] * (float)(*in2)[2])
+                                                         + (float)((float)in1[2][1] * (float)in2[1][2]))
+                                         + (float)((float)in1[2][2] * (float)in2[2][2]))
+                         + (float)((float)in1[2][3] * (float)in2[3][2]);
+    out[2][3] = (float)((float)((float)((float)in1[2][0] * (float)(*in2)[3])
+                                                         + (float)((float)in1[2][1] * (float)in2[1][3]))
+                                         + (float)((float)in1[2][2] * (float)in2[2][3]))
+                         + (float)((float)in1[2][3] * (float)in2[3][3]);
+    out[3][0] = (float)((float)((float)((float)in1[3][0] * (*in2)[0]) + (float)((float)in1[3][1] * (float)in2[1][0]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][0]))
+                         + (float)((float)in1[3][3] * (float)in2[3][0]);
+    out[3][1] = (float)((float)((float)((float)in1[3][0] * (float)(*in2)[1])
+                                                         + (float)((float)in1[3][1] * (float)in2[1][1]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][1]))
+                         + (float)((float)in1[3][3] * (float)in2[3][1]);
+    out[3][2] = (float)((float)((float)((float)in1[3][0] * (float)(*in2)[2])
+                                                         + (float)((float)in1[3][1] * (float)in2[1][2]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][2]))
+                         + (float)((float)in1[3][3] * (float)in2[3][2]);
+    out[3][3] = (float)((float)((float)((float)in1[3][0] * (float)(*in2)[3])
+                                                         + (float)((float)in1[3][1] * (float)in2[1][3]))
+                                         + (float)((float)in1[3][2] * (float)in2[2][3]))
+                         + (float)((float)in1[3][3] * (float)in2[3][3]);
 }
 
 void __cdecl MatrixTranspose(const float (*in)[3], float (*out)[3])
@@ -1204,14 +1212,14 @@ void __cdecl MatrixTranspose(const float (*in)[3], float (*out)[3])
         __debugbreak();
     }
     (*out)[0] = (*in)[0];
-    (*out)[1] = (*in)[3];
-    (*out)[2] = (*in)[6];
-    (*out)[3] = (*in)[1];
-    (*out)[4] = (*in)[4];
-    (*out)[5] = (*in)[7];
-    (*out)[6] = (*in)[2];
-    (*out)[7] = (*in)[5];
-    (*out)[8] = (*in)[8];
+    (*out)[1] = in[1][0];
+    (*out)[2] = in[2][0];
+    out[1][0] = (*in)[1];
+    out[1][1] = in[1][1];
+    out[1][2] = in[2][1];
+    out[2][0] = (*in)[2];
+    out[2][1] = in[1][2];
+    out[2][2] = in[2][2];
 }
 
 void __cdecl MatrixTranspose44(const mat4x4 &in, mat4x4 &out)
@@ -1242,23 +1250,23 @@ void __cdecl MatrixInverse(const float (*in)[3], float (*out)[3])
     float deta; // [esp+0h] [ebp-4h]
 
     iassert(in != out);
-    det = (float)((float)((float)((float)((float)(*in)[8] * (float)(*in)[4]) - (float)((float)(*in)[7] * (float)(*in)[5]))
+    det = (float)((float)((float)((float)((float)in[2][2] * (float)in[1][1]) - (float)((float)in[2][1] * (float)in[1][2]))
                                             * (*in)[0])
-                            - (float)((float)((float)((float)(*in)[8] * (float)(*in)[1]) - (float)((float)(*in)[7] * (float)(*in)[2]))
-                                            * (float)(*in)[3]))
-            + (float)((float)((float)((float)(*in)[5] * (float)(*in)[1]) - (float)((float)(*in)[4] * (float)(*in)[2]))
-                            * (float)(*in)[6]);
+                            - (float)((float)((float)((float)in[2][2] * (float)(*in)[1]) - (float)((float)in[2][1] * (float)(*in)[2]))
+                                            * (float)in[1][0]))
+            + (float)((float)((float)((float)in[1][2] * (float)(*in)[1]) - (float)((float)in[1][1] * (float)(*in)[2]))
+                            * (float)in[2][0]);
     iassert(det);
     deta = 1.0 / det;
-    (*out)[0] = (float)((float)((float)(*in)[8] * (float)(*in)[4]) - (float)((float)(*in)[7] * (float)(*in)[5])) * deta;
-    (*out)[1] = -((float)((float)(*in)[8] * (float)(*in)[1]) - (float)((float)(*in)[7] * (float)(*in)[2])) * deta;
-    (*out)[2] = (float)((float)((float)(*in)[5] * (float)(*in)[1]) - (float)((float)(*in)[4] * (float)(*in)[2])) * deta;
-    (*out)[3] = -((float)((float)(*in)[8] * (float)(*in)[3]) - (float)((float)(*in)[6] * (float)(*in)[5])) * deta;
-    (*out)[4] = (float)((float)((float)(*in)[8] * (*in)[0]) - (float)((float)(*in)[6] * (float)(*in)[2])) * deta;
-    (*out)[5] = -((float)((float)(*in)[5] * (*in)[0]) - (float)((float)(*in)[3] * (float)(*in)[2])) * deta;
-    (*out)[6] = (float)((float)((float)(*in)[7] * (float)(*in)[3]) - (float)((float)(*in)[6] * (float)(*in)[4])) * deta;
-    (*out)[7] = -((float)((float)(*in)[7] * (*in)[0]) - (float)((float)(*in)[6] * (float)(*in)[1])) * deta;
-    (*out)[8] = (float)((float)((float)(*in)[4] * (*in)[0]) - (float)((float)(*in)[3] * (float)(*in)[1])) * deta;
+    (*out)[0] = (float)((float)((float)in[2][2] * (float)in[1][1]) - (float)((float)in[2][1] * (float)in[1][2])) * deta;
+    (*out)[1] = -((float)((float)in[2][2] * (float)(*in)[1]) - (float)((float)in[2][1] * (float)(*in)[2])) * deta;
+    (*out)[2] = (float)((float)((float)in[1][2] * (float)(*in)[1]) - (float)((float)in[1][1] * (float)(*in)[2])) * deta;
+    out[1][0] = -((float)((float)in[2][2] * (float)in[1][0]) - (float)((float)in[2][0] * (float)in[1][2])) * deta;
+    out[1][1] = (float)((float)((float)in[2][2] * (*in)[0]) - (float)((float)in[2][0] * (float)(*in)[2])) * deta;
+    out[1][2] = -((float)((float)in[1][2] * (*in)[0]) - (float)((float)in[1][0] * (float)(*in)[2])) * deta;
+    out[2][0] = (float)((float)((float)in[2][1] * (float)in[1][0]) - (float)((float)in[2][0] * (float)in[1][1])) * deta;
+    out[2][1] = -((float)((float)in[2][1] * (*in)[0]) - (float)((float)in[2][0] * (float)(*in)[1])) * deta;
+    out[2][2] = (float)((float)((float)in[1][1] * (*in)[0]) - (float)((float)in[1][0] * (float)(*in)[1])) * deta;
 }
 
 void __cdecl MatrixInverseOrthogonal43(const float (*in)[3], float (*out)[3])
@@ -1266,10 +1274,10 @@ void __cdecl MatrixInverseOrthogonal43(const float (*in)[3], float (*out)[3])
     float origin[3]; // [esp+4h] [ebp-Ch] BYREF
 
     MatrixTranspose(in, out);
-    origin[0] = 0.0 - (float)(*in)[9];
-    origin[1] = 0.0 - (float)(*in)[10];
-    origin[2] = 0.0 - (float)(*in)[11];
-    MatrixTransformVector(origin, out, &(*out)[9]);
+    origin[0] = 0.0 - (float)in[3][0];
+    origin[1] = 0.0 - (float)in[3][1];
+    origin[2] = 0.0 - (float)in[3][2];
+    MatrixTransformVector(origin, out, &out[3][0]);
 }
 
 void __cdecl MatrixInverse44(const mat4x4 &mat, mat4x4 &dst)
@@ -1351,7 +1359,7 @@ void __cdecl MatrixInverse44(const mat4x4 &mat, mat4x4 &dst)
 
         det = 1.0 / det;
         for (i = 0; i < 16; ++i)
-                (dst)[0][i] = (dst)[0][i] * det;
+                dst[i >> 2][i & 3] = dst[i >> 2][i & 3] * det;
 }
 
 void __cdecl MatrixTransformVector44(const float *vec, const float (*mat)[4], float *out)
@@ -1361,18 +1369,18 @@ void __cdecl MatrixTransformVector44(const float *vec, const float (*mat)[4], fl
     {
         __debugbreak();
     }
-    *out = (float)((float)((float)(*vec * (*mat)[0]) + (float)(vec[1] * (float)(*mat)[4]))
-                             + (float)(vec[2] * (float)(*mat)[8]))
-             + (float)(vec[3] * (float)(*mat)[12]);
-    out[1] = (float)((float)((float)(*vec * (float)(*mat)[1]) + (float)(vec[1] * (float)(*mat)[5]))
-                                 + (float)(vec[2] * (float)(*mat)[9]))
-                 + (float)(vec[3] * (float)(*mat)[13]);
-    out[2] = (float)((float)((float)(*vec * (float)(*mat)[2]) + (float)(vec[1] * (float)(*mat)[6]))
-                                 + (float)(vec[2] * (float)(*mat)[10]))
-                 + (float)(vec[3] * (float)(*mat)[14]);
-    out[3] = (float)((float)((float)(*vec * (float)(*mat)[3]) + (float)(vec[1] * (float)(*mat)[7]))
-                                 + (float)(vec[2] * (float)(*mat)[11]))
-                 + (float)(vec[3] * (float)(*mat)[15]);
+    *out = (float)((float)((float)(*vec * (*mat)[0]) + (float)(vec[1] * (float)mat[1][0]))
+                             + (float)(vec[2] * (float)mat[2][0]))
+             + (float)(vec[3] * (float)mat[3][0]);
+    out[1] = (float)((float)((float)(*vec * (float)(*mat)[1]) + (float)(vec[1] * (float)mat[1][1]))
+                                 + (float)(vec[2] * (float)mat[2][1]))
+                 + (float)(vec[3] * (float)mat[3][1]);
+    out[2] = (float)((float)((float)(*vec * (float)(*mat)[2]) + (float)(vec[1] * (float)mat[1][2]))
+                                 + (float)(vec[2] * (float)mat[2][2]))
+                 + (float)(vec[3] * (float)mat[3][2]);
+    out[3] = (float)((float)((float)(*vec * (float)(*mat)[3]) + (float)(vec[1] * (float)mat[1][3]))
+                                 + (float)(vec[2] * (float)mat[2][3]))
+                 + (float)(vec[3] * (float)mat[3][3]);
 }
 
 void __cdecl MatrixTransformVector43(const float *in1, const float (*in2)[3], float *out)
@@ -1382,15 +1390,15 @@ void __cdecl MatrixTransformVector43(const float *in1, const float (*in2)[3], fl
     {
         __debugbreak();
     }
-    *out = (float)((float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)(*in2)[3]))
-                             + (float)(in1[2] * (float)(*in2)[6]))
-             + (float)(*in2)[9];
-    out[1] = (float)((float)((float)(*in1 * (float)(*in2)[1]) + (float)(in1[1] * (float)(*in2)[4]))
-                                 + (float)(in1[2] * (float)(*in2)[7]))
-                 + (float)(*in2)[10];
-    out[2] = (float)((float)((float)(*in1 * (float)(*in2)[2]) + (float)(in1[1] * (float)(*in2)[5]))
-                                 + (float)(in1[2] * (float)(*in2)[8]))
-                 + (float)(*in2)[11];
+    *out = (float)((float)((float)(*in1 * (*in2)[0]) + (float)(in1[1] * (float)in2[1][0]))
+                             + (float)(in1[2] * (float)in2[2][0]))
+             + (float)in2[3][0];
+    out[1] = (float)((float)((float)(*in1 * (float)(*in2)[1]) + (float)(in1[1] * (float)in2[1][1]))
+                                 + (float)(in1[2] * (float)in2[2][1]))
+                 + (float)in2[3][1];
+    out[2] = (float)((float)((float)(*in1 * (float)(*in2)[2]) + (float)(in1[1] * (float)in2[1][2]))
+                                 + (float)(in1[2] * (float)in2[2][2]))
+                 + (float)in2[3][2];
 }
 
 void __cdecl MatrixTransposeTransformVector43(const float *in1, const float (*in2)[3], float *out)
@@ -1404,14 +1412,14 @@ void __cdecl MatrixTransposeTransformVector43(const float *in1, const float (*in
     {
         __debugbreak();
     }
-    temp = *in1 - (float)(*in2)[9];
-    temp_4 = in1[1] - (float)(*in2)[10];
-    temp_8 = in1[2] - (float)(*in2)[11];
+    temp = *in1 - (float)in2[3][0];
+    temp_4 = in1[1] - (float)in2[3][1];
+    temp_8 = in1[2] - (float)in2[3][2];
     *out = (float)((float)((*in2)[0] * temp) + (float)((float)(*in2)[1] * temp_4)) + (float)((float)(*in2)[2] * temp_8);
-    out[1] = (float)((float)((float)(*in2)[3] * temp) + (float)((float)(*in2)[4] * temp_4))
-                 + (float)((float)(*in2)[5] * temp_8);
-    out[2] = (float)((float)((float)(*in2)[6] * temp) + (float)((float)(*in2)[7] * temp_4))
-                 + (float)((float)(*in2)[8] * temp_8);
+    out[1] = (float)((float)((float)in2[1][0] * temp) + (float)((float)in2[1][1] * temp_4))
+                 + (float)((float)in2[1][2] * temp_8);
+    out[2] = (float)((float)((float)in2[2][0] * temp) + (float)((float)in2[2][1] * temp_4))
+                 + (float)((float)in2[2][2] * temp_8);
 }
 
 void __cdecl MatrixTransformVector43Equals(float *out, const float *in)
@@ -1484,12 +1492,12 @@ void __cdecl UnitQuatToAxis(const float *quat, float (*axis)[3])
     (*axis)[0] = 1.0 - (float)(yy + zz);
     (*axis)[1] = xy + zw;
     (*axis)[2] = xz - yw;
-    (*axis)[3] = xy - zw;
-    (*axis)[4] = 1.0 - (float)(xx + zz);
-    (*axis)[5] = yz + xw;
-    (*axis)[6] = xz + yw;
-    (*axis)[7] = yz - xw;
-    (*axis)[8] = 1.0 - (float)(xx + yy);
+    axis[1][0] = xy - zw;
+    axis[1][1] = 1.0 - (float)(xx + zz);
+    axis[1][2] = yz + xw;
+    axis[2][0] = xz + yw;
+    axis[2][1] = yz - xw;
+    axis[2][2] = 1.0 - (float)(xx + yy);
 }
 
 void __cdecl UnitQuatToForward(const float *quat, float *forward)
@@ -1564,7 +1572,7 @@ void __cdecl QuatSlerp(const float *from, const float *to, float frac, float *re
     {
         v10 = acos(dot);
         v9 = sin(v10);
-        v8 = 1.0 - v10 * frac;
+        v8 = (1.0 - frac) * v10;
         v7 = sin(v8);
         scaleFrom = v7 / v9;
         v6 = v10 * frac;
@@ -1632,10 +1640,10 @@ void __cdecl FinitePerspectiveMatrix(float tanHalfFovX, float tanHalfFovY, float
     memset((unsigned __int8 *)mtx, 0, 0x40u);
 
     (*mtx)[0] = 1.0 / tanHalfFovX;
-    (*mtx)[5] = 1.0 / tanHalfFovY;
-    (*mtx)[10] = -zFar / (zNear - zFar);
-    (*mtx)[11] = 1.0;
-    (*mtx)[14] = zNear * zFar / (zNear - zFar);
+    mtx[1][1] = 1.0 / tanHalfFovY;
+    mtx[2][2] = -zFar / (zNear - zFar);
+    mtx[2][3] = 1.0;
+    mtx[3][2] = zNear * zFar / (zNear - zFar);
 }
 
 // Some aislop used here to cleanup
@@ -1767,11 +1775,11 @@ void __cdecl SpotLightProjectionMatrix(float cosFov, float zNear, float zFar, fl
     Q = zFar / (float)(zFar - v4);
     cotanFov = 1.0 / (float)(sqrtf(1.0 - (float)(cosFov * cosFov)) / cosFov);
     (*mtx)[0] = cotanFov;
-    (*mtx)[5] = cotanFov;
-    (*mtx)[10] = Q;
-    (*mtx)[11] = 1.0f;
-    //(*mtx)[14] = COERCE_FLOAT(LODWORD(Q) ^ _mask__NegFloat_) * v4;
-    (*mtx)[14] = -Q * v4;
+    mtx[1][1] = cotanFov;
+    mtx[2][2] = Q;
+    mtx[2][3] = 1.0f;
+    //mtx[3][2] = COERCE_FLOAT(LODWORD(Q) ^ _mask__NegFloat_) * v4;
+    mtx[3][2] = -Q * v4;
 }
 
 void __cdecl InfinitePerspectiveMatrix(float tanHalfFovX, float tanHalfFovY, float zNear, float (*mtx)[4])
@@ -1782,10 +1790,10 @@ void __cdecl InfinitePerspectiveMatrix(float tanHalfFovX, float tanHalfFovY, flo
         memset((unsigned __int8 *)mtx, 0, sizeof(mat4x4));
 
         (*mtx)[0] = MAX_11BIT_FLT / tanHalfFovX;
-        (*mtx)[5] = MAX_11BIT_FLT / tanHalfFovY;
-        (*mtx)[10] = MAX_11BIT_FLT;
-        (*mtx)[11] = 1.0f;
-        (*mtx)[14] = -zNear * MAX_11BIT_FLT;
+        mtx[1][1] = MAX_11BIT_FLT / tanHalfFovY;
+        mtx[2][2] = MAX_11BIT_FLT;
+        mtx[2][3] = 1.0f;
+        mtx[3][2] = -zNear * MAX_11BIT_FLT;
 }
 
 void __cdecl MatrixForViewer(const float *origin, const float (*axis)[3], float (*mtx)[4])
@@ -1794,22 +1802,22 @@ void __cdecl MatrixForViewer(const float *origin, const float (*axis)[3], float 
     iassert(origin);
     iassert(axis);
 
-    ((*mtx)[0]) = -((*axis)[3]);
-    ((*mtx)[4]) = -((*axis)[4]);
-    ((*mtx)[8]) = -((*axis)[5]);
-    ((*mtx)[12]) = -((float)((float)(*origin * (*mtx)[0]) + (float)(origin[1] * (*mtx)[4])) + (float)(origin[2] * (*mtx)[8]));
-    (*mtx)[1] = (*axis)[6];
-    (*mtx)[5] = (*axis)[7];
-    (*mtx)[9] = (*axis)[8];
-    ((*mtx)[13]) = -((float)((float)(*origin * (*mtx)[1]) + (float)(origin[1] * (*mtx)[5])) + (float)(origin[2] * (*mtx)[9]));
+    ((*mtx)[0]) = -(axis[1][0]);
+    (mtx[1][0]) = -(axis[1][1]);
+    (mtx[2][0]) = -(axis[1][2]);
+    (mtx[3][0]) = -((float)((float)(*origin * (*mtx)[0]) + (float)(origin[1] * mtx[1][0])) + (float)(origin[2] * mtx[2][0]));
+    (*mtx)[1] = axis[2][0];
+    mtx[1][1] = axis[2][1];
+    mtx[2][1] = axis[2][2];
+    (mtx[3][1]) = -((float)((float)(*origin * (*mtx)[1]) + (float)(origin[1] * mtx[1][1])) + (float)(origin[2] * mtx[2][1]));
     (*mtx)[2] = (*axis)[0];
-    (*mtx)[6] = (*axis)[1];
-    (*mtx)[10] = (*axis)[2];
-    ((*mtx)[14]) = -((float)((float)(*origin * (*mtx)[2]) + (float)(origin[1] * (*mtx)[6])) + (float)(origin[2] * (*mtx)[10]));
+    mtx[1][2] = (*axis)[1];
+    mtx[2][2] = (*axis)[2];
+    (mtx[3][2]) = -((float)((float)(*origin * (*mtx)[2]) + (float)(origin[1] * mtx[1][2])) + (float)(origin[2] * mtx[2][2]));
     (*mtx)[3] = 0.0f;
-    (*mtx)[7] = 0.0f;
-    (*mtx)[11] = 0.0f;
-    (*mtx)[15] = 1.0f;
+    mtx[1][3] = 0.0f;
+    mtx[2][3] = 0.0f;
+    mtx[3][3] = 1.0f;
 }
 
 void __cdecl AnglesSubtract(const float *v1, const float *v2, float *v3)
@@ -2023,6 +2031,8 @@ bool __cdecl PointInBounds(const float *v, const float *mins, const float *maxs)
         __debugbreak();
     if ( !maxs && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp", 2595, 0, "%s", "maxs") )
         __debugbreak();
+    if ( !v || !mins || !maxs )
+        return 0;
     if ( *mins > *v || *v > *maxs )
         return 0;
     if ( mins[1] > v[1] || v[1] > maxs[1] )
@@ -2038,6 +2048,8 @@ bool __cdecl PointInBounds2D(const float *v, const float *mins, const float *max
         __debugbreak();
     if ( !maxs && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp", 2611, 0, "%s", "maxs") )
         __debugbreak();
+    if ( !v || !mins || !maxs )
+        return 0;
     if ( *mins > *v || *v > *maxs )
         return 0;
     return mins[1] <= v[1] && v[1] <= maxs[1];
@@ -2086,32 +2098,17 @@ void __cdecl GetRotatedBounds(
                 const float (*axis)[3],
                 float (*rotatedBounds)[3])
 {
-    int axisIndex; // [esp+10h] [ebp-8h]
-    int offset; // [esp+14h] [ebp-4h]
-    int offseta; // [esp+14h] [ebp-4h]
-    int offsetb; // [esp+14h] [ebp-4h]
-
-    for ( axisIndex = 0; axisIndex < 3; ++axisIndex )
+    for ( int axisIndex = 0; axisIndex < 3; ++axisIndex )
     {
-        (*rotatedBounds)[axisIndex] = origin[axisIndex];
-        (*rotatedBounds)[axisIndex + 3] = origin[axisIndex];
-        offset = (*axis)[axisIndex] >= 0.0 ? 0 : 0xC;
-        (*rotatedBounds)[axisIndex] = (float)(*(float *)((char *)*baseBounds + offset) * (float)(*axis)[axisIndex])
-                                                                + (*rotatedBounds)[axisIndex];
-        (*rotatedBounds)[axisIndex + 3] = (float)(*(float *)((char *)&(*baseBounds)[3] - offset) * (float)(*axis)[axisIndex])
-                                                                        + (*rotatedBounds)[axisIndex + 3];
-        offseta = (*axis)[axisIndex + 3] >= 0.0 ? 0 : 0xC;
-        (*rotatedBounds)[axisIndex] = (float)(*(float *)((char *)&(*baseBounds)[1] + offseta) * (float)(*axis)[axisIndex + 3])
-                                                                + (*rotatedBounds)[axisIndex];
-        (*rotatedBounds)[axisIndex + 3] = (float)(*(float *)((char *)&(*baseBounds)[4] - offseta)
-                                                                                        * (float)(*axis)[axisIndex + 3])
-                                                                        + (*rotatedBounds)[axisIndex + 3];
-        offsetb = (*axis)[axisIndex + 6] >= 0.0 ? 0 : 0xC;
-        (*rotatedBounds)[axisIndex] = (float)(*(float *)((char *)&(*baseBounds)[2] + offsetb) * (float)(*axis)[axisIndex + 6])
-                                                                + (*rotatedBounds)[axisIndex];
-        (*rotatedBounds)[axisIndex + 3] = (float)(*(float *)((char *)&(*baseBounds)[5] - offsetb)
-                                                                                        * (float)(*axis)[axisIndex + 6])
-                                                                        + (*rotatedBounds)[axisIndex + 3];
+        rotatedBounds[0][axisIndex] = origin[axisIndex];
+        rotatedBounds[1][axisIndex] = origin[axisIndex];
+        for ( int row = 0; row < 3; ++row )
+        {
+            const float scale = axis[row][axisIndex];
+            const int low = scale >= 0.0f ? 0 : 1;
+            rotatedBounds[0][axisIndex] = baseBounds[low][row] * scale + rotatedBounds[0][axisIndex];
+            rotatedBounds[1][axisIndex] = baseBounds[1 - low][row] * scale + rotatedBounds[1][axisIndex];
+        }
     }
 }
 
@@ -2120,12 +2117,12 @@ void __cdecl AxisClear(float (*axis)[3])
     (*axis)[0] = 1.0f;
     (*axis)[1] = 0.0f;
     (*axis)[2] = 0.0f;
-    (*axis)[3] = 0.0f;
-    (*axis)[4] = 1.0f;
-    (*axis)[5] = 0.0f;
-    (*axis)[6] = 0.0f;
-    (*axis)[7] = 0.0f;
-    (*axis)[8] = 1.0f;
+    axis[1][0] = 0.0f;
+    axis[1][1] = 1.0f;
+    axis[1][2] = 0.0f;
+    axis[2][0] = 0.0f;
+    axis[2][1] = 0.0f;
+    axis[2][2] = 1.0f;
 }
 
 void __cdecl AxisTranspose(const float (*in)[3], float (*out)[3])
@@ -2136,23 +2133,23 @@ void __cdecl AxisTranspose(const float (*in)[3], float (*out)[3])
         __debugbreak();
     }
     (*out)[0] = (*in)[0];
-    (*out)[1] = (*in)[3];
-    (*out)[2] = (*in)[6];
-    (*out)[3] = (*in)[1];
-    (*out)[4] = (*in)[4];
-    (*out)[5] = (*in)[7];
-    (*out)[6] = (*in)[2];
-    (*out)[7] = (*in)[5];
-    (*out)[8] = (*in)[8];
+    (*out)[1] = in[1][0];
+    (*out)[2] = in[2][0];
+    out[1][0] = (*in)[1];
+    out[1][1] = in[1][1];
+    out[1][2] = in[2][1];
+    out[2][0] = (*in)[2];
+    out[2][1] = in[1][2];
+    out[2][2] = in[2][2];
 }
 
 void __cdecl AxisTransformVec3(const float (*axes)[3], const float *vec, float *out)
 {
-    *out = (float)((float)(*vec * (*axes)[0]) + (float)(vec[1] * (float)(*axes)[3])) + (float)(vec[2] * (float)(*axes)[6]);
-    out[1] = (float)((float)(*vec * (float)(*axes)[1]) + (float)(vec[1] * (float)(*axes)[4]))
-                 + (float)(vec[2] * (float)(*axes)[7]);
-    out[2] = (float)((float)(*vec * (float)(*axes)[2]) + (float)(vec[1] * (float)(*axes)[5]))
-                 + (float)(vec[2] * (float)(*axes)[8]);
+    *out = (float)((float)(*vec * (*axes)[0]) + (float)(vec[1] * (float)axes[1][0])) + (float)(vec[2] * (float)axes[2][0]);
+    out[1] = (float)((float)(*vec * (float)(*axes)[1]) + (float)(vec[1] * (float)axes[1][1]))
+                 + (float)(vec[2] * (float)axes[2][1]);
+    out[2] = (float)((float)(*vec * (float)(*axes)[2]) + (float)(vec[1] * (float)axes[1][2]))
+                 + (float)(vec[2] * (float)axes[2][2]);
 }
 
 void __cdecl YawToAxis(float yaw, float (*axis)[3])
@@ -2160,12 +2157,12 @@ void __cdecl YawToAxis(float yaw, float (*axis)[3])
     float right[3]; // [esp+10h] [ebp-Ch] BYREF
 
     YawVectors(yaw, (float *)axis, right);
-    (*axis)[6] = 0.0f;
-    (*axis)[7] = 0.0f;
-    (*axis)[8] = 1.0f;
-    (*axis)[3] = 0.0 - right[0];
-    (*axis)[4] = 0.0 - right[1];
-    (*axis)[5] = 0.0 - right[2];
+    axis[2][0] = 0.0f;
+    axis[2][1] = 0.0f;
+    axis[2][2] = 1.0f;
+    axis[1][0] = 0.0 - right[0];
+    axis[1][1] = 0.0 - right[1];
+    axis[1][2] = 0.0 - right[2];
 }
 
 void __cdecl AxisToAngles(const float (*axis)[3], float *angles)
@@ -2220,10 +2217,10 @@ void __cdecl Axis4ToAngles(const float (*axis)[4], float *angles)
     float fSin; // [esp+38h] [ebp-4h]
 
     vectoangles((const float *)axis, angles);
-    right[0] = (*axis)[4];
-    right[1] = (*axis)[5];
-    right[2] = (*axis)[6];
-    right[3] = (*axis)[7];
+    right[0] = axis[1][0];
+    right[1] = axis[1][1];
+    right[2] = axis[1][2];
+    right[3] = axis[1][3];
     //rad = COERCE_FLOAT(*((unsigned int *)angles + 1) ^ _mask__NegFloat_) * 0.017453292;
     rad = -angles[1] * 0.017453292;
     fCos = cos(rad);
@@ -2350,10 +2347,10 @@ int __cdecl ProjectedWindingContainsCoplanarPoint(
     vertIndexPrev = vertCount - 1;
     for ( vertIndex = 0; vertIndex < vertCount; ++vertIndex )
     {
-        if ( (float)((float)((float)(point[x] - (float)(*verts)[3 * vertIndexPrev + x])
-                                             * (float)((float)(*verts)[3 * vertIndex + y] - (float)(*verts)[3 * vertIndexPrev + y]))
-                             + (float)((float)(point[y] - (float)(*verts)[3 * vertIndexPrev + y])
-                                             * (float)((float)(*verts)[3 * vertIndexPrev + x] - (float)(*verts)[3 * vertIndex + x]))) < 0.0 )
+        if ( (float)((float)((float)(point[x] - (float)verts[vertIndexPrev][x])
+                                             * (float)((float)verts[vertIndex][y] - (float)verts[vertIndexPrev][y]))
+                             + (float)((float)(point[y] - (float)verts[vertIndexPrev][y])
+                                             * (float)((float)verts[vertIndexPrev][x] - (float)verts[vertIndex][x]))) < 0.0 )
             return 0;
         vertIndexPrev = vertIndex;
     }
@@ -2504,14 +2501,10 @@ int __cdecl BoxOnPlaneSide(const float *emins, const float *emaxs, const cplane_
         break;
     default:
         iassert(alwaysfails);
-        //if (!alwaysfails)
-        //    MyAssertHandler(".\\universal\\com_math.cpp", 3473, 1, "BoxOnPlaneSide: invalid signbits for plane");
-
-        __debugbreak();
-        __debugbreak();
-        __debugbreak();
-        __debugbreak();
-        __debugbreak();
+        v3 = (p->normal[0] * (p->normal[0] < 0.0f ? emins[0] : emaxs[0])) + (p->normal[1] * (p->normal[1] < 0.0f ? emins[1] : emaxs[1]))
+            + (p->normal[2] * (p->normal[2] < 0.0f ? emins[2] : emaxs[2]));
+        v4 = (p->normal[0] * (p->normal[0] < 0.0f ? emaxs[0] : emins[0])) + (p->normal[1] * (p->normal[1] < 0.0f ? emaxs[1] : emins[1]))
+            + (p->normal[2] * (p->normal[2] < 0.0f ? emaxs[2] : emins[2]));
         break;
     }
 
@@ -2540,6 +2533,8 @@ int __cdecl IsPosInsideArc(
     {
         __debugbreak();
     }
+    if ( !pos || !arcOrigin )
+        return 0;
     originDelta[0] = *pos - *arcOrigin;
     originDelta[1] = pos[1] - arcOrigin[1];
     originDelta[2] = pos[2] - arcOrigin[2];
@@ -2721,41 +2716,32 @@ void __cdecl AxisToQuat(const float (*mat)[3], float *out)
     int best; // [esp+50h] [ebp-8h]
     float testSizeSq; // [esp+54h] [ebp-4h]
 
-    test[0][0] = (float)(*mat)[5] - (float)(*mat)[7];
-    test[0][1] = (float)(*mat)[6] - (float)(*mat)[2];
-    test[0][2] = (float)(*mat)[1] - (float)(*mat)[3];
-    test[0][3] = (float)((float)((*mat)[0] + (float)(*mat)[4]) + (float)(*mat)[8]) + 1.0;
+    test[0][0] = (float)mat[1][2] - (float)mat[2][1];
+    test[0][1] = (float)mat[2][0] - (float)(*mat)[2];
+    test[0][2] = (float)(*mat)[1] - (float)mat[1][0];
+    test[0][3] = (float)((float)((*mat)[0] + (float)mat[1][1]) + (float)mat[2][2]) + 1.0;
     testSizeSq = Vec4LengthSq(test[0]);
     if ( testSizeSq < 1.0 )
     {
-        test[1][0] = (float)(*mat)[6] + (float)(*mat)[2];
-        test[1][1] = (float)(*mat)[7] + (float)(*mat)[5];
-        test[1][2] = (float)((float)((float)(*mat)[8] - (float)(*mat)[4]) - (*mat)[0]) + 1.0;
+        test[1][0] = (float)mat[2][0] + (float)(*mat)[2];
+        test[1][1] = (float)mat[2][1] + (float)mat[1][2];
+        test[1][2] = (float)((float)((float)mat[2][2] - (float)mat[1][1]) - (*mat)[0]) + 1.0;
         test[1][3] = test[0][2];
         testSizeSq = Vec4LengthSq(test[1]);
         if ( testSizeSq < 1.0 )
         {
-            test[2][0] = (float)((float)((*mat)[0] - (float)(*mat)[4]) - (float)(*mat)[8]) + 1.0;
-            test[2][1] = (float)(*mat)[3] + (float)(*mat)[1];
-            *(_QWORD *)&test[2][2] = __PAIR64__(LODWORD(test[0][0]), LODWORD(test[1][0]));
+            test[2][0] = (float)((float)((*mat)[0] - (float)mat[1][1]) - (float)mat[2][2]) + 1.0;
+            test[2][1] = (float)mat[1][0] + (float)(*mat)[1];
+            test[2][2] = test[1][0];
+            test[2][3] = test[0][0];
             testSizeSq = Vec4LengthSq(test[2]);
             if ( testSizeSq < 1.0 )
             {
                 test[3][0] = test[2][1];
-                test[3][1] = (float)((float)((float)(*mat)[4] - (*mat)[0]) - (float)(*mat)[8]) + 1.0;
-                *(_QWORD *)&test[3][2] = __PAIR64__(LODWORD(test[0][1]), LODWORD(test[1][1]));
+                test[3][1] = (float)((float)((float)mat[1][1] - (*mat)[0]) - (float)mat[2][2]) + 1.0;
+                test[3][2] = test[1][1];
+                test[3][3] = test[0][1];
                 testSizeSq = Vec4LengthSq(test[3]);
-                if ( testSizeSq < 1.0
-                    && !Assert_MyHandler(
-                                "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp",
-                                3801,
-                                0,
-                                "%s\n\t(testSizeSq) = %g",
-                                "(testSizeSq >= 1.0f)",
-                                testSizeSq) )
-                {
-                    __debugbreak();
-                }
                 best = 3;
             }
             else
@@ -2771,11 +2757,6 @@ void __cdecl AxisToQuat(const float (*mat)[3], float *out)
     else
     {
         best = 0;
-    }
-    if ( testSizeSq == 0.0
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.cpp", 3806, 0, "%s", "testSizeSq") )
-    {
-        __debugbreak();
     }
     invLength = 1.0 / sqrtf(testSizeSq);
     v2 = test[best];
@@ -3081,24 +3062,24 @@ void __cdecl colorTempMatrix(float (*finalMatrix)[4], float colorTemp)
     (*finalMatrix)[2] = (*finalMatrix)[2] + 0.00048828125;
     v8 = floor((float)((*finalMatrix)[2] * 1024.0));
     (*finalMatrix)[2] = v8 / 1024.0;
-    (*finalMatrix)[4] = (*finalMatrix)[4] + 0.00048828125;
-    v7 = floor((float)((*finalMatrix)[4] * 1024.0));
-    (*finalMatrix)[4] = v7 / 1024.0;
-    (*finalMatrix)[5] = (*finalMatrix)[5] + 0.00048828125;
-    v6 = floor((float)((*finalMatrix)[5] * 1024.0));
-    (*finalMatrix)[5] = v6 / 1024.0;
-    (*finalMatrix)[6] = (*finalMatrix)[6] + 0.00048828125;
-    v5 = floor((float)((*finalMatrix)[6] * 1024.0));
-    (*finalMatrix)[6] = v5 / 1024.0;
-    (*finalMatrix)[8] = (*finalMatrix)[8] + 0.00048828125;
-    v4 = floor((float)((*finalMatrix)[8] * 1024.0));
-    (*finalMatrix)[8] = v4 / 1024.0;
-    (*finalMatrix)[9] = (*finalMatrix)[9] + 0.00048828125;
-    v3 = floor((float)((*finalMatrix)[9] * 1024.0));
-    (*finalMatrix)[9] = v3 / 1024.0;
-    (*finalMatrix)[10] = (*finalMatrix)[10] + 0.00048828125;
-    v2 = floor((float)((*finalMatrix)[10] * 1024.0));
-    (*finalMatrix)[10] = v2 / 1024.0;
+    finalMatrix[1][0] = finalMatrix[1][0] + 0.00048828125;
+    v7 = floor((float)(finalMatrix[1][0] * 1024.0));
+    finalMatrix[1][0] = v7 / 1024.0;
+    finalMatrix[1][1] = finalMatrix[1][1] + 0.00048828125;
+    v6 = floor((float)(finalMatrix[1][1] * 1024.0));
+    finalMatrix[1][1] = v6 / 1024.0;
+    finalMatrix[1][2] = finalMatrix[1][2] + 0.00048828125;
+    v5 = floor((float)(finalMatrix[1][2] * 1024.0));
+    finalMatrix[1][2] = v5 / 1024.0;
+    finalMatrix[2][0] = finalMatrix[2][0] + 0.00048828125;
+    v4 = floor((float)(finalMatrix[2][0] * 1024.0));
+    finalMatrix[2][0] = v4 / 1024.0;
+    finalMatrix[2][1] = finalMatrix[2][1] + 0.00048828125;
+    v3 = floor((float)(finalMatrix[2][1] * 1024.0));
+    finalMatrix[2][1] = v3 / 1024.0;
+    finalMatrix[2][2] = finalMatrix[2][2] + 0.00048828125;
+    v2 = floor((float)(finalMatrix[2][2] * 1024.0));
+    finalMatrix[2][2] = v2 / 1024.0;
 }
 
 void __cdecl colorTempToXYZ(float colorTemp, float *XYZ)
@@ -3240,18 +3221,18 @@ void __cdecl colorSaturationMatrix(float (*finalMatrix)[4], float saturation)
     (*finalMatrix)[1] = r;
     (*finalMatrix)[2] = r;
     (*finalMatrix)[3] = 0.0f;
-    (*finalMatrix)[4] = g;
-    (*finalMatrix)[5] = g + saturation;
-    (*finalMatrix)[6] = g;
-    (*finalMatrix)[7] = 0.0f;
-    (*finalMatrix)[8] = r;
-    (*finalMatrix)[9] = r;
-    (*finalMatrix)[10] = r + saturation;
-    (*finalMatrix)[15] = 0.0f;
-    (*finalMatrix)[12] = 0.0f;
-    (*finalMatrix)[13] = 0.0f;
-    (*finalMatrix)[14] = 0.0f;
-    (*finalMatrix)[15] = 1.0f;
+    finalMatrix[1][0] = g;
+    finalMatrix[1][1] = g + saturation;
+    finalMatrix[1][2] = g;
+    finalMatrix[1][3] = 0.0f;
+    finalMatrix[2][0] = r;
+    finalMatrix[2][1] = r;
+    finalMatrix[2][2] = r + saturation;
+    finalMatrix[2][3] = 0.0f;
+    finalMatrix[3][0] = 0.0f;
+    finalMatrix[3][1] = 0.0f;
+    finalMatrix[3][2] = 0.0f;
+    finalMatrix[3][3] = 1.0f;
 }
 
 void __cdecl AxisCopy(const float (*in)[3], float (*out)[3])
@@ -3259,12 +3240,12 @@ void __cdecl AxisCopy(const float (*in)[3], float (*out)[3])
     (*out)[0] = (*in)[0];
     (*out)[1] = (*in)[1];
     (*out)[2] = (*in)[2];
-    (*out)[3] = (*in)[3];
-    (*out)[4] = (*in)[4];
-    (*out)[5] = (*in)[5];
-    (*out)[6] = (*in)[6];
-    (*out)[7] = (*in)[7];
-    (*out)[8] = (*in)[8];
+    out[1][0] = in[1][0];
+    out[1][1] = in[1][1];
+    out[1][2] = in[1][2];
+    out[2][0] = in[2][0];
+    out[2][1] = in[2][1];
+    out[2][2] = in[2][2];
 }
 
 void __cdecl Vec3Rotate(const float *in, const float (*matrix)[3], float *out)
@@ -3276,10 +3257,10 @@ void __cdecl Vec3Rotate(const float *in, const float (*matrix)[3], float *out)
     }
     *out = (float)((float)(*in * (*matrix)[0]) + (float)(in[1] * (float)(*matrix)[1]))
         + (float)(in[2] * (float)(*matrix)[2]);
-    out[1] = (float)((float)(*in * (float)(*matrix)[3]) + (float)(in[1] * (float)(*matrix)[4]))
-        + (float)(in[2] * (float)(*matrix)[5]);
-    out[2] = (float)((float)(*in * (float)(*matrix)[6]) + (float)(in[1] * (float)(*matrix)[7]))
-        + (float)(in[2] * (float)(*matrix)[8]);
+    out[1] = (float)((float)(*in * (float)matrix[1][0]) + (float)(in[1] * (float)matrix[1][1]))
+        + (float)(in[2] * (float)matrix[1][2]);
+    out[2] = (float)((float)(*in * (float)matrix[2][0]) + (float)(in[1] * (float)matrix[2][1]))
+        + (float)(in[2] * (float)matrix[2][2]);
 }
 
 float __cdecl Vec3Length(const vec3r v)

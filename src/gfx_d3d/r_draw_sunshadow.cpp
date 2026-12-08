@@ -9,8 +9,7 @@
 
 void    R_DrawSunShadowMap(
                 const GfxViewInfo *viewInfo,
-                unsigned int partitionIndex,
-                GfxCmdBuf *cmdBuf)
+                unsigned int partitionIndex)
 {
     float x; // [esp+20h] [ebp-1ABCh]
     const GfxBackEndData *data; // [esp+2Ch] [ebp-1AB0h]
@@ -43,9 +42,7 @@ void    R_DrawSunShadowMap(
         &state, 
         viewInfo, 
         (GfxDrawSurfListInfo*)&viewInfo->drawList[DRAWLIST_SUN_SHADOW_MAP0 + partitionIndex], // de-const cast
-        &data->sunShadow.partition[partitionIndex].shadowViewParms,
-        cmdBuf, 
-        0);
+        &data->sunShadow.partition[partitionIndex].shadowViewParms);
 }
 
 void __cdecl R_DrawSunShadowMapCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -60,14 +57,13 @@ void __cdecl R_DrawSunShadowMapCallback(const void *userData, GfxCmdBufContext c
 
     R_SetRenderTarget(context, R_RENDERTARGET_SHADOWMAP_SUN);
     if ( !partition->partitionIndex )
-        R_ClearScreen(context.state->prim.device, 3u, shadowmapClearColor, 1.0, 0, 0);
+        R_ClearScreen(3u, shadowmapClearColor, 1.0, 0, 0);
     R_HW_EnableScissor(
-        context.state->prim.device,
         partition->viewport.x,
         partition->viewport.y + partition->partitionIndex * dx.sunShadowmapSize,
         partition->viewport.width,
         partition->viewport.height);
     R_DrawSurfs(context, 0, drawList);
-    R_HW_DisableScissor(context.state->prim.device);
+    R_HW_DisableScissor();
 }
 

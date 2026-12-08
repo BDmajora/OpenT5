@@ -8,6 +8,12 @@
 #include <xanim/xmodel.h>
 #include <qcommon/md4.h>
 
+// Returns the value slot stored at position idx of the hash sorted cell index.
+static int StringTable_CellAt(const StringTable *table, int idx)
+{
+    return reinterpret_cast<const unsigned __int16 *>(table->cellIndex)[idx];
+}
+
 int __cdecl StringTable_LookupRowNumForValue(const StringTable *table, int comparisonColumn, const char *value)
 {
     int cell; // [esp+10h] [ebp-10h]
@@ -17,16 +23,15 @@ int __cdecl StringTable_LookupRowNumForValue(const StringTable *table, int compa
 
     if ( !table->columnCount )
         return -1;
-    if ( comparisonColumn < table->columnCount )
+    if ( comparisonColumn >= 0 && comparisonColumn < table->columnCount )
     {
         hash = StringTable_HashString(value);
         valueCount = table->columnCount * table->rowCount;
         idx = StringTable_FirstHashIndex(table, hash);
-        if ( idx >= 0 )
         {
             while ( idx < valueCount )
             {
-                cell = table->cellIndex[idx];
+                cell = StringTable_CellAt(table, idx);
                 if ( table->values[cell].hash != hash )
                     return -1;
                 if ( cell % table->columnCount == comparisonColumn
@@ -37,10 +42,6 @@ int __cdecl StringTable_LookupRowNumForValue(const StringTable *table, int compa
                 }
                 ++idx;
             }
-            return -1;
-        }
-        else
-        {
             return -1;
         }
     }
@@ -64,7 +65,7 @@ int __cdecl StringTable_FirstHashIndex(const StringTable *table, int hash)
     end = table->columnCount * table->rowCount;
     while ( begin < end )
     {
-        if ( table->values[table->cellIndex[(end + begin) / 2]].hash >= hash )
+        if ( table->values[StringTable_CellAt(table, (end + begin) / 2)].hash >= hash )
             end = (end + begin) / 2;
         else
             begin = (end + begin) / 2 + 1;
@@ -81,7 +82,7 @@ int __cdecl StringTable_LookupColumnNumForValue(const StringTable *table, int co
     hash = StringTable_HashString(value);
     if ( !table->columnCount )
         return -1;
-    if ( comparisonRow < table->rowCount )
+    if ( comparisonRow >= 0 && comparisonRow < table->rowCount )
     {
         for ( col = table->columnCount - 1; col >= 0; --col )
         {
@@ -128,9 +129,10 @@ int __cdecl StringTable_LookupRowNumForValue(
 
     if ( !table->columnCount )
         return -1;
-    if ( comparisonColumn1 < table->columnCount
-        && comparisonColumn2 < table->columnCount
-        && comparisonColumn3 < table->columnCount )
+    if ( comparisonColumn1 >= 0
+        && comparisonColumn1 < table->columnCount
+        && (!value2 || (comparisonColumn2 >= 0 && comparisonColumn2 < table->columnCount))
+        && (!value3 || (comparisonColumn3 >= 0 && comparisonColumn3 < table->columnCount)) )
     {
         hash1 = StringTable_HashString(value1);
         hash2 = 0;
@@ -141,11 +143,10 @@ int __cdecl StringTable_LookupRowNumForValue(
             hash3 = StringTable_HashString(value3);
         valueCount = table->columnCount * table->rowCount;
         idx = StringTable_FirstHashIndex(table, hash1);
-        if ( idx >= 0 )
         {
             while ( idx < valueCount )
             {
-                slot1 = table->cellIndex[idx];
+                slot1 = StringTable_CellAt(table, idx);
                 if ( table->values[slot1].hash != hash1 )
                     return -1;
                 if ( slot1 % table->columnCount == comparisonColumn1 )
@@ -171,10 +172,6 @@ int __cdecl StringTable_LookupRowNumForValue(
                 }
                 ++idx;
             }
-            return -1;
-        }
-        else
-        {
             return -1;
         }
     }
@@ -276,7 +273,9 @@ int __cdecl StringTable_Find(
 
     if ( !table->columnCount )
         return 0;
-    if ( comparisonColumn1 < table->columnCount && comparisonColumn2 < table->columnCount )
+    if ( comparisonColumn1 >= 0
+        && comparisonColumn1 < table->columnCount
+        && (!value2 || (comparisonColumn2 >= 0 && comparisonColumn2 < table->columnCount)) )
     {
         hash1 = StringTable_HashString(value1);
         hash2 = 0;
@@ -330,7 +329,7 @@ int __cdecl StringTable_RowCount(const StringTable *table)
     {
         __debugbreak();
     }
-    return table->rowCount;
+    return table ? table->rowCount : 0;
 }
 
 int __cdecl StringTable_ColumnCount(const StringTable *table)
@@ -340,7 +339,7 @@ int __cdecl StringTable_ColumnCount(const StringTable *table)
     {
         __debugbreak();
     }
-    return table->columnCount;
+    return table ? table->columnCount : 0;
 }
 
 int __cdecl StringTable_Checksum(const StringTable *table, unsigned int initialCrc)
@@ -350,13 +349,15 @@ int __cdecl StringTable_Checksum(const StringTable *table, unsigned int initialC
     int crc; // [esp+28h] [ebp-8h]
     int col; // [esp+2Ch] [ebp-4h]
 
-    crc = Com_BlockChecksumKey32((const unsigned __int8 *)table->name, strlen(table->name), initialCrc);
+    crc = table->name ? Com_BlockChecksumKey32((const unsigned __int8 *)table->name, strlen(table->name), initialCrc)
+                      : (int)initialCrc;
     for ( col = 0; col < table->columnCount; ++col )
     {
         for ( row = 0; row < table->rowCount; ++row )
         {
             val = table->values[col + table->columnCount * row].string;
-            crc = Com_BlockChecksumKey32((const unsigned __int8 *)val, strlen(val), crc);
+            if ( val )
+                crc = Com_BlockChecksumKey32((const unsigned __int8 *)val, strlen(val), crc);
         }
     }
     return crc;

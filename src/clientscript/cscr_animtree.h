@@ -3,6 +3,7 @@
 #include "cscr_main.h"
 #include "cscr_variable.h"
 #include <cstddef>
+#include <cstdint>
 
 #define SL_MAX_STRING_INDEX 0x10000
 
@@ -10,48 +11,29 @@
 
 struct XAnim_s;
 
-struct scr_anim_s // sizeof=0x4
-{                                                                             // XREF: bgsAnim_s::<unnamed_type_generic_human>/r
-        //$3FF2EDC1867ACEA597C8BFA34C9C0852 ___u0;
-                                                                                // XREF: CScr_GetAnimLength(void)+20/w
-                                                                                // CScr_GetAnimLength(void)+25/r ...
-    union //$3FF2EDC1867ACEA597C8BFA34C9C0852 // sizeof=0x4
-    {                                                                             // XREF: CScr_GetAnimLength(void)+20/w
-                                                                                    // CScr_GetAnimLength(void)+25/r ...
-            //$6CB7272563F4458FB40A4A5E123C4ABA __s0;
-        struct //$6CB7272563F4458FB40A4A5E123C4ABA // sizeof=0x4
-        {                                                                             // XREF: $3FF2EDC1867ACEA597C8BFA34C9C0852/r
-            unsigned __int16 index;
-            unsigned __int16 tree;
-        };
-        const char *linkPointer;
-    };
+struct scr_anim_s
+{
+    uint16_t index = 0;
+    uint16_t tree = 0;
 
-    scr_anim_s()
+    constexpr scr_anim_s() = default;
+
+    constexpr explicit scr_anim_s(uint32_t packed)
+        : index(static_cast<uint16_t>(packed)), tree(static_cast<uint16_t>(packed >> 16))
     {
-        linkPointer = NULL;
     }
-    scr_anim_s(int i)
+
+    constexpr uint32_t Packed() const
     {
-        linkPointer = (const char *)i; // BO1HACK
+        return (static_cast<uint32_t>(tree) << 16) | index;
     }
 };
 
-struct scr_animtree_t // sizeof=0x4
-{                                                                             // XREF: animScriptData_t/r
-    scr_animtree_t(XAnim_s *_anims)
-    {
-        anims = _anims;
-    }
-    scr_animtree_t(int val)
-    {
-        anims = (XAnim_s *)val;
-    }
-    scr_animtree_t()
-    {
-        anims = NULL; 
-    }
-    XAnim_s *anims;                                         // XREF: BG_FindAnimTree+1A/w
+static_assert(sizeof(scr_anim_s) == sizeof(uint32_t));
+
+struct scr_animtree_t
+{
+    XAnim_s *anims = nullptr;
 };
 
 struct __declspec(align(4)) scr_animscript_t // sizeof=0x8
@@ -140,6 +122,7 @@ XExpr::MathTypes __cdecl Vec3ToVec3(const ParseValue *params, int iNumParams, sc
 void __cdecl SetAnimCheck(int bAnimCheck, scriptInstance_t inst);
 void __cdecl Scr_EmitAnimation(scriptInstance_t inst, char *pos, unsigned int animName, unsigned int sourcePos);
 void __cdecl Scr_EmitAnimationInternal(scriptInstance_t inst, char *pos, unsigned int animName, unsigned int names);
+void Scr_ResetAnimFixups(scriptInstance_t inst);
 void __cdecl SetVariableValue(scriptInstance_t inst, unsigned int id, VariableValue *value);
 void __cdecl RemoveRefToValue(scriptInstance_t inst, int type, VariableUnion u);
 void __cdecl RemoveRefToVector(scriptInstance_t inst, const float *vectorValue);

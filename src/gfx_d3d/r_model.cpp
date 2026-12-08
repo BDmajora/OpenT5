@@ -142,7 +142,7 @@ void __cdecl R_GetModelList(XAssetHeader header, XAssetHeader *data)
     {
         __debugbreak();
     }
-    data[(int)data->xmodelPieces++ + 1] = header;
+    data[(intptr_t)data->xmodelPieces++ + 1] = header;
 }
 
 XModel *__cdecl R_RegisterModel(char *name)
@@ -332,7 +332,7 @@ int    R_SkinXModel(
     XSurface *v15; // [esp+3Ch] [ebp-1C5Ch]
     int i; // [esp+44h] [ebp-1C54h]
     unsigned __int8 *v17; // [esp+48h] [ebp-1C50h]
-    unsigned __int8 v18[7180]; // [esp+4Ch] [ebp-1C4Ch] BYREF
+    alignas(GfxModelRigidSurface) unsigned char v18[128 * sizeof(GfxModelRigidSurface)];
     unsigned int v19[5]; // [esp+1C58h] [ebp-40h] BYREF
     int surfaceCount; // [esp+1C6Ch] [ebp-2Ch]
     XSurface *surfaces; // [esp+1C70h] [ebp-28h] BYREF
@@ -373,6 +373,11 @@ int    R_SkinXModel(
     v17 = v18;
     for ( i = 0; i < surfaceCount; ++i )
     {
+        if (v17 > v18 + sizeof(v18) - sizeof(GfxModelRigidSurface))
+        {
+            R_WarnOncePerFrame(R_WARN_MAX_SCENE_SURFS_SIZE);
+            return 0;
+        }
         v15 = &surfaces[i];
         if ( !obj )
             goto LABEL_42;
@@ -384,7 +389,7 @@ int    R_SkinXModel(
         if ( v14 )
         {
             *(unsigned int *)v17 = -3;
-            v17 += 4;
+            v17 += skippedModelSurfaceBytes;
         }
         else
         {
@@ -393,13 +398,14 @@ LABEL_42:
                 v11 = -2;
             else
                 v11 = -1;
-            *(unsigned int *)v17 = v11;
-            *((unsigned int *)v17 + 1) = (unsigned int)v15;
-            *((_WORD *)v17 + 7) = gfxEntIndex;
-            *((_WORD *)v17 + 8) = 0;
-            memcpy(v17 + 24, placement, 0x1Cu);
-            *((float *)v17 + 13) = scale;
-            v17 += 56;
+            auto *entry = reinterpret_cast<GfxModelRigidSurface *>(v17);
+            *entry = {};
+            entry->surf.skinnedCachedOffset = v11;
+            entry->surf.xsurf = v15;
+            entry->surf.info.gfxEntIndex = gfxEntIndex;
+            entry->placement.base = *placement;
+            entry->placement.scale = scale;
+            v17 += sizeof(*entry);
         }
     }
     v10 = _InterlockedExchangeAdd(&frontEndDataOut->surfPos, v17 - v18);

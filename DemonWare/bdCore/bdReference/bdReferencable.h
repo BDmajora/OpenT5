@@ -2,63 +2,48 @@
 
 #include <Windows.h>
 
+// Counted pointer to a bdReferencable object.
 template <typename T>
-struct bdReference//<bdByteBuffer> // sizeof=0x4
-{                                                                             // XREF: bdRemoteTask/r
+struct bdReference
+{
+    // Referenced object or null.
     T *m_ptr;
 
+    // Drops the current object and takes a counted reference to the object of other.
     const bdReference<T> *operator=(const bdReference<T> &other)
     {
         if (&other != this)
-        {
-            if (m_ptr)
-            {
-                T *oldPtr = m_ptr;
-
-                if (InterlockedDecrement(&m_ptr->m_refCount) == 0)
-                {
-                    // Demonware-style explicit destructor call
-                    oldPtr->~T();
-                }
-            }
-
-            m_ptr = other.m_ptr;
-
-            if (m_ptr)
-            {
-                InterlockedIncrement(&m_ptr->m_refCount);
-            }
-        }
-
+            assign(other.m_ptr);
         return this;
     }
 
+    // Drops the current object and takes a counted reference to ptr.
     bdReference &operator=(T *ptr)
     {
         if (m_ptr != ptr)
-        {
-            if (m_ptr)
-            {
-                T *old = m_ptr;
-                InterlockedDecrement(&old->m_refCount);
-                if (!old->m_refCount)
-                {
-                    old->~T();
-                }
-            }
-
-            m_ptr = ptr;
-
-            if (m_ptr)
-                InterlockedIncrement(&m_ptr->m_refCount);
-        }
+            assign(ptr);
         return *this;
+    }
+
+private:
+    // Destroys the current object when its count reaches zero and references ptr.
+    void assign(T *ptr)
+    {
+        if (ptr)
+            InterlockedIncrement(&ptr->m_refCount);
+        T *old = m_ptr;
+        m_ptr = ptr;
+        if (old && InterlockedDecrement(&old->m_refCount) == 0)
+            old->~T();
     }
 };
 
-struct bdReferencable // sizeof=0x8
-{                                                                             // XREF: bdByteBuffer/r
+// Base of objects held by bdReference.
+struct bdReferencable
+{
+    // Number of bdReference objects that hold this object.
     volatile unsigned int m_refCount;
 
+    // Destroys the object.
     virtual ~bdReferencable() = default;
 };

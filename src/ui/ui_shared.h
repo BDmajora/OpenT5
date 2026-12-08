@@ -52,7 +52,7 @@ enum itemGroup_t : __int32
     ITEMGROUP_GLOBAL_ITEMS_START = 0x17,
     ITEMGROUP_KILLSTREAK         = 0x17,
     ITEMGROUP_COUNT              = 0x18,
-    ITEMGROUP_INVALID            = 0xFFFFFFFF,
+    ITEMGROUP_INVALID            = -1,
 };
 inline itemGroup_t &operator++(itemGroup_t &t)
 {
@@ -1104,7 +1104,7 @@ void __cdecl UI_ValidatePrivateMatchGametype_f();
 void __cdecl UI_SetActiveMenu_f();
 int __cdecl Item_SetFocus(int localClientNum, UiContext *dc, itemDef_s *item, float x, float y);
 textDef_s *__cdecl Item_GetTextRect(int contextIndex, const itemDef_s *item);
-const char *__cdecl Item_ListBox_MaxScroll(int localClientNum, int contextIndex, itemDef_s *item);
+int __cdecl Item_ListBox_MaxScroll(int localClientNum, int contextIndex, itemDef_s *item);
 int __cdecl Item_ListBox_Viewmax(int localClientNum, int contextIndex, itemDef_s *item);
 bool __cdecl Window_IsHorizontal(const windowDef_t *w);
 double __cdecl Item_ListBox_GetMaxHeight(int localClientNum, int contextIndex, itemDef_s *item);
@@ -1177,8 +1177,8 @@ int __cdecl Item_ListBox_OverLB(int localClientNum, int contextIndex, itemDef_s 
 double __cdecl Item_ListBox_ScrollHeight(int localClientNum, int contextIndex, itemDef_s *item);
 double __cdecl Item_ListBox_ThumbPosition(int localClientNum, int contextIndex, itemDef_s *item);
 void __cdecl Scroll_ListBox_AutoFunc(int localClientNum, UiContext *dc, void *p);
-void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, scrollInfo_s *p);
-void __cdecl Scroll_Slider_ThumbFunc(int localClientNum, UiContext *dc, itemDef_s **p);
+void __cdecl Scroll_ListBox_ThumbFunc(int localClientNum, UiContext *dc, void *data);
+void __cdecl Scroll_Slider_ThumbFunc(int localClientNum, UiContext *dc, void *p);
 void __cdecl Scroll_Slider_SetThumbPos(UiContext *dc, itemDef_s *item);
 int __cdecl Item_Slider_HandleKey(UiContext *dc, itemDef_s *item, int key);
 void __cdecl Item_Action(int localClientNum, UiContext *dc, itemDef_s *item);
@@ -1281,7 +1281,7 @@ char    Menu_Paint(
                 UiContext *dc,
                 ScreenPlacementStack *scrPlaceViewStack,
                 menuDef_t *menu,
-                const ScreenPlacement *UI3DOverrideId);
+                int ui3dOverrideId);
 void __cdecl Window_Paint(
                 int localClientNum,
                 UiContext *dc,

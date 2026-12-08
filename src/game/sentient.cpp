@@ -23,8 +23,8 @@ struct SentientGlobals // sizeof=0x28
 } glob;
 
 // DERIVED KB layout corresponding to the pointer-free SP globals at 0x023A5950.
-static_assert(sizeof(SentientGlobals) == 0x28, "DERIVED sentient globals save layout");
-static_assert(offsetof(SentientGlobals, playerTrail) == 8
+LAYOUT32_ASSERT(sizeof(SentientGlobals) == 0x28, "DERIVED sentient globals save layout");
+LAYOUT32_ASSERT(offsetof(SentientGlobals, playerTrail) == 8
     && offsetof(SentientGlobals, sampleTime) == 0x20, "DERIVED sentient globals fields");
 
 void Sentient_WriteGlobals(MemoryFile *memFile)

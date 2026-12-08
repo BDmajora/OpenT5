@@ -267,7 +267,9 @@ struct controller_info_t // sizeof=0x60
     float tag_origin_offset[3];         // XREF: BG_Player_DoControllersSetup(entityState_s const *,clientInfo_t *,int)+165/o
 };
 
-struct bgsAnim_s // sizeof=0x8D3A8
+struct LegacyPlayerAnimScripts;
+
+struct bgsAnim_s
 {                                       // XREF: .data:bgsAnim_s cg_bgsAnim/r
                                         // .data:bgsAnim_s level_bgsAnim/r ...
     animScriptData_t animScriptData;    // XREF: _Com_InitHunkMemory+BD/o
@@ -290,6 +292,7 @@ struct bgsAnim_s // sizeof=0x8D3A8
     } generic_dog;
 
     unsigned int done_notify;
+    LegacyPlayerAnimScripts *legacyPlayerAnims;
 };
 
 struct playerState_s;

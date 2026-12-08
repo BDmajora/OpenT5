@@ -1,4 +1,5 @@
 #include "rb_draw3d.h"
+#include "r_device.h"
 #include "r_dvars.h"
 #include "r_state.h"
 #include "rb_backend.h"
@@ -7,7 +8,6 @@
 #include "r_foliage.h"
 #include "rb_logfile.h"
 #include "r_draw_method.h"
-#include "r_cmdbuf.h"
 #include "rb_sky.h"
 #include <client/cl_compositing.h>
 #include "rb_debug.h"
@@ -25,6 +25,7 @@
 #include "rb_postfx.h"
 #include "r_extracam.h"
 #include "r_shade.h"
+#include <database/t4/t4_convert.h>
 #include <win32/win_main.h>
 #include <win32/win_shared.h>
 
@@ -56,7 +57,6 @@ void __cdecl R_CalcGameTimeVec(float gameTime, float *out)
 
 void __cdecl R_ShowTris(GfxCmdBufContext context, const GfxDrawSurfListInfo *info)
 {
-    int v2; // [esp+14h] [ebp-60h]
     jqBatchGroup *i; // [esp+18h] [ebp-5Ch]
     GfxDrawSurfListInfo debugInfo; // [esp+1Ch] [ebp-58h] BYREF
     int showTris; // [esp+70h] [ebp-4h]
@@ -71,7 +71,7 @@ void __cdecl R_ShowTris(GfxCmdBufContext context, const GfxDrawSurfListInfo *inf
     if ( showTris != 3 || info == &info->viewInfo->drawList[DRAWLIST_EMISSIVE] )
     {
         if ( showTris == 2 )
-            R_ClearScreen(context.state->prim.device, 6u, colorWhite, 1.0, 0, 0);
+            R_ClearScreen(6u, colorWhite, 1.0, 0, 0);
 
         debugInfo = *info;
         debugInfo.baseTechType = 125;
@@ -79,7 +79,7 @@ void __cdecl R_ShowTris(GfxCmdBufContext context, const GfxDrawSurfListInfo *inf
     }
 }
 
-void    R_DrawEmissive(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void    R_DrawEmissive(const GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState state; // [sp+50h] [-F00h] BYREF
 
@@ -93,9 +93,7 @@ void    R_DrawEmissive(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
         &state,
         viewInfo,
         &viewInfo->drawList[4],
-        &viewInfo->cullViewInfo.viewParms,
-        cmdBuf,
-        0);
+        &viewInfo->cullViewInfo.viewParms);
 }
 
 void __cdecl R_DrawEmissiveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -116,36 +114,15 @@ void __cdecl R_DrawEmissiveCallback(const void *userData, GfxCmdBufContext conte
     R_ShowTris(context, &viewInfo->drawList[DRAWLIST_EMISSIVE]);
 
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
-void __cdecl R_HW_DisableScissor(IDirect3DDevice9 *device)
+void __cdecl R_HW_DisableScissor()
 {
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-4h]
-
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetRenderState( D3DRS_SCISSORTESTENABLE, 0 )\n");
-    //hr = ((int (__thiscall *)(IDirect3DDevice9 *, IDirect3DDevice9 *, int, unsigned int))device->SetRenderState)(
-    //             device,
-    //             device,
-    //             174,
-    //             0);
-    hr = device->SetRenderState(D3DRS_SCISSORTESTENABLE, 0);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetRenderState( D3DRS_SCISSORTESTENABLE,"
-            " 0 ) failed: %s\n",
-            701,
-            v1);
-    }
+    Gfx_SetScissorEnable(false);
 }
 
-void    R_DrawReflected(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void    R_DrawReflected(const GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState state; // [esp-1AA0h] [ebp-1AACh] BYREF
 
@@ -158,9 +135,7 @@ void    R_DrawReflected(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
         &state,
         viewInfo,
         &viewInfo->drawList[5],
-        &viewInfo->cullViewInfo.viewParms,
-        cmdBuf,
-        0);
+        &viewInfo->cullViewInfo.viewParms);
 }
 
 void __cdecl R_DrawReflectedCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -174,14 +149,14 @@ void __cdecl R_DrawReflectedCallback(const void *userData, GfxCmdBufContext cont
 
     float clearColor[4]{ 0 }; // [esp+20h] [ebp-14h] BYREF
 
-    R_ClearScreen(context.state->prim.device, 1, clearColor, 1.0, 0, 0);
+    R_ClearScreen(1, clearColor, 1.0, 0, 0);
 
     {
         PROF_SCOPED("reflected");
         R_DrawSurfs(context, 0, &viewInfo->drawList[DRAWLIST_REFLECTED]);
     }
     
-    R_HW_DisableScissor(context.state->prim.device);
+    R_HW_DisableScissor();
 }
 
 void __cdecl R_InitLocalCmdBufState(GfxCmdBufState *state)
@@ -195,7 +170,7 @@ bool __cdecl RB_ShouldDrawCoronas()
 {
     // zombies (L16): the exe's gate only (SP inlines it at the RB_DrawCoronas call); had added "&& r_drawSun" so
     // r_drawSun 0 also hid coronas, which neither exe does.
-    return !R_StereoActivated() && !r_reflectionProbeGenerate->current.enabled;
+    return !r_reflectionProbeGenerate->current.enabled;
 }
 
 void __cdecl RB_Draw3DInternal(GfxViewInfo *viewInfo)
@@ -205,6 +180,8 @@ void __cdecl RB_Draw3DInternal(GfxViewInfo *viewInfo)
   {
     __debugbreak();
   }
+  // mod (T4 maps): World at War pixel shaders write display-range colour; scaled into the engine's HDR scene
+  Gfx_SetScaledOutputFactor(r_t4OutputScale ? r_t4OutputScale->current.value : 1.0f);
   if ( gfxDrawMethod.drawScene )
   {
     if ( gfxDrawMethod.drawScene == GFX_DRAW_SCENE_FULLBRIGHT )
@@ -243,14 +220,12 @@ void __cdecl RB_Draw3DInternal(GfxViewInfo *viewInfo)
 void __cdecl RB_FullbrightDrawCommands(const GfxViewInfo *viewInfo)
 {
     const GfxBackEndData *data; // [esp+30h] [ebp-8h]
-    GfxCmdBuf cmdBuf; // [esp+34h] [ebp-4h] BYREF
 
     PROF_SCOPED("RB_FullbrightDrawCommands");
 
     data = backEndData;
     R_SetAndClearSceneTarget(0, viewInfo);
-    R_InitContext(data, &cmdBuf);
-    R_DrawFullbright(viewInfo, &gfxCmdBufContext.source->input, &cmdBuf);
+    R_DrawFullbright(viewInfo, &gfxCmdBufContext.source->input);
     R_InitCmdBufSourceState(gfxCmdBufContext.source, &viewInfo->input, 0);
     R_InitLocalCmdBufState(gfxCmdBufContext.state);
     R_SetRenderTargetSize(gfxCmdBufContext.source, viewInfo->sceneComposition.mainSceneMSAA);
@@ -266,7 +241,6 @@ void __cdecl RB_EndSceneRendering(GfxCmdBufContext context, const GfxCmdBufInput
 {
     PROF_SCOPED("RB_EndSceneRendering()");
 
-    R_HW_InsertFence(&backEndData->endFence);
     R_InitCmdBufSourceState(context.source, input, 0);
     R_InitLocalCmdBufState(context.state);
     R_SetRenderTargetSize(&gfxCmdBufSourceState, viewInfo->sceneComposition.mainSceneMSAA);
@@ -302,48 +276,45 @@ void __cdecl R_SetAndClearSceneTarget(const GfxViewport *viewport, const GfxView
     R_SetRenderTarget(gfxCmdBufContext, viewInfo->sceneComposition.mainSceneMSAA);
     if ((viewInfo->sceneComposition.renderingMode & 7) != 0)
     {
-        R_ClearForFrameBuffer(gfxCmdBufState.prim.device, 0);
+        R_ClearForFrameBuffer(0);
     }
     else
     {
-        R_ClearForFrameBuffer(gfxCmdBufState.prim.device, viewport);
+        R_ClearForFrameBuffer(viewport);
     }
     memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
 }
 
-void __cdecl R_ClearForFrameBuffer(IDirect3DDevice9 *device, const GfxViewport *viewport)
+void __cdecl R_ClearForFrameBuffer(const GfxViewport *viewport)
 {
     float clearColor[4]; // [esp+10h] [ebp-10h] BYREF
 
     R_GetClearColor(clearColor);
-    R_ClearScreen(device, 7u, clearColor, 1.0, 0, viewport);
+    R_ClearScreen(7u, clearColor, 1.0, 0, viewport);
 }
 
-void __cdecl R_DrawFullbright(const GfxViewInfo *viewInfo, GfxCmdBufInput *input, GfxCmdBuf *cmdBuf)
+void __cdecl R_DrawFullbright(const GfxViewInfo *viewInfo, GfxCmdBufInput *input)
 {
     {
         PROF_SCOPED("R_DrawFullbrightOrDebugShader - Lit");
         R_DrawFullbrightOrDebugShader(
             R_DrawFullbrightLitCallback,
             viewInfo,
-            viewInfo->drawList,
-            cmdBuf);
+            viewInfo->drawList);
     }
     {
         PROF_SCOPED("R_DrawFullbrightOrDebugShader - Decal");
         R_DrawFullbrightOrDebugShader(
             R_DrawFullbrightDecalCallback,
             viewInfo,
-            &viewInfo->drawList[3],
-            cmdBuf);
+            &viewInfo->drawList[3]);
     }
     {
         PROF_SCOPED("R_DrawFullbrightOrDebugShader - Emissive");
         R_DrawFullbrightOrDebugShader(
             R_DrawFullbrightEmissiveCallback,
             viewInfo,
-            &viewInfo->drawList[4],
-            cmdBuf);
+            &viewInfo->drawList[4]);
     }
 }
 
@@ -356,7 +327,6 @@ void __cdecl R_DrawFullbrightLitCallback(const void *userData, GfxCmdBufContext 
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
     {
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -366,53 +336,17 @@ void __cdecl R_DrawFullbrightLitCallback(const void *userData, GfxCmdBufContext 
     R_DrawSurfs(context, 0, viewInfo->drawList);
 
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void __cdecl R_HW_EnableScissor(
-                IDirect3DDevice9 *device,
                 unsigned int x,
                 unsigned int y,
                 unsigned int w,
                 unsigned int h)
 {
-    const char *v5; // eax
-    const char *v6; // eax
-    int v8; // [esp+4h] [ebp-1Ch]
-    int hr; // [esp+Ch] [ebp-14h]
-    tagRECT scissor; // [esp+10h] [ebp-10h] BYREF
-
-    scissor.left = x;
-    scissor.top = y;
-    scissor.right = w + x;
-    scissor.bottom = h + y;
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetRenderState( D3DRS_SCISSORTESTENABLE, 1 )\n");
-    hr = device->SetRenderState(D3DRS_SCISSORTESTENABLE, 1u);
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v5 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetRenderState( D3DRS_SCISSORTESTENABLE,"
-            " 1 ) failed: %s\n",
-            694,
-            v5);
-    }
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("device->SetScissorRect( &scissor )\n");
-    v8 = device->SetScissorRect(&scissor);
-    if ( v8 < 0 )
-    {
-        ++g_disableRendering;
-        v6 = R_ErrorDescription(v8);
-        Com_Error(
-            ERR_FATAL,
-            "c:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_setstate_d3d.h (%i) device->SetScissorRect( &scissor ) failed: %s\n",
-            695,
-            v6);
-    }
+    Gfx_SetScissorEnable(true);
+    Gfx_SetScissorRect({ (int32_t)x, (int32_t)y, (int32_t)w, (int32_t)h });
 }
 
 void __cdecl R_DrawFullbrightDecalCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -423,7 +357,6 @@ void __cdecl R_DrawFullbrightDecalCallback(const void *userData, GfxCmdBufContex
 
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -432,7 +365,7 @@ void __cdecl R_DrawFullbrightDecalCallback(const void *userData, GfxCmdBufContex
     R_DrawSurfs(context, 0, &viewInfo->drawList[DRAWLIST_DECAL]);
 
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void __cdecl R_DrawFullbrightEmissiveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -442,7 +375,6 @@ void __cdecl R_DrawFullbrightEmissiveCallback(const void *userData, GfxCmdBufCon
     R_SetRenderTarget(context, viewInfo->sceneComposition.mainSceneMSAA);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -453,19 +385,17 @@ void __cdecl R_DrawFullbrightEmissiveCallback(const void *userData, GfxCmdBufCon
     R_ShowTris(context, &viewInfo->drawList[3]);
     R_ShowTris(context, &viewInfo->drawList[4]);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void R_DrawFullbrightOrDebugShader(
     void(__cdecl *callback)(const void *, GfxCmdBufContext , GfxCmdBufContext ),
     const GfxViewInfo *viewInfo,
-    const GfxDrawSurfListInfo *info,
-    GfxCmdBuf *cmdBuf)
+    const GfxDrawSurfListInfo *info)
 {
     void *v5; // esp
     GfxCmdBufSourceState v9; // [esp-1AA0h] [ebp-1AACh] BYREF
     const float *CloudArea; // [esp-8h] [ebp-14h]
-    int v11; // [esp+0h] [ebp-Ch]
     void *v12; // [esp+4h] [ebp-8h]
     void *retaddr; // [esp+Ch] [ebp+0h]
 
@@ -503,40 +433,35 @@ void R_DrawFullbrightOrDebugShader(
     v9.input.consts[46][3] = 0.0f;
     R_DirtyCodeConstant(&v9, CONST_SRC_CODE_COLOR_MATRIX_B);
 
-    R_DrawCall(callback, viewInfo, &v9, viewInfo, info, &viewInfo->cullViewInfo.viewParms, cmdBuf, 0);
+    R_DrawCall(callback, viewInfo, &v9, viewInfo, info, &viewInfo->cullViewInfo.viewParms);
 }
 
 void __cdecl RB_DebugShaderDrawCommands(const GfxViewInfo *viewInfo)
 {
     const GfxBackEndData *data; // [esp+8h] [ebp-8h]
-    GfxCmdBuf cmdBuf; // [esp+Ch] [ebp-4h] BYREF
 
     data = backEndData;
     R_SetAndClearSceneTarget(0, viewInfo);
-    R_InitContext(data, &cmdBuf);
-    R_DrawDebugShader(viewInfo, &cmdBuf);
+    R_DrawDebugShader(viewInfo);
     RB_EndSceneRendering(gfxCmdBufContext, &viewInfo->input, viewInfo);
 }
 
-void __cdecl R_DrawDebugShader(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void __cdecl R_DrawDebugShader(const GfxViewInfo *viewInfo)
 {
     int savedregs; // [esp+0h] [ebp+0h] BYREF
 
     R_DrawFullbrightOrDebugShader(
         R_DrawDebugShaderLitCallback,
         viewInfo,
-        viewInfo->drawList,
-        cmdBuf);
+        viewInfo->drawList);
     R_DrawFullbrightOrDebugShader(
         R_DrawDebugShaderDecalCallback,
         viewInfo,
-        &viewInfo->drawList[3],
-        cmdBuf);
+        &viewInfo->drawList[3]);
     R_DrawFullbrightOrDebugShader(
         R_DrawDebugShaderEmissiveCallback,
         viewInfo,
-        &viewInfo->drawList[4],
-        cmdBuf);
+        &viewInfo->drawList[4]);
 }
 
 void __cdecl R_DrawDebugShaderLitCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -545,13 +470,12 @@ void __cdecl R_DrawDebugShaderLitCallback(const void *userData, GfxCmdBufContext
 
     R_SetRenderTarget(context, R_RENDERTARGET_SCENE);
     R_HW_EnableScissor(
-        context.state->prim.device,
         viewInfo->cullViewInfo.scissorViewport.x,
         viewInfo->cullViewInfo.scissorViewport.y,
         viewInfo->cullViewInfo.scissorViewport.width,
         viewInfo->cullViewInfo.scissorViewport.height);
     R_DrawSurfs(context, 0, viewInfo->drawList);
-    R_HW_DisableScissor(context.state->prim.device);
+    R_HW_DisableScissor();
 }
 
 void __cdecl R_DrawDebugShaderDecalCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -568,7 +492,6 @@ void __cdecl R_DrawDebugShaderEmissiveCallback(const void *userData, GfxCmdBufCo
 
     R_SetRenderTarget(context, R_RENDERTARGET_SCENE);
     R_HW_EnableScissor(
-        context.state->prim.device,
         viewInfo->cullViewInfo.scissorViewport.x,
         viewInfo->cullViewInfo.scissorViewport.y,
         viewInfo->cullViewInfo.scissorViewport.width,
@@ -578,7 +501,7 @@ void __cdecl R_DrawDebugShaderEmissiveCallback(const void *userData, GfxCmdBufCo
     R_ShowTris(context, &viewInfo->drawList[1]);
     R_ShowTris(context, &viewInfo->drawList[3]);
     R_ShowTris(context, &viewInfo->drawList[4]);
-    R_HW_DisableScissor(context.state->prim.device);
+    R_HW_DisableScissor();
 }
 
 extern bool Use_R_SetVertexShaderConstantFromCode_New; // r_shade.cpp
@@ -591,10 +514,6 @@ static int s_shaderWarmingPasses; // KB log only: passes drawn by the last warm
 static void __cdecl R_ShaderWarmingCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
 {
     const GfxViewInfo *viewInfo = (const GfxViewInfo *)userData;
-    IDirect3DVertexBuffer9 *vb = NULL;
-    void *verts = NULL;
-    _D3DPOOL pool = D3DPOOL_MANAGED;
-    unsigned int usage = 0;
 
     R_SetRenderTarget(context, viewInfo->sceneComposition.mainSceneMSAA);
     // every code constant and matrix counts as set (SP writes version 1 to matrixVersions, then constVersions)
@@ -609,27 +528,25 @@ static void __cdecl R_ShaderWarmingCallback(const void *userData, GfxCmdBufConte
     R_SetCodeImageTexture(context.source, TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_1, rgp.blackImage);
     R_SetCodeImageTexture(context.source, TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_2, rgp.blackImage);
 
-    // SP: CreateVertexBuffer(0x80, 0, 0, D3DPOOL_MANAGED). KB: the headless client's 9Ex device has no managed pool
-    // (same substitution as r_image.cpp R_HeadlessClientPool), and a failed create skips the pass instead of crashing.
-    if ( Sys_IsHeadlessClient() )
+    const bool importedOnly = T4_ScriptCompatActive() && !r_shaderWarming->current.enabled;
+    // Imported world draws use triangle pipelines. Three identical vertices
+    // compile that topology without adding any pixels to the scene.
+    static const unsigned char zeroes[3 * 0x80] = {};
+    GfxBufferObj *vb = Gfx_CreateVertexBuffer(sizeof(zeroes), 0, zeroes);
+    if ( !vb )
     {
-        pool = D3DPOOL_DEFAULT;
-        usage = D3DUSAGE_DYNAMIC;
-    }
-    if ( FAILED(dx.device->CreateVertexBuffer(0x80u, usage, 0, pool, &vb, 0)) || !vb )
-    {
-        Com_PrintWarning(8, "R_ShaderWarming: CreateVertexBuffer failed, no shader warming\n");
+        Com_PrintWarning(8, "R_ShaderWarming: no vertex buffer, no shader warming\n");
         return;
-    }
-    if ( SUCCEEDED(vb->Lock(0, 0, &verts, 0)) )
-    {
-        memset(verts, 0, 0x80u);
-        vb->Unlock();
     }
 
     for ( int materialIndex = 0; materialIndex < rgp.materialCount; ++materialIndex )
     {
         Material *material = rgp.sortedMaterials[materialIndex];
+        if (!material->techniqueSet)
+            continue;
+        const bool imported = !I_strnicmp(material->techniqueSet->name, "t4/", 3);
+        if (importedOnly && !imported)
+            continue;
         for ( unsigned int techType = 10; techType <= 30; ++techType ) // TECHNIQUE_LIT .. TECHNIQUE_LIT_OMNI_SHADOW_GLIGHT
         {
             // SP skips the shadowed spot / omni techniques (0x0E 0x15 0x1C 0x23 0x10 0x17 0x1E 0x25)
@@ -644,6 +561,8 @@ static void __cdecl R_ShaderWarmingCallback(const void *userData, GfxCmdBufConte
             context.state->technique = technique;
             for ( unsigned int passIndex = 0; passIndex < technique->passCount; ++passIndex )
             {
+                if (!technique->passArray[passIndex].vertexDecl)
+                    continue;
                 R_SetupPass(context, passIndex);
                 const MaterialPass *pass = context.state->pass;
                 unsigned int vertDeclType;
@@ -679,18 +598,17 @@ static void __cdecl R_ShaderWarmingCallback(const void *userData, GfxCmdBufConte
                             break;
                     }
                 }
-                dx.device->SetStreamSource(0, vb, 0, 0x80u);
-                dx.device->SetStreamSource(1u, vb, 0, 0x80u);
-                dx.device->SetStreamSource(2u, vb, 0, 0x80u);
-                dx.device->DrawPrimitive(D3DPT_POINTLIST, 0, 1u);
+                for ( unsigned int stream = 0; stream < 3; ++stream )
+                    Gfx_SetStream(stream, vb, 0, 0x80u);
+                Gfx_Draw(imported ? rhi::PrimitiveTopology::TriangleList : rhi::PrimitiveTopology::PointList,
+                         0, imported ? 3 : 1);
                 ++s_shaderWarmingPasses;
             }
         }
     }
-    dx.device->SetStreamSource(0, 0, 0, 0);
-    dx.device->SetStreamSource(1u, 0, 0, 0);
-    dx.device->SetStreamSource(2u, 0, 0, 0);
-    vb->Release();
+    for ( unsigned int stream = 0; stream < 3; ++stream )
+        Gfx_SetStream(stream, nullptr, 0, 0);
+    Gfx_Release(vb);
     // SP 0x007248D0 on gfxCmdBufState.prim with all streams 0, then the inlined index buffer reset
     R_ClearAllStreamSources(&gfxCmdBufState.prim);
     if ( gfxCmdBufState.prim.indexBuffer )
@@ -699,7 +617,7 @@ static void __cdecl R_ShaderWarmingCallback(const void *userData, GfxCmdBufConte
 
 // zombies: SP RB_StandardDrawCommands' warm block (SP 0x006D265F..0x006D26EC): while rgp.needMaterialPreload is set
 // (R_BeginFrame, r_shaderWarming), draw every lit material pass once with the lit constants, then clear the flag.
-static void RB_ShaderWarming(GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+static void RB_ShaderWarming(GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState source;
     int startMs = (int)Sys_Milliseconds();
@@ -710,7 +628,7 @@ static void RB_ShaderWarming(GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
     R_SetRenderTargetSize(&source, viewInfo->sceneComposition.mainSceneMSAA);
     R_SetViewportStruct(&source, &viewInfo->cullViewInfo.sceneViewport);
     R_SetDrawLitConstants(&source, viewInfo, &viewInfo->cullViewInfo.viewParms); // SP 0x00737340
-    R_DrawCall(R_ShaderWarmingCallback, viewInfo, &source, viewInfo, (GfxDrawSurfListInfo *)0, &viewInfo->cullViewInfo.viewParms, cmdBuf, 0);
+    R_DrawCall(R_ShaderWarmingCallback, viewInfo, &source, viewInfo, (GfxDrawSurfListInfo *)0, &viewInfo->cullViewInfo.viewParms);
     rgp.needMaterialPreload = 0;
     Com_Printf(8, "R_ShaderWarming: %d materials, %d passes drawn in %d ms\n", rgp.materialCount, s_shaderWarmingPasses, (int)Sys_Milliseconds() - startMs);
 }
@@ -722,7 +640,6 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   GfxRenderTargetId setupRenderTargetId; // [esp+91h] [ebp-3Fh]
   bool drawWaypoints; // [esp+93h] [ebp-3Dh]
   const GfxBackEndData *data; // [esp+94h] [ebp-3Ch]
-  GfxCmdBuf cmdBuf; // [esp+98h] [ebp-38h] BYREF
   bool needsDepthPrepass; // [esp+9Ch] [ebp-34h]
   GfxRenderTargetId floatzRenderTarget; // [esp+9Dh] [ebp-33h]
   bool applyPostFX; // [esp+9Eh] [ebp-32h]
@@ -761,7 +678,6 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   RB_BO1GpuMark(1); // p1: bo1_frameperf GPU phase (measurement only)
   needsDepthPrepass = !isMissileCam;
   whichToClearForScene = 7;
-  R_InitContext(data, &cmdBuf);
   if ( viewInfo->needsFloatZ
     && !gfxRenderTargets[viewInfo->isMissileCamera ? R_RENDERTARGET_FLOAT_Z_MISSILE_CAM : R_RENDERTARGET_FLOAT_Z].surface.color
     && !Assert_MyHandler(
@@ -777,19 +693,14 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   viewInfo->needsFloatZ = 1;
   setupRenderTargetId = floatzRenderTarget;
   whichToClearForSetup = 7;
-  if ( !dx.supportsIntZ || isMissileCam )
-  {
-    D3DPERF_BeginEvent(-1, L"Float Z");
-    R_InitLocalCmdBufState(&gfxCmdBufState);
-    R_SetRenderTargetSize(&gfxCmdBufSourceState, setupRenderTargetId);
-    R_SetRenderTarget(gfxCmdBufContext, setupRenderTargetId);
-    R_ClearScreen(gfxCmdBufState.prim.device, whichToClearForSetup, colorWhite, 1.0, 0, 0);
-    memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
-    R_InitContext(data, &cmdBuf);
-    viewInfo->renderingFloatZ = 1;
-    R_DepthPrepass(setupRenderTargetId, viewInfo, &cmdBuf);
-    viewInfo->renderingFloatZ = 0;
-  }
+  R_InitLocalCmdBufState(&gfxCmdBufState);
+  R_SetRenderTargetSize(&gfxCmdBufSourceState, setupRenderTargetId);
+  R_SetRenderTarget(gfxCmdBufContext, setupRenderTargetId);
+  R_ClearScreen(whichToClearForSetup, colorWhite, 1.0, 0, 0);
+  memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
+  viewInfo->renderingFloatZ = 1;
+  R_DepthPrepass(setupRenderTargetId, viewInfo);
+  viewInfo->renderingFloatZ = 0;
   if ( viewInfo->isMissileCamera )
   {
     R_InitLocalCmdBufState(&gfxCmdBufState);
@@ -798,7 +709,7 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
     R_SetRenderTarget(gfxCmdBufContext, R_RENDERTARGET_MISSILE_CAM);
     memset(v2, 0, 12);
     v2[3] = 1.0f;
-    R_ClearScreen(gfxCmdBufState.prim.device, 7u, v2, 1.0, 0, 0);
+    R_ClearScreen(7u, v2, 1.0, 0, 0);
   }
   else
   {
@@ -806,7 +717,7 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
     R_SetRenderTargetSize(&gfxCmdBufSourceState, viewInfo->sceneComposition.mainSceneMSAA);
     R_SetRenderTarget(gfxCmdBufContext, viewInfo->sceneComposition.mainSceneMSAA);
     if ( R_GetClearColor(clearColor) || (whichToClearForScene & 0xFE) != 0 )
-      R_ClearScreen(gfxCmdBufState.prim.device, 7u, clearColor, 1.0, 0, 0);
+      R_ClearScreen(7u, clearColor, 1.0, 0, 0);
   }
   memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
   //if ( needsDepthPrepass )
@@ -815,11 +726,10 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   if ( needsDepthPrepass && r_depthPrepass->current.enabled ) 
   {
     PROF_SCOPED("R_DepthPrepass");
-    R_InitContext(data, &cmdBuf);
     depthPrepassRT = dx.supportsSceneNullRenderTarget ? R_RENDERTARGET_SCENE_NULLCOLOR : R_RENDERTARGET_SCENE;
     R_SetRenderTargetSize(&gfxCmdBufSourceState, depthPrepassRT);
     R_SetRenderTarget(gfxCmdBufContext, depthPrepassRT);
-    R_DepthPrepass(viewInfo->sceneComposition.mainSceneMSAA, viewInfo, &cmdBuf);
+    R_DepthPrepass(viewInfo->sceneComposition.mainSceneMSAA, viewInfo);
   }
   if ( viewInfo->isMissileCamera )
   {
@@ -834,52 +744,37 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   viewInfo->needsFloatZ = need_float_z;
   if ( viewInfo->drawList[6].drawSurfCount )
   {
-    R_InitContext(data, &cmdBuf);
     
     PROF_SCOPED("CloakPrePass");
-    R_DrawCloakHDR(viewInfo, &cmdBuf, CLOAK_PHASE_PREPASS);
+    R_DrawCloakHDR(viewInfo, CLOAK_PHASE_PREPASS);
   }
   RB_BO1GpuMark(2); // p1: bo1_frameperf GPU phase (measurement only)
-  R_InitContext(data, &cmdBuf);
 
   {
       PROF_SCOPED("Lit");
-      R_DrawLit(viewInfo, &cmdBuf, 0, LIT_PHASE_MAIN);
+      R_DrawLit(viewInfo, LIT_PHASE_MAIN);
   }
   // zombies: SP warms the shaders here, after the main lit draw (SP 0x006D265F); r_shaderWarming is NULL in MP
   if ( r_shaderWarming && rgp.needMaterialPreload )
-      RB_ShaderWarming(viewInfo, &cmdBuf);
+      RB_ShaderWarming(viewInfo);
 
-  if ( dx.supportsIntZ && !viewInfo->isMissileCamera )
-  {
-    PROF_SCOPED("Resolve IntZ");
-    R_InitCmdBufSourceState(&gfxCmdBufSourceState, &viewInfo->input, 0);
-    R_InitLocalCmdBufState(&gfxCmdBufState);
-    R_SetRenderTargetSize(gfxCmdBufContext.source, viewInfo->sceneComposition.mainSceneMSAA);
-    R_SetRenderTarget(gfxCmdBufContext, viewInfo->sceneComposition.mainSceneMSAA);
-    R_ResolveIntZ_PC();
-    memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
-  }
   if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
     R_ResolveDistortion(viewInfo);
   if ( drawReflected )
   {
-    R_InitContext(data, &cmdBuf);
     PROF_SCOPED("Reflected");
-    R_DrawReflected(viewInfo, &cmdBuf);
+    R_DrawReflected(viewInfo);
   }
 
   {
       PROF_SCOPED("LitPostResolve");
-      R_InitContext(data, &cmdBuf);
-      R_DrawLit(viewInfo, &cmdBuf, 0, LIT_PHASE_POST_RESOLVE);
+      R_DrawLit(viewInfo, LIT_PHASE_POST_RESOLVE);
   }
   RB_BO1GpuMark(3); // p1: bo1_frameperf GPU phase (measurement only)
   
   if ( r_setFrameBufferAlpha->current.enabled )
     RB_SetFrameBufferAlpha();
-  R_InitContext(data, &cmdBuf);
-  R_DrawDecal(viewInfo, &cmdBuf, 0);
+  R_DrawDecal(viewInfo);
   if ( viewInfo->isRenderingFullScreen != isRenderingFullScreen
     && !Assert_MyHandler(
           "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_draw3d.cpp",
@@ -901,30 +796,18 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
     RB_DrawCoronas(viewInfo->localClientNum);
   if ( !isMissileCam )
     RB_DrawSuperFlareOccluders(viewInfo);
-  if ( dx.supportsIntZ && !viewInfo->isMissileCamera )
-  {
-      PROF_SCOPED("Resolve IntZ");
-    R_InitCmdBufSourceState(&gfxCmdBufSourceState, &viewInfo->input, 0);
-    R_InitLocalCmdBufState(&gfxCmdBufState);
-    R_SetRenderTargetSize(gfxCmdBufContext.source, viewInfo->sceneComposition.mainSceneMSAA);
-    R_SetRenderTarget(gfxCmdBufContext, viewInfo->sceneComposition.mainSceneMSAA);
-    R_ResolveIntZ_PC();
-    memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
-  }
   memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
   if ( r_enableDlights->current.enabled )
   {
-    R_InitContext(data, &cmdBuf);
     PROF_SCOPED("Dynamic Lights");
-    R_DrawLights(viewInfo, &cmdBuf);
+    R_DrawLights(viewInfo);
   }
   R_ResolveDistortion(viewInfo);
-  R_InitContext(data, &cmdBuf);
   RB_BO1GpuMark(4); // p1: bo1_frameperf GPU phase (measurement only)
 
   {
       PROF_SCOPED("Emissive");
-      R_DrawEmissive(viewInfo, &cmdBuf);
+      R_DrawEmissive(viewInfo);
   }
   RB_BO1GpuMark(5); // p1: bo1_frameperf GPU phase (measurement only)
   
@@ -959,10 +842,9 @@ void __cdecl RB_StandardDrawCommands(GfxViewInfo *viewInfo)
   {
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
         R_Resolve(gfxCmdBufContext, gfxRenderTargets[R_RENDERTARGET_RESOLVED_SCENE].image);
-    R_InitContext(data, &cmdBuf);
 
     PROF_SCOPED("CloakPostEmissive");
-    R_DrawCloakHDR(viewInfo, &cmdBuf, CLOAK_PHASE_CLOAKED);
+    R_DrawCloakHDR(viewInfo, CLOAK_PHASE_CLOAKED);
   }
   if ( !isMissileCam )
     RB_EndSceneRendering(gfxCmdBufContext, &viewInfo->input, viewInfo);
@@ -1012,7 +894,7 @@ void RB_SetFrameBufferAlpha()
   memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufState.refSamplerState, sizeof(gfxCmdBufState));
 }
 
-void    R_DrawLights(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void    R_DrawLights(const GfxViewInfo *viewInfo)
 {
     GfxCmdBufSourceState v6; // [esp-1AA0h] [ebp-1AACh] BYREF
 
@@ -1025,7 +907,7 @@ void    R_DrawLights(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
     R_DirtyCodeConstant(&v6, CONST_SRC_CODE_DESTRUCTIBLE_PARMS);
     v6.input.consts[68][0] = r_skyTransition->current.value;
     v6.input.consts[68][1] = 0.0f;
-    v6.input.consts[68][2] = r_treeScale->current.value;
+    v6.input.consts[68][2] = (float)r_treeScale->current.integer; // an int dvar: was its bits read as a float
     v6.input.consts[68][3] = r_testScale->current.value;
     //*(float *)&v5 = (float)r_treeScale->current.integer;
     //integer = r_testScale->current.integer;
@@ -1034,10 +916,10 @@ void    R_DrawLights(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
     //LODWORD(v6.input.consts[68][3]) = integer;
 
     R_DirtyCodeConstant(&v6, CONST_SRC_CODE_SKY_TRANSITION);
-    R_DrawPointLitSurfs(&v6, viewInfo, cmdBuf);
+    R_DrawPointLitSurfs(&v6, viewInfo);
 }
 
-void __cdecl R_DrawPointLitSurfs(GfxCmdBufSourceState *source, const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf)
+void __cdecl R_DrawPointLitSurfs(GfxCmdBufSourceState *source, const GfxViewInfo *viewInfo)
 {
     float v3; // [esp+24h] [ebp-144h]
     float v4; // [esp+28h] [ebp-140h]
@@ -1191,9 +1073,7 @@ void __cdecl R_DrawPointLitSurfs(GfxCmdBufSourceState *source, const GfxViewInfo
                 source,
                 viewInfo,
                 &pointLightPartition->info,
-                &viewInfo->cullViewInfo.viewParms,
-                cmdBuf,
-                0);
+                &viewInfo->cullViewInfo.viewParms);
         }
     }
 }
@@ -1207,10 +1087,10 @@ void __cdecl R_DrawPointLitSurfsCallback(const void *userData, GfxCmdBufContext 
     R_DrawQuadMesh(context, rgp.clearAlphaMaterial, info->clearQuadMesh);
     R_Set3D(context.source);
     if ((info->viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_EnableScissor(context.state->prim.device, info->x, info->y, info->w, info->h);
+        R_HW_EnableScissor(info->x, info->y, info->w, info->h);
     R_DrawSurfs(context, 0, info->drawSurfInfo);
     if ((info->viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void __cdecl R_ResolveDistortion(const GfxViewInfo *viewInfo)
@@ -1580,20 +1460,11 @@ void __cdecl RB_FullbrightRenderCommands(GfxViewInfo *viewInfo)
     memcpy(gfxCmdBufState.refSamplerState, gfxCmdBufContext.state->refSamplerState, sizeof(gfxCmdBufState));
 }
 
-GfxCmdBufSourceState *RB_DebugShaderDrawCommandsCommon()
+void RB_DebugShaderDrawCommandsCommon()
 {
-    GfxCmdBufSourceState *result; // eax
-    const GfxBackEndData *data; // [esp+8h] [ebp-Ch]
-    unsigned int viewInfoIndex; // [esp+10h] [ebp-4h]
-
-    result = gfxCmdBufContext.source;
-    data = backEndData;
-    for ( viewInfoIndex = 0; viewInfoIndex < data->viewInfoCount; ++viewInfoIndex )
-    {
-        RB_DebugShaderRenderCommands(&data->viewInfo[viewInfoIndex]);
-        result = (GfxCmdBufSourceState *)(viewInfoIndex + 1);
-    }
-    return result;
+    const GfxBackEndData *data = backEndData;
+    for (unsigned int i = 0; i < data->viewInfoCount; ++i)
+        RB_DebugShaderRenderCommands(&data->viewInfo[i]);
 }
 
 void __cdecl RB_DebugShaderRenderCommands(GfxViewInfo *viewInfo)

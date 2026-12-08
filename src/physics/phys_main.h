@@ -125,7 +125,15 @@ struct PhysObjUserData // sizeof=0x130
     // padding byte
     // padding byte
     // padding byte
+    int32_t objectId;
+
 };
+
+inline int32_t Phys_GetObjectId(const PhysObjUserData *object)
+{
+    return object ? object->objectId : 0;
+}
+
 
 struct __declspec(align(4)) phys_surface_type_info // sizeof=0x10
 {                                       // XREF: ?Phys_Init@@YAXXZ/r
@@ -137,7 +145,7 @@ struct __declspec(align(4)) phys_surface_type_info // sizeof=0x10
     // padding byte
     // padding byte
 };
-static_assert(sizeof(phys_surface_type_info) == 16);
+LAYOUT32_ASSERT(sizeof(phys_surface_type_info) == 16);
 
 
 struct PhysGlob // sizeof=0x480

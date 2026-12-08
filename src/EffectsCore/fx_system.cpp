@@ -26,10 +26,15 @@ FxSystemBuffers *fx_systemBufferPool;
 int fx_elemLimit = 2048; // mod (L43): r_mod_fxElems, set by FX_ResetSystem
 int fx_serverVisClient;
 
+// Every pool below is allocated with this alignment; SizeRequired reserves the worst-case padding for each.
+static const int FX_CLIENT_POOL_ALIGNMENT = 128;
+
 int __cdecl FX_AllocateClientMemory_SizeRequired(int maxLocalClients)
 {
     // mod (L43): sizeof(FxSystemBuffers) (retail 402560 + 2976 = 405536), elems[FX_ELEM_POOL_MAX]
-    return (int)(sizeof(FxSystemBuffers) + 2976) * maxLocalClients + 127 + 155688 * maxLocalClients + 254;
+    // The sizes are the native ones: these structures hold pointers, so the retail 32-bit byte counts are too small.
+    const size_t perClient = sizeof(FxSystemContainer) + sizeof(FxSystemBuffers) + sizeof(FxMarksSystem);
+    return (int)(perClient * maxLocalClients + 3 * (FX_CLIENT_POOL_ALIGNMENT - 1));
 }
 
 void __cdecl FX_AllocateClientMemory(HunkUser *hunk, int maxLocalClients)
@@ -37,12 +42,12 @@ void __cdecl FX_AllocateClientMemory(HunkUser *hunk, int maxLocalClients)
     int i; // [esp+0h] [ebp-4h]
 
     fx_maxLocalClients = maxLocalClients;
-    fx_systemPool = (FxSystemContainer *)Hunk_UserAlloc(hunk, 2976 * maxLocalClients, 128, "fx_systemPool");
-    memset((unsigned __int8 *)fx_systemPool, 0, 2976 * maxLocalClients);
-    fx_systemBufferPool = (FxSystemBuffers *)Hunk_UserAlloc(hunk, sizeof(FxSystemBuffers) * maxLocalClients, 128, "fx_systemBufferPool"); // mod (L43): retail 402560
+    fx_systemPool = (FxSystemContainer *)Hunk_UserAlloc(hunk, (int)(sizeof(FxSystemContainer) * maxLocalClients), FX_CLIENT_POOL_ALIGNMENT, "fx_systemPool");
+    memset((unsigned __int8 *)fx_systemPool, 0, sizeof(FxSystemContainer) * maxLocalClients);
+    fx_systemBufferPool = (FxSystemBuffers *)Hunk_UserAlloc(hunk, (int)(sizeof(FxSystemBuffers) * maxLocalClients), FX_CLIENT_POOL_ALIGNMENT, "fx_systemBufferPool"); // mod (L43): retail 402560
     memset((unsigned __int8 *)fx_systemBufferPool, 0, sizeof(FxSystemBuffers) * maxLocalClients);
-    fx_marksSystemPool = (FxMarksSystem *)Hunk_UserAlloc(hunk, 155688 * maxLocalClients, 128, "fx_marksSystemPool");
-    memset((unsigned __int8 *)fx_marksSystemPool, 0, 155688 * maxLocalClients);
+    fx_marksSystemPool = (FxMarksSystem *)Hunk_UserAlloc(hunk, (int)(sizeof(FxMarksSystem) * maxLocalClients), FX_CLIENT_POOL_ALIGNMENT, "fx_marksSystemPool");
+    memset((unsigned __int8 *)fx_marksSystemPool, 0, sizeof(FxMarksSystem) * maxLocalClients);
     for ( i = 0; i < maxLocalClients; ++i )
     {
         fx_systemPool[i].system.shared = &fx_systemPool[i].shared;
@@ -123,7 +128,7 @@ void __cdecl FX_InitSystem(int localClientNum)
     {
         __debugbreak();
     }
-    memset((unsigned __int8 *)system, 0, 0x360u);
+    memset((unsigned __int8 *)&system->system, 0, sizeof(system->system));
     system->system.shared = &system->shared;
     systemBuffers = FX_GetSystemBuffers(localClientNum);
     if ( !systemBuffers
@@ -253,7 +258,7 @@ int __cdecl FX_EffectToHandle(FxSystem *system, FxEffectContainer *effect)
                         v2) )
             __debugbreak();
     }
-    return ((char *)effect - (char *)system->effects) / 4;
+    return ((char *)effect - (char *)system->effects) / FX_EFFECT_HANDLE_SCALE;
 }
 
 void __cdecl FX_ShutdownSystem(int localClientNum)
@@ -268,7 +273,7 @@ void __cdecl FX_ShutdownSystem(int localClientNum)
     {
         __debugbreak();
     }
-    memset((unsigned __int8 *)system, 0, 0x360u);
+    memset((unsigned __int8 *)&system->system, 0, sizeof(system->system));
     if ( !systemBuffers
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_system.cpp", 558, 0, "%s", "systemBuffers") )
     {
@@ -491,7 +496,7 @@ void __cdecl FX_RunGarbageCollectionAndPrioritySort(FxSystem *system)
                 {
                     effectHandle = system->shared->allEffectHandles[--activeIndex & 0x3FF];
                     effect = (FxEffect *)FX_EffectFromHandle(system, effectHandle);
-                    if ( ((int)effect[1].def & 0x3FFF) != 0 )
+                    if ( ((intptr_t)effect[1].def & 0x3FFF) != 0 )
                     {
                         system->shared->allEffectHandles[((_WORD)freedCount + (_WORD)activeIndex) & 0x3FF] = effectHandle;
                     }
@@ -1647,12 +1652,12 @@ unsigned int __cdecl FX_SpawnBoltedEffect(
     effectOrient.origin[2] = origin[2];
     *(_QWORD *)&effectOrient.axis[0][0] = *(_QWORD *)&(*axis)[0];
     effectOrient.axis[0][2] = (*axis)[2];
-    effectOrient.axis[1][0] = (*axis)[3];
-    effectOrient.axis[1][1] = (*axis)[4];
-    effectOrient.axis[1][2] = (*axis)[5];
-    effectOrient.axis[2][0] = (*axis)[6];
-    effectOrient.axis[2][1] = (*axis)[7];
-    effectOrient.axis[2][2] = (*axis)[8];
+    effectOrient.axis[1][0] = axis[1][0];
+    effectOrient.axis[1][1] = axis[1][1];
+    effectOrient.axis[1][2] = axis[1][2];
+    effectOrient.axis[2][0] = axis[2][0];
+    effectOrient.axis[2][1] = axis[2][1];
+    effectOrient.axis[2][2] = axis[2][2];
     OrientationInvert(&boneOrient, &invBoneOrient);
     OrientationConcatenate(&effectOrient, &invBoneOrient, &boneOffset);
     System = FX_GetSystem(localClientNum);
@@ -2310,7 +2315,7 @@ int __cdecl FX_MakePhysId(const FxElemDef *elemDef, const float *origin, const f
     return sequence
              + (((int)vel[2] + (int)vel[1] + (int)*vel + (int)origin[2] + (int)origin[1] + (int)*origin)
                 ^ time
-                ^ (unsigned int)elemDef);
+                ^ (uintptr_t)elemDef);
 }
 
 void __cdecl FX_SpawnTrailElem_NoCull(
@@ -3136,8 +3141,8 @@ void FX_RandomlyRotateAxis(const float (*axisIn)[3], int randomSeed, float (*axi
     (*axisOut)[0] = (*axisIn)[0];
     (*axisOut)[1] = (*axisIn)[1];
     (*axisOut)[2] = (*axisIn)[2];
-    RotatePointAroundVector(&(*axisOut)[3], (const float *)axisOut, &(*axisIn)[3], rotation);
-    Vec3Cross((const float *)axisOut, &(*axisOut)[3], &(*axisOut)[6]);
+    RotatePointAroundVector(&axisOut[1][0], (const float *)axisOut, &axisIn[1][0], rotation);
+    Vec3Cross((const float *)axisOut, &axisOut[1][0], &axisOut[2][0]);
     if (!Vec3IsNormalized((const float *)axisOut))
     {
         v4 = Vec3Length((const float *)axisOut);
@@ -3151,10 +3156,10 @@ void FX_RandomlyRotateAxis(const float (*axisIn)[3], int randomSeed, float (*axi
             v5))
             __debugbreak();
     }
-    if (!Vec3IsNormalized(&(*axisOut)[3]))
+    if (!Vec3IsNormalized(&axisOut[1][0]))
     {
-        v6 = Vec3Length(&(*axisOut)[3]);
-        v7 = va("(%g %g %g) len %g", (*axisOut)[3], (*axisOut)[4], (*axisOut)[5], v6);
+        v6 = Vec3Length(&axisOut[1][0]);
+        v7 = va("(%g %g %g) len %g", axisOut[1][0], axisOut[1][1], axisOut[1][2], v6);
         if (!Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_system.cpp",
             2485,
@@ -3164,10 +3169,10 @@ void FX_RandomlyRotateAxis(const float (*axisIn)[3], int randomSeed, float (*axi
             v7))
             __debugbreak();
     }
-    if (!Vec3IsNormalized(&(*axisOut)[6]))
+    if (!Vec3IsNormalized(&axisOut[2][0]))
     {
-        v8 = Vec3Length(&(*axisOut)[6]);
-        v9 = va("(%g %g %g) len %g", (*axisOut)[6], (*axisOut)[7], (*axisOut)[8], v8);
+        v8 = Vec3Length(&axisOut[2][0]);
+        v9 = va("(%g %g %g) len %g", axisOut[2][0], axisOut[2][1], axisOut[2][2], v8);
         if (!Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_system.cpp",
             2486,
@@ -3292,7 +3297,7 @@ bool __cdecl FX_SpawnModelPhysics(
     {
         __debugbreak();
     }
-    elem->physObjId = (int)Phys_ObjCreate(
+    elem->physObjId = Phys_GetObjectId(Phys_ObjCreate(
         1,
         worldOrigin,
         quat,
@@ -3300,7 +3305,7 @@ bool __cdecl FX_SpawnModelPhysics(
         *((const PhysPreset **)visuals.anonymous + 59),
         &gjk_geom_list,
         1,
-        id);
+        id));
     if (elem->physObjId)
         Phys_ObjSetAngularVelocity(elem->physObjId, angularVelocity);
     Sys_LeaveCriticalSection(CRITSECT_PHYSICS);
@@ -3547,7 +3552,7 @@ void __cdecl FX_FreeElem(
         Phys_ObjDestroy(1, remoteElem->item.elem.physObjId);
         Sys_LeaveCriticalSection(CRITSECT_PHYSICS);
     }
-    memset((unsigned __int8 *)remoteElem, 0, 0x2Cu);
+    memset((unsigned __int8 *)&remoteElem->item.elem, 0, sizeof(remoteElem->item.elem));
     FX_FreePool_Generic_FxElem_FxElemContainer_(
         &remoteEffect->effect,
         (FxElem *)remoteElem,

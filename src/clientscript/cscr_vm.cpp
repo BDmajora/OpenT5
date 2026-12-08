@@ -12,7 +12,7 @@
 #include "cscr_memorytree.h"
 
 #include <cstring>
-#include <xmmintrin.h>
+#include <platform/psimd.h>
 #include <qcommon/common.h>
 #include <minwindef.h>
 #include "cscr_evaluate.h"
@@ -31,6 +31,13 @@ scrVmPub_t gScrVmPub[2];
 scrVmDebugPub_t gScrVmDebugPub[2];
 
 function_stack_t gFs[2];
+static const char *s_optionalStub[2];
+
+void Scr_SetOptionalStub(scriptInstance_t inst, const char *codePos)
+{
+    s_optionalStub[inst] = codePos;
+}
+
 int gThreadCount[2];
 int gOpcode[2];
 int gCaseCount[2];
@@ -282,7 +289,7 @@ char *__cdecl Scr_GetNextCodepos(
                 if (top->type != 9 || gScrVmPub[inst].function_count >= 32)
                     goto LABEL_23;
                 *localId = 0;
-                result = (char *)top->u.intValue;
+                result = (char *)top->u.codePosValue;
                 break;
             default:
                 goto LABEL_23;
@@ -444,7 +451,7 @@ char *__cdecl Scr_GetNextCodepos(
             case 94:
             case 96:
                 type = top->type;
-                value.u.intValue = top->u.intValue;
+                value.u = top->u;
                 value.type = type;
                 AddRefToValue(inst, type, value.u);
                 Scr_CastBool(inst, &value);
@@ -469,7 +476,7 @@ char *__cdecl Scr_GetNextCodepos(
             case 95:
             case 97:
                 v8 = top->type;
-                value.u.intValue = top->u.intValue;
+                value.u = top->u;
                 value.type = v8;
                 AddRefToValue(inst, v8, value.u);
                 Scr_CastBool(inst, &value);
@@ -543,7 +550,7 @@ char *__cdecl Scr_GetNextCodepos(
             {
                 v12 = *(_DWORD *)posa;
                 posc = posa + 4;
-                v11 = *(const char **)posc;
+                v11 = Scr_SlotToCodePos(inst, Scr_ReadSlot(posc));
                 posa = posc + 4;
                 if (v12 == caseValue)
                 {
@@ -821,12 +828,12 @@ const char *__cdecl Scr_GetStackThreadPos(
     }
     size = stackValue->size;
     localId = stackValue->localId;
-    buf = &stackValue->buf[5 * size];
+    buf = &stackValue->buf[SCR_STACK_ENTRY_SIZE * size];
     pos = stackValue->pos;
     while (size)
     {
-        bufa = buf - 4;
-        u.intValue = *(int *)bufa;
+        bufa = buf - sizeof(VariableUnion);
+        memcpy(&u, bufa, sizeof(u));
         buf = bufa - 1;
         --size;
         if (*buf == 7)
@@ -849,7 +856,7 @@ const char *__cdecl Scr_GetStackThreadPos(
             if (killThread)
                 Scr_DebugKillThread(inst, localId, pos);
             localId = parentLocalId;
-            if (!u.intValue
+            if (!u.codePosValue
                 && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
                     3604,
@@ -859,7 +866,7 @@ const char *__cdecl Scr_GetStackThreadPos(
             {
                 __debugbreak();
             }
-            pos = (const char *)u.intValue;
+            pos = u.codePosValue;
         }
     }
     if (killThread)
@@ -1128,10 +1135,10 @@ void __cdecl VM_Notify(
                         __debugbreak();
                     }
                     tempValue = (VariableUnion *)GetVariableValueAddress(inst, notifyListEntry);
-                    stackValue.intValue = tempValue->intValue;
-                    if (*(_BYTE *)(*(_DWORD *)tempValue->intValue - 1) == 119)
+                    stackValue.stackValue = tempValue->stackValue;
+                    if (stackValue.stackValue->pos[-1] == 119)
                     {
-                        size = **(char **)stackValue.intValue;
+                        size = *stackValue.stackValue->pos;
                         if (size < 0
                             && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
@@ -1142,18 +1149,18 @@ void __cdecl VM_Notify(
                         {
                             __debugbreak();
                         }
-                        if (size > *(unsigned __int16 *)(stackValue.intValue + 4)
+                        if (size > stackValue.stackValue->size
                             && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
                                 4084,
                                 0,
                                 "size <= stackValue->size\n\t%i, %i",
                                 size,
-                                *(unsigned __int16 *)(stackValue.intValue + 4)))
+                                stackValue.stackValue->size))
                         {
                             __debugbreak();
                         }
-                        buf = (char *)(stackValue.intValue + 5 * (*(unsigned __int16 *)(stackValue.intValue + 4) - size) + 13);
+                        buf = &stackValue.stackValue->buf[SCR_STACK_ENTRY_SIZE * (stackValue.stackValue->size - size)];
                         for (currentValue = top; size; --currentValue)
                         {
                             if (currentValue->type == 7
@@ -1185,11 +1192,11 @@ void __cdecl VM_Notify(
                             }
                             if (tempValue3.type == 8)
                                 break;
-                            tempValue3.u.intValue = *(_DWORD *)++buf;
-                            buf += 4;
+                            memcpy(&tempValue3.u, ++buf, sizeof(tempValue3.u));
+                            buf += sizeof(VariableUnion);
                             AddRefToValue(inst, tempValue3.type, tempValue3.u);
                             type = currentValue->type;
-                            tempValue2.u.intValue = currentValue->u.intValue;
+                            tempValue2.u = currentValue->u;
                             tempValue2.type = type;
                             AddRefToValue(inst, type, tempValue2.u);
                             Scr_EvalEquality(inst, &tempValue3, &tempValue2);
@@ -1197,8 +1204,8 @@ void __cdecl VM_Notify(
                             {
                                 RuntimeError(
                                     inst,
-                                    *(char **)stackValue.intValue,
-                                    **(char **)stackValue.intValue - size + 3,
+                                    (char *)stackValue.stackValue->pos,
+                                    *stackValue.stackValue->pos - size + 3,
                                     gScrVarPub[inst].error_message,
                                     gScrVmGlob[inst].dialog_error_message);
                                 Scr_ClearErrorMessage(inst);
@@ -1221,7 +1228,7 @@ void __cdecl VM_Notify(
                                 goto next;
                             }
                         }
-                        ++ * (_DWORD *)stackValue.intValue;
+                        ++stackValue.stackValue->pos;
                         bNoStack = 1;
                     }
                     else
@@ -1279,7 +1286,7 @@ void __cdecl VM_Notify(
                         {
                             __debugbreak();
                         }
-                        size = *(unsigned __int16 *)(stackValue.intValue + 4);
+                        size = stackValue.stackValue->size;
                         newSize = size;
                         currentValue = top;
                         do
@@ -1308,21 +1315,21 @@ void __cdecl VM_Notify(
                         {
                             __debugbreak();
                         }
-                        len = 5 * size;
-                        bufLen = 5 * newSize + 13;
-                        if (!MT_Realloc(inst, *(unsigned __int16 *)(stackValue.intValue + 6), bufLen))
+                        len = SCR_STACK_ENTRY_SIZE * size;
+                        bufLen = SCR_STACK_BUFFER_SIZE(newSize);
+                        if (!MT_Realloc(inst, stackValue.stackValue->bufLen, bufLen))
                         {
                             newStackValue = (VariableStackBuffer *)MT_Alloc(bufLen, 1, inst);
                             newStackValue->bufLen = bufLen;
-                            newStackValue->pos = *(const char **)stackValue.intValue;
-                            newStackValue->localId = *(_DWORD *)(stackValue.intValue + 8);
-                            memcpy((unsigned __int8 *)newStackValue->buf, (unsigned __int8 *)(stackValue.intValue + 13), len);
-                            MT_Free((uint8*)stackValue.intValue, *(unsigned __int16 *)(stackValue.intValue + 6), inst);
-                            stackValue.intValue = (int)newStackValue;
-                            tempValue->intValue = (int)newStackValue;
+                            newStackValue->pos = stackValue.stackValue->pos;
+                            newStackValue->localId = stackValue.stackValue->localId;
+                            memcpy((unsigned __int8 *)newStackValue->buf, (unsigned __int8 *)stackValue.stackValue->buf, len);
+                            MT_Free((uint8*)stackValue.stackValue, stackValue.stackValue->bufLen, inst);
+                            stackValue.stackValue = newStackValue;
+                            tempValue->stackValue = newStackValue;
                         }
-                        *(_WORD *)(stackValue.intValue + 4) = newSize;
-                        buf = (char *)(stackValue.intValue + len + 13);
+                        stackValue.stackValue->size = newSize;
+                        buf = stackValue.stackValue->buf + len;
                         newSize -= size;
                         if (!newSize
                             && !Assert_MyHandler(
@@ -1349,11 +1356,11 @@ void __cdecl VM_Notify(
                                 __debugbreak();
                             }
                             *buf++ = currentValue->type;
-                            *(_DWORD *)buf = currentValue->u.intValue;
-                            buf += 4;
+                            memcpy(buf, &currentValue->u, sizeof(currentValue->u));
+                            buf += sizeof(VariableUnion);
                             --newSize;
                         } while (newSize);
-                        if (&buf[-stackValue.intValue] != (char *)bufLen
+                        if (buf - (const char *)stackValue.stackValue != bufLen
                             && !Assert_MyHandler(
                                 "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
                                 4217,
@@ -1493,7 +1500,7 @@ void __cdecl Scr_TerminateWaitThread(scriptInstance_t inst, unsigned int localId
     {
         __debugbreak();
     }
-    stackValue = (VariableStackBuffer *)GetVariableValueAddress(inst, stackId)->next;
+    stackValue = GetVariableValueAddress(inst, stackId)->u.stackValue;
     if (gScrVarPub[inst].developer)
         Scr_GetStackThreadPos(inst, localId, stackValue, 1);
     RemoveObjectVariable(inst, id, startLocalId);
@@ -1619,7 +1626,7 @@ void __cdecl Scr_TerminateWaittillThread(scriptInstance_t inst, unsigned int loc
         {
             __debugbreak();
         }
-        stackValue = (VariableStackBuffer *)GetVariableValueAddress(inst, stackId)->next;
+        stackValue = GetVariableValueAddress(inst, stackId)->u.stackValue;
         if (gScrVarPub[inst].developer)
             Scr_GetStackThreadPos(inst, localId, stackValue, 1);
         VM_CancelNotifyInternal(inst, notifyListOwnerId, startLocalId, notifyListId, notifyNameListId, stringValue);
@@ -1645,7 +1652,7 @@ void __cdecl Scr_TerminateWaittillThread(scriptInstance_t inst, unsigned int loc
         {
             __debugbreak();
         }
-        stackValue = (VariableStackBuffer *)GetVariableValueAddress(inst, stackIda)->next;
+        stackValue = GetVariableValueAddress(inst, stackIda)->u.stackValue;
         if (gScrVarPub[inst].developer)
             Scr_GetStackThreadPos(inst, localId, stackValue, 1);
         RemoveVariable(inst, startLocalId, VARIABLELIST_STACK_NAME(inst));
@@ -1733,7 +1740,7 @@ void __cdecl Scr_CancelNotifyList(scriptInstance_t inst, unsigned int notifyList
         }
         if ( GetValueType(inst, stackId) == 10 )
         {
-            stackValuea = (VariableStackBuffer *)GetVariableValueAddress(inst, stackId)->next;
+            stackValuea = GetVariableValueAddress(inst, stackId)->u.stackValue;
             Scr_CancelWaittill(inst, startLocalId);
             VM_TrimStack(inst, startLocalId, stackValuea, 0);
         }
@@ -1767,8 +1774,8 @@ void __cdecl Scr_CancelNotifyList(scriptInstance_t inst, unsigned int notifyList
                     __debugbreak();
                 }
                 VariableValueAddress = GetVariableValueAddress(inst, stackIda);
-                stackValue = (VariableStackBuffer *)VariableValueAddress->next;
-                if ( *(unsigned int *)VariableValueAddress->next )
+                stackValue = VariableValueAddress->u.stackValue;
+                if ( VariableValueAddress->u.stackValue->pos )
                 {
                     if ( !Assert_MyHandler(
                                     "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
@@ -1808,11 +1815,11 @@ void __cdecl VM_TrimStack(
     }
     size = stackValue->size;
     localId = stackValue->localId;
-    buf = &stackValue->buf[5 * size];
+    buf = &stackValue->buf[SCR_STACK_ENTRY_SIZE * size];
     while (size)
     {
-        bufa = buf - 4;
-        u.intValue = *(int *)bufa;
+        bufa = buf - sizeof(VariableUnion);
+        memcpy(&u, bufa, sizeof(u));
         buf = bufa - 1;
         --size;
         if (*buf == 7)
@@ -1837,7 +1844,7 @@ void __cdecl VM_TrimStack(
                     Scr_SetThreadNotifyName(inst, startLocalId, 0);
                     stackValue->pos = 0;
                     tempValue.type = 10;
-                    tempValue.u.intValue = (int)stackValue;
+                    tempValue.u.stackValue = stackValue;
                     NewVariable = GetNewVariable(inst, startLocalId, VARIABLELIST_STACK_NAME(inst));
                     SetNewVariableValue(inst, NewVariable, &tempValue);
                 }
@@ -2085,8 +2092,36 @@ unsigned __int16 __cdecl Scr_ReadUnsignedShort(const char **pos)
 
 uintptr_t Scr_ReadUnsigned(const char **pos)
 {
-    uintptr_t value = *(reinterpret_cast<const uintptr_t *>(*pos));
-    *pos += sizeof(uintptr_t);
+    // a 4-byte operand slot (see Scr_CodePosToSlot)
+    const unsigned int value = Scr_ReadSlot(*pos);
+    *pos += sizeof(unsigned int);
+    return value;
+}
+
+unsigned int __cdecl Scr_CodePosToSlot(scriptInstance_t inst, const char *pos)
+{
+    if (!pos)
+        return 0;
+    const ptrdiff_t offset = pos - gScrVarPub[inst].programBuffer;
+    iassert(offset > 0 && offset <= 0xFFFFFFFFll);
+    return (unsigned int)offset;
+}
+
+const char *__cdecl Scr_SlotToCodePos(scriptInstance_t inst, unsigned int slot)
+{
+    return slot ? gScrVarPub[inst].programBuffer + slot : 0;
+}
+
+void __cdecl Scr_WriteCodePosSlot(scriptInstance_t inst, char *slot, const char *pos)
+{
+    const unsigned int value = Scr_CodePosToSlot(inst, pos);
+    memcpy(slot, &value, sizeof(value));
+}
+
+unsigned int __cdecl Scr_ReadSlot(const char *slot)
+{
+    unsigned int value;
+    memcpy(&value, slot, sizeof(value));
     return value;
 }
 
@@ -2122,11 +2157,9 @@ const unsigned int *Scr_ReadIntArray(const char **pos, int count)
 
 const char *__cdecl Scr_ReadCodePos(scriptInstance_t inst, const char **pos)
 {
-    int v3; // [esp+0h] [ebp-8h]
-
-    v3 = *(unsigned int *)*pos;
-    *pos += 4;
-    return (const char *)v3;
+    const unsigned int slot = Scr_ReadSlot(*pos);
+    *pos += sizeof(unsigned int);
+    return Scr_SlotToCodePos(inst, slot);
 }
 
 unsigned int __cdecl GetDummyObject(scriptInstance_t inst)
@@ -2183,7 +2216,7 @@ VariableStackBuffer *__cdecl VM_ArchiveStack(scriptInstance_t inst, function_sta
     {
         __debugbreak();
     }
-    bufLen = 5 * size + 13;
+    bufLen = SCR_STACK_BUFFER_SIZE(size);
     if (bufLen != (unsigned __int16)bufLen
         && !Assert_MyHandler(
             "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_vm.cpp",
@@ -2194,30 +2227,33 @@ VariableStackBuffer *__cdecl VM_ArchiveStack(scriptInstance_t inst, function_sta
     {
         __debugbreak();
     }
-    stackValue = MT_Alloc(bufLen, 1, inst);
+    VariableStackBuffer *stackBuffer = (VariableStackBuffer *)MT_Alloc(bufLen, 1, inst);
+    stackValue = (char *)stackBuffer;
     ++gScrVarPub[inst].numScriptThreads;
     localId = stack->localId;
-    *((_DWORD *)stackValue + 2) = localId;
-    *((_WORD *)stackValue + 2) = size;
-    *((_WORD *)stackValue + 3) = bufLen;
-    *(_DWORD *)stackValue = (DWORD)stack->pos;
-    stackValue[12] = gScrVarPub[inst].time;
+    stackBuffer->localId = localId;
+    stackBuffer->size = size;
+    stackBuffer->bufLen = bufLen;
+    stackBuffer->pos = stack->pos;
+    stackBuffer->time = gScrVarPub[inst].time;
     gScrVmPub[inst].localVars -= stack->localVarCount;
-    buf = &stackValue[5 * size + 13];
+    buf = &stackBuffer->buf[SCR_STACK_ENTRY_SIZE * size];
     while (size)
     {
-        bufa = buf - 4;
+        bufa = buf - sizeof(VariableUnion);
         if (top->type == 7)
         {
             --gScrVmPub[inst].function_count;
             --gScrVmPub[inst].function_frame;
-            *(_DWORD *)bufa = (DWORD)gScrVmPub[inst].function_frame->fs.pos;
+            VariableUnion framePos;
+            framePos.codePosValue = gScrVmPub[inst].function_frame->fs.pos;
+            memcpy(bufa, &framePos, sizeof(framePos));
             gScrVmPub[inst].localVars -= gScrVmPub[inst].function_frame->fs.localVarCount;
             localId = GetParentLocalId(inst, localId);
         }
         else
         {
-            *(_DWORD *)bufa = top->u.intValue;
+            memcpy(bufa, &top->u, sizeof(top->u));
         }
         buf = bufa - 1;
         if (top->type >= 0x100u
@@ -2417,7 +2453,7 @@ void __cdecl Scr_FreeThread(unsigned int handle, scriptInstance_t inst)
     --gScrVarPub[inst].ext_threadcount;
 }
 
-void __cdecl Scr_ExecCode(scriptInstance_t inst, char *pos, unsigned int localId)
+void __cdecl Scr_ExecCode(scriptInstance_t inst, const char *pos, unsigned int localId)
 {
     unsigned int localIda; // [esp+14h] [ebp+10h]
 
@@ -2475,13 +2511,13 @@ void __cdecl Scr_ExecCode(scriptInstance_t inst, char *pos, unsigned int localId
     gScrVmPub[inst].debugCode = 1;
     if (localId)
     {
-        VM_Execute(inst, localId, pos, 0);
+        VM_Execute(inst, localId, (char *)pos, 0);
     }
     else
     {
         AddRefToObject(inst, gScrVarPub[inst].levelId);
         localIda = AllocThread(inst, gScrVarPub[inst].levelId);
-        VM_Execute(inst, localIda, pos, 0);
+        VM_Execute(inst, localIda, (char *)pos, 0);
         Scr_KillThread(inst, localIda);
         RemoveRefToObject(inst, localIda);
     }
@@ -2848,7 +2884,7 @@ void __cdecl VM_TerminateTime(scriptInstance_t inst, unsigned int timeId)
         {
             __debugbreak();
         }
-        stackValue = (VariableStackBuffer *)GetVariableValueAddress(inst, stackId)->next;
+        stackValue = GetVariableValueAddress(inst, stackId)->u.stackValue;
         RemoveObjectVariable(inst, timeId, startLocalId);
         Scr_ClearWaitTime(inst, startLocalId);
         VM_TerminateStack(inst, startLocalId, startLocalId, stackValue);
@@ -2897,7 +2933,7 @@ scr_anim_s __cdecl Scr_GetAnim(unsigned int index, XAnimTree_s *tree, scriptInst
     }
     v4 = va("parameter %d does not exist", index + 1);
     Scr_Error(inst, v4, 0);
-    return 0;
+    return {};
 }
 
 void __cdecl Scr_ErrorInternal(scriptInstance_t inst)
@@ -2912,7 +2948,7 @@ void __cdecl Scr_ErrorInternal(scriptInstance_t inst)
             // contains this string. Kept as a KB diagnostic only while the VM developer flag (developer || logfile,
             // Com_SetScriptSettings SP 0x005E9CD0) is set, so a default player (developer 0, logfile 0) sees no
             // console output for a non-fatal runtime error, like SP.
-            if (gScrVarPub[inst].developer)
+            if (com_developer && com_developer->current.integer)
             {
                 Com_PrintMessage(6, (char*)"throwing script exception: ", 0);
                 Com_PrintMessage(6, (char *)gScrVarPub[inst].error_message, 0);
@@ -2942,7 +2978,7 @@ scr_animtree_t __cdecl Scr_GetAnimTree(unsigned int index, unsigned int user, sc
         {
             i = value->u.intValue;
             if (value->u.intValue <= gScrAnimPub[inst].xanim_num[user] && gScrAnimPub[inst].xanim_lookup[user][i].anims)
-                return (scr_animtree_t)gScrAnimPub[inst].xanim_lookup[user][i].anims;
+                return gScrAnimPub[inst].xanim_lookup[user][i];
             gScrVarPub[inst].error_message = "bad anim tree";
         }
         else
@@ -2956,7 +2992,7 @@ scr_animtree_t __cdecl Scr_GetAnimTree(unsigned int index, unsigned int user, sc
     }
     v4 = va("parameter %d does not exist", index + 1);
     Scr_Error(inst, v4, 0);
-    return (scr_animtree_t)gScrAnimPub[inst].xanim_lookup[user][0].anims;
+    return gScrAnimPub[inst].xanim_lookup[user][0];
 }
 
 double __cdecl Scr_GetFloat(unsigned int index, scriptInstance_t inst)
@@ -3030,7 +3066,7 @@ unsigned int __cdecl Scr_GetConstLowercaseString(unsigned int index, scriptInsta
     }
 
     iassert(value->type == VAR_STRING);
-    stringValue.intValue = value->u.intValue;
+    stringValue.intValue = value->u.intValue; // audit:size-ok an id or int-typed value by its VAR type; the pointer-bearing types are copied whole
     v5 = SL_ConvertToString(value->u.intValue, inst);
     for (i = 0; ; ++i)
     {
@@ -3122,8 +3158,8 @@ void __cdecl Scr_GetVector(unsigned int index, float *vectorValue, scriptInstanc
         value = &gScrVmPub[inst].top[-(int)index];
         if (value->type == 4)
         {
-            intValue = (float *)value->u.intValue;
-            *vectorValue = *(float *)value->u.intValue;
+            intValue = (float *)value->u.vectorValue;
+            *vectorValue = value->u.vectorValue[0];
             vectorValue[1] = intValue[1];
             vectorValue[2] = intValue[2];
             return;
@@ -3165,7 +3201,7 @@ unsigned int __cdecl Scr_GetFunc(unsigned int index, scriptInstance_t inst)
     {
         __debugbreak();
     }
-    return value->u.intValue - (unsigned int)gScrVarPub[inst].programBuffer;
+    return value->u.intValue - (uintptr_t)gScrVarPub[inst].programBuffer;
 }
 
 scr_entref_t __cdecl Scr_GetEntityRef(unsigned int index, scriptInstance_t inst)
@@ -3313,7 +3349,7 @@ void __cdecl Scr_AddAnim(scr_anim_s value, scriptInstance_t inst)
 {
     IncInParam(inst);
     gScrVmPub[inst].top->type = 11;
-    gScrVmPub[inst].top->u.intValue = (int)value.linkPointer;
+    gScrVmPub[inst].top->u.intValue = static_cast<int>(value.Packed());
 }
 
 void __cdecl Scr_AddUndefined(scriptInstance_t inst)
@@ -3445,7 +3481,7 @@ void __cdecl Scr_AddVector(float *value, scriptInstance_t inst)
 {
     IncInParam(inst);
     gScrVmPub[inst].top->type = 4;
-    gScrVmPub[inst].top->u.intValue = (int)Scr_AllocVector(inst, value);
+    gScrVmPub[inst].top->u.vectorValue = Scr_AllocVector(inst, value);
 }
 
 void __cdecl Scr_MakeArray(scriptInstance_t inst)
@@ -3724,7 +3760,7 @@ VariableValue __cdecl GetEntityFieldValue(
     iassert(gScrVmPub[inst].top - gScrVmPub[inst].inparamcount == gScrVmGlob[inst].eval_stack - 1);
 
     gScrVmPub[inst].inparamcount = 0;
-    result.u.intValue = gScrVmGlob[inst].eval_stack[0].u.intValue;
+    result.u = gScrVmGlob[inst].eval_stack[0].u;
     result.type = gScrVmGlob[inst].eval_stack[0].type;
     return result;
 }
@@ -4103,7 +4139,7 @@ void __cdecl VM_Resume(scriptInstance_t inst, unsigned int timeId)
         {
             __debugbreak();
         }
-        stackValue = (VariableStackBuffer *)GetVariableValueAddress(inst, stackId)->next;
+        stackValue = GetVariableValueAddress(inst, stackId)->u.stackValue;
         RemoveObjectVariable(inst, timeId, startLocalId);
         VM_UnarchiveStack(inst, startLocalId, stackValue);
         v2 = VM_Execute_0(inst);
@@ -4119,7 +4155,6 @@ void __cdecl VM_UnarchiveStack(scriptInstance_t inst, unsigned int startLocalId,
 {
     VariableValue *top; // [esp+8h] [ebp-14h]
     char *buf; // [esp+Ch] [ebp-10h]
-    const char **bufa; // [esp+Ch] [ebp-10h]
     unsigned int localId; // [esp+10h] [ebp-Ch]
     int function_count; // [esp+14h] [ebp-8h]
     int size; // [esp+18h] [ebp-4h]
@@ -4166,7 +4201,8 @@ void __cdecl VM_UnarchiveStack(scriptInstance_t inst, unsigned int startLocalId,
         --size;
         top[1].type = (unsigned __int8)*buf;
         ++top;
-        bufa = (const char **)(buf + 1);
+        VariableUnion entry;
+        memcpy(&entry, buf + 1, sizeof(entry));
         if (top->type == 7)
         {
             if (gScrVmPub[inst].function_count >= 32
@@ -4179,15 +4215,15 @@ void __cdecl VM_UnarchiveStack(scriptInstance_t inst, unsigned int startLocalId,
             {
                 __debugbreak();
             }
-            gScrVmPub[inst].function_frame->fs.pos = *bufa;
+            gScrVmPub[inst].function_frame->fs.pos = entry.codePosValue;
             ++gScrVmPub[inst].function_count;
             ++gScrVmPub[inst].function_frame;
         }
         else
         {
-            top->u.intValue = (int)*bufa;
+            top->u = entry;
         }
-        buf = (char *)(bufa + 1);
+        buf += SCR_STACK_ENTRY_SIZE;
     }
     gFs[inst].pos = stackValue->pos;
     gFs[inst].top = top;
@@ -4274,7 +4310,17 @@ void __cdecl Scr_StackClear(scriptInstance_t inst)
     gScrVmPub[inst].top = gScrVmPub[inst].stack;
 }
 
-unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
+// The interpreter updates these across opcodes. Keep their storage in the caller so
+// a script exception cannot leave modified automatic variables indeterminate.
+struct VmExecutionState
+{
+    function_stack_t stack;
+    unsigned int objectId;
+    unsigned int fieldValueId;
+    unsigned int fieldValueIndex;
+};
+
+static unsigned int VM_ExecuteOpcodes(scriptInstance_t inst, VmExecutionState &state)
 {
     int v1; // ecx
     //unsigned int Self; // eax
@@ -4368,11 +4414,11 @@ unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
     const char *currentCodePos; // [esp+2D0h] [ebp-6Ch]
     const char *tempCodePos; // [esp+2D4h] [ebp-68h]
     unsigned int stackId; // [esp+2D8h] [ebp-64h]
-    unsigned int fieldValueId; // [esp+2DCh] [ebp-60h]
+    unsigned int &fieldValueId = state.fieldValueId;
     int waitTime; // [esp+2E0h] [ebp-5Ch]
     int jumpOffset; // [esp+2E4h] [ebp-58h]
-    function_stack_t localFs; // [esp+2E8h] [ebp-54h] BYREF
-    unsigned int objectId; // [esp+2FCh] [ebp-40h]
+    function_stack_t &localFs = state.stack;
+    unsigned int &objectId = state.objectId;
     unsigned int caseValue; // [esp+300h] [ebp-3Ch]
     unsigned int fieldName; // [esp+304h] [ebp-38h]
     unsigned int threadId; // [esp+308h] [ebp-34h]
@@ -4381,7 +4427,7 @@ unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
     unsigned int paramcount; // [esp+314h] [ebp-28h]
     int type; // [esp+318h] [ebp-24h]
     int entnum; // [esp+31Ch] [ebp-20h]
-    unsigned int fieldValueIndex; // [esp+320h] [ebp-1Ch]
+    unsigned int &fieldValueIndex = state.fieldValueIndex;
     const char *debugpos; // [esp+324h] [ebp-18h]
     unsigned int selfId; // [esp+328h] [ebp-14h]
     VariableValue tempValue; // [esp+32Ch] [ebp-10h] BYREF
@@ -4400,7 +4446,7 @@ unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
 error_1:
         Monkey_GrabComPrints(1);
         // zombies: not in the SP or MP retail exe (see Scr_ErrorInternal); KB diagnostic gated on the VM developer flag.
-        if (gScrVarPub[inst].developer)
+        if (com_developer && com_developer->current.integer)
             Com_PrintMessage(6, (char *)"caught script exception\n", 0);
 
         switch (gOpcode[inst])
@@ -4605,11 +4651,28 @@ scriptmethodthreadcallpointer:
             break;
 
         case OP_JumpOnFalse:
-        case OP_JumpOnTrue:
+            jumpOffset = Scr_ReadUnsignedShort(&localFs.pos);
+            localFs.pos += jumpOffset;
+            --localFs.top;
+            break;
+
         case OP_JumpOnFalseExpr:
+            jumpOffset = Scr_ReadUnsignedShort(&localFs.pos);
+            localFs.pos += jumpOffset;
+            localFs.top->type = VAR_INTEGER;
+            localFs.top->u.intValue = 0;
+            break;
+
+        case OP_JumpOnTrue:
         case OP_JumpOnTrueExpr:
             Scr_ReadUnsignedShort(&localFs.pos);
             --localFs.top;
+            break;
+
+        case OP_inc:
+        case OP_dec:
+            gScrVmPub[inst].outparamcount = 0;
+            RemoveRefToValue(inst, localFs.top--);
             break;
 
         case OP_jumpback:
@@ -4740,7 +4803,7 @@ thread_end:
             Scr_KillThread(inst, localFs.localId);
             gScrVmPub[inst].localVars -= localFs.localVarCount;
             v1 = localFs.top->type;
-            tempValue.u.intValue = localFs.top->u.intValue;
+            tempValue.u = localFs.top->u;
             tempValue.type = v1;
             --localFs.top;
             iassert(localFs.top->type != VAR_PRECODEPOS);
@@ -4953,7 +5016,7 @@ thread_return:
             iassert(localFs.top + 1 <= gScrVmPub[inst].maxstack);
 
             localFs.top[1].type = VAR_FUNCTION;
-            localFs.top[1].u.intValue = Scr_ReadInt(&localFs.pos);
+            localFs.top[1].u.codePosValue = Scr_ReadCodePos(inst, &localFs.pos);
             ++localFs.top;
             continue;
 
@@ -5028,9 +5091,8 @@ thread_return:
 
             v3 = Scr_EvalVariable(inst, gScrVmPub[inst].localVars[-(unsigned __int8)*localFs.pos]);
             v97 = v3;
-            v3.type = (int)localFs.top;
-            localFs.top[1].u.intValue = v3.u.intValue;
-            *(_DWORD *)(v3.type + 12) = v97.type;
+            localFs.top[1].u = v3.u;
+            localFs.top[1].type = v97.type;
             ++localFs.top;
             ++localFs.pos;
             continue;
@@ -5211,9 +5273,8 @@ thread_return:
             localFs.pos += 2;
             VariableField = Scr_FindVariableField(inst, objectId, v77);
             v94 = VariableField;
-            VariableField.type = (int)localFs.top;
-            localFs.top[1].u.intValue = VariableField.u.intValue;
-            *(_DWORD *)(VariableField.type + 12) = v94.type;
+            localFs.top[1].u = VariableField.u;
+            localFs.top[1].type = v94.type;
             ++localFs.top;
             continue;
         case OP_EvalLevelFieldVariableRef:
@@ -5332,6 +5393,16 @@ thread_return:
                     localFs.top - gScrVmPub[inst].stack))
             {
                 __debugbreak();
+            }
+            // The compatibility no-op can stand in for functions of any arity.
+            if (localFs.pos - 1 == s_optionalStub[inst])
+            {
+                while (localFs.top->type != VAR_PRECODEPOS)
+                {
+                    iassert(localFs.top->type != VAR_CODEPOS);
+                    RemoveRefToValue(inst, localFs.top);
+                    --localFs.top;
+                }
             }
             if (localFs.top->type == 8)
             {
@@ -5645,8 +5716,7 @@ $LN205_0:
                 localFs.localId = AllocChildThread(inst, selfId, localFs.localId);
                 gScrVmPub[inst].function_frame->fs.pos = localFs.pos;
                 function_frame = gScrVmPub[inst].function_frame;
-                v68 = *(const char **)function_frame->fs.pos;
-                function_frame->fs.pos += 4;
+                v68 = Scr_ReadCodePos(inst, &function_frame->fs.pos);
                 localFs.pos = v68;
                 goto function_call;
             }
@@ -5824,6 +5894,9 @@ function_call:
 
         case OP_DecTop:
             goto $LN169;
+        loop_dec_top:
+            --localFs.top;
+            continue;
         case OP_CastFieldObject:
             objectId = Scr_EvalFieldObject(inst, gScrVarPub[inst].tempVariable, localFs.top);
             goto loop_dec_top;
@@ -5956,43 +6029,6 @@ function_call:
                         goto thread_end;
                     }
                     Scr_Error(inst, "potential infinite loop in script", 0);
-                $LN142:
-                    iassert(localFs.top >= gScrVmPub[inst].stack);
-                    iassert(localFs.top + 1 <= gScrVmPub[inst].maxstack);
-                    localFs.top[1] = Scr_EvalVariableField(inst, fieldValueId);
-
-                    if (localFs.top[1].type == VAR_INTEGER)
-                    {
-                        ++localFs.top[1].u.intValue;
-                        iassert(*localFs.pos == OP_SetVariableField);
-                    }
-                    else
-                    {
-                        ++localFs.top;
-                        gFs[inst] = localFs;
-                        Scr_Error(inst, va("++ must be applied to an int (applied to %s)", var_typename[localFs.top->type]), 0);
-                    $LN140_0:
-                        iassert(localFs.top >= gScrVmPub[inst].stack);
-                        iassert(localFs.top + 1 <= gScrVmPub[inst].maxstack);
-                        localFs.top[1] = Scr_EvalVariableField(inst, fieldValueId);
-
-                        if (localFs.top[1].type != VAR_INTEGER)
-                        {
-                            ++localFs.top;
-                            gFs[inst] = localFs;
-                            Scr_Error(inst, va("-- must be applied to an int (applied to %s)", var_typename[localFs.top->type]), 0);
-                        $LN138:
-                            Scr_EvalOr(inst, localFs.top - 1, localFs.top);
-                            goto loop_dec_top;
-                        }
-                        --localFs.top[1].u.intValue;
-                        iassert(*localFs.pos == OP_SetVariableField);
-                    }
-                    ++localFs.pos;
-                    SetVariableFieldValue(inst, fieldValueId, ++localFs.top);
-                loop_dec_top:
-                    --localFs.top;
-                    continue;
                 }
                 if (gScrVmPub[inst].abort_on_error)
                     gScrVmPub[inst].showError = 1;
@@ -6012,11 +6048,33 @@ function_call:
             }
             continue;
         case OP_inc:
-            goto $LN142;
         case OP_dec:
-            goto $LN140_0;
+        {
+            const bool increment = gOpcode[inst] == OP_inc;
+            iassert(localFs.top >= gScrVmPub[inst].stack);
+            iassert(localFs.top + 1 <= gScrVmPub[inst].maxstack);
+            iassert(*localFs.pos == OP_SetVariableField);
+            // The compiler emits a store after the arithmetic opcode. Consume it
+            // before evaluating the operand so error recovery skips the whole statement.
+            ++localFs.pos;
+            (++localFs.top)->type = VAR_UNDEFINED;
+            *localFs.top = Scr_EvalVariableField(inst, fieldValueId);
+            if (localFs.top->type != VAR_INTEGER)
+            {
+                gFs[inst] = localFs;
+                Scr_Error(inst, va("%s must be applied to an int (applied to %s)",
+                                   increment ? "++" : "--", var_typename[localFs.top->type]), 0);
+            }
+            if (increment)
+                ++localFs.top->u.intValue;
+            else
+                --localFs.top->u.intValue;
+            SetVariableFieldValue(inst, fieldValueId, localFs.top);
+            goto loop_dec_top;
+        }
         case OP_bit_or:
-            goto $LN138;
+            Scr_EvalOr(inst, localFs.top - 1, localFs.top);
+            goto loop_dec_top;
         case OP_bit_ex_or:
             Scr_EvalExOr(inst, localFs.top - 1, localFs.top);
             goto loop_dec_top;
@@ -6072,7 +6130,7 @@ function_call:
                 goto not_an_object2;
             if (!IsFieldObject(inst, localFs.top->u.stringValue))
                 goto not_an_object2a;
-            tempValue.u.intValue = localFs.top->u.intValue;
+            tempValue.u = localFs.top->u;
             --localFs.top;
             if (localFs.top->type != VAR_STRING)
             {
@@ -6100,7 +6158,7 @@ function_call:
             iassert(GetObjectType(inst, tempValue.u.pointerValue) != VAR_DEAD_THREAD);
 
             stackValue.type = VAR_STACK;
-            stackValue.u.intValue = (int)VM_ArchiveStack(inst, &localFs);
+            stackValue.u.stackValue = VM_ArchiveStack(inst, &localFs);
             v64 = stringValue;
             v34 = GetVariable(inst, tempValue.u.stringValue, VARIABLELIST_NOTIFY_NAME(inst));
             Array = GetArray(inst, v34);
@@ -6175,7 +6233,7 @@ function_call:
                 GetObjectVariable(inst, v44, v65);
                 RemoveRefToObject(inst, threadId);
                 tempValue.type = 1;
-                tempValue.u.intValue = localFs.top->u.intValue;
+                tempValue.u = localFs.top->u;
                 v60 = threadId;
                 v45 = GetObjectVariable(inst, gScrVarPub[inst].pauseArrayId, localFs.localId);
                 v46 = GetArray(inst, v45);
@@ -6348,4 +6406,10 @@ function_call:
             continue;
         }
     }
+}
+
+unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
+{
+    VmExecutionState state{};
+    return VM_ExecuteOpcodes(inst, state);
 }

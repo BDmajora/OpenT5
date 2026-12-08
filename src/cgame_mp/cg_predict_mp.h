@@ -45,6 +45,9 @@ struct pmove_t // sizeof=0x910
 
     pmove_t();
     pmove_t(const pmove_t *__that);
+    // Zero the whole move and set the polymorphic member up again. memset alone also zeroed proximity_data's vtable pointer
+    // (the exe called its collision visitor's members directly, so it never noticed); the first gjk query then jumped through null.
+    void Reset();
 };
 
 

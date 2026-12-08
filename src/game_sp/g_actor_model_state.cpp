@@ -1,3 +1,4 @@
+#include <qcommon/common.h>
 #include <qcommon/actor_model_state.h>
 #include <qcommon/msg.h>
 #include <game_mp/g_main_mp.h>
@@ -18,7 +19,7 @@ void G_SP_ResetActorModels()
 // +0x0c model, +0x10 models[6], +0x28 tags[6], +0x40 collision mask.
 void G_SP_UpdateActorModels(gentity_s *ent)
 {
-    if (!zombiemode || !zombiemode->current.enabled || !ent->actor)
+    if (!Com_IsSPLevel() || !ent->actor)
         return;
     const unsigned int actorNum = ent->actor - level.actors;
     iassert(actorNum < MAX_ACTORS);
@@ -45,7 +46,7 @@ void G_SP_UpdateActorModels(gentity_s *ent)
 // the anim-command extension. No MP netfields/layout changes; each packet stands alone.
 void SV_SP_WriteActorModels(client_t *, msg_t *msg)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    if (!Com_IsSPLevel()) // every SP level: zombiemode or the front end
         return;
     int count = 0;
     for (int i = 0; i < MAX_ACTORS; ++i)

@@ -1,3 +1,5 @@
+#include <cgame_mp/cg_scoreboard_mp.h>
+#include <database/db_registry.h>
 #include <qcommon/cm_mapkit.h>
 #include <universal/profile.h>
 #include <algorithm>
@@ -584,7 +586,7 @@ gclient_s *__cdecl G_GetPlayerState(unsigned int clientNum)
 
 int __cdecl G_GetClientSize()
 {
-    return 10720;
+    return sizeof(gclient_s);
 }
 
 void __cdecl G_FreeEntities(bool clearTargets)
@@ -907,12 +909,12 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
         Com_Printf(15, "loadgame: G_InitGame loaded saved weapons\n");
     }
 
-    if (*(_BYTE *)g_log->current.integer)
+    if (*g_log->current.string)
     {
         if (g_logSync->current.enabled)
-            FS_FOpenFileByMode((char *)g_log->current.integer, &level.logFile, FS_APPEND_SYNC);
+            FS_FOpenFileByMode((char *)g_log->current.string, &level.logFile, FS_APPEND_SYNC);
         else
-            FS_FOpenFileByMode((char *)g_log->current.integer, &level.logFile, FS_APPEND);
+            FS_FOpenFileByMode((char *)g_log->current.string, &level.logFile, FS_APPEND);
         if (level.logFile)
         {
             char serverinfo[1024];
@@ -980,7 +982,7 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     if (!restart)
     {
         memset(&bgs->animData->animScriptData, 0, sizeof(animScriptData_t)/*0x8D388u*/);
-        static_assert(sizeof(animScriptData_t) == 0x8D388);
+        LAYOUT32_ASSERT(sizeof(animScriptData_t) == 0x8D388);
 
         bgs->animData->animScriptData.soundAlias = SND_FindAlias;
         bgs->animData->animScriptData.playSoundAlias = G_AnimScriptSound;
@@ -1051,7 +1053,7 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     level.num_entities = Com_GetFirstFreeEntityNum();
     level.firstFreeEnt = 0;
     level.lastFreeEnt = 0;
-    SV_LocateGameData(level.gentities, level.num_entities, 760, &level.clients->ps, 10720);
+    SV_LocateGameData(level.gentities, level.num_entities, sizeof(gentity_s), &level.clients->ps, sizeof(gclient_s));
 
     G_ParseHitLocDmgTable();
     BG_LoadPenetrationDepthTable();
@@ -2396,9 +2398,15 @@ void G_PrintAllFastFileErrors()
     // Keep the build-error checks, using the SP zones selected by the zombie loader.
     G_PrintFastFileErrors(G_SP_IsSPLevel() ? (char*)"code_post_gfx" : (char*)"code_post_gfx_mp");
     // zombies: the SP front end loads no common zone (SP 0x004C8940..0x004C8966): nothing to report there.
+    // Dead Ops Arcade (zombietron) loads its own zones and no common_zombie: report only a common zone that is loaded
+    // (the build-error rawfile is looked up by zone name and asserted on when missing).
     if ( !Com_IsSPFrontEndRunning() )
-        G_PrintFastFileErrors(G_SP_IsSPLevel() ? (char*)"common_zombie" : (char*)"common_mp");
-    G_PrintFastFileErrors((char *)sv_mapname->current.integer);
+    {
+        const char *commonZone = G_SP_IsSPLevel() ? "common_zombie" : "common_mp";
+        if ( DB_IsZoneLoaded(commonZone) )
+            G_PrintFastFileErrors((char *)commonZone);
+    }
+    G_PrintFastFileErrors((char *)sv_mapname->current.string);
 }
 
 void __cdecl G_PrintFastFileErrors(char *fastfile)
@@ -2563,21 +2571,18 @@ void __cdecl G_ShutdownGame(int freeScripts)
     Path_Shutdown();
     G_FreeScrVehicles();
     G_FreeVehiclePaths();
-    // zombies: SP releases threat group names before shutting down the VM (SP 0x00607700).
-    if (G_SP_IsSPLevel())
-    {
-        Actor_FreeThreatBiasGroups();
-        // zombies: SP G_ShutdownGame clears the setplayergravity flag of the 4 clients (SP 0x00607945).
-        if (zombiemode && zombiemode->current.enabled)
-            for (SPPlayerGravity &gravity : g_spPlayerGravity)
-                gravity.gravityOverride = false;
-        // zombies: SP G_ShutdownGame releases the gettagorigin/gettagangles cached tag names
-        // (Scr_SetString 0x00406BD0 on 0x01C05354 and 0x01C05390, SP 0x00607862 and 0x0060786E). KB only released
-        // cachedTagMat at quit (GScr_Shutdown), so G_InitGame's memset(&level) dropped the ref on
-        // every map change (game over -> restart) and SL_CheckLeaks asserted at quit.
-        Scr_SetString(&level.cachedTagMat.name, 0, SCRIPTINSTANCE_SERVER);
-        Scr_SetString(&level.cachedEntTargetTagMat.name, 0, SCRIPTINSTANCE_SERVER);
-    }
+    // zombies: SP releases the threat group names and the gettagorigin/gettagangles cached tag names before shutting
+    // down the VM (SP 0x00607700; Scr_SetString 0x00406BD0 on 0x01C05354 and 0x01C05390, SP 0x00607862/0x0060786E).
+    // Not gated on the level type: on a map change sv_mapname already names the next level (SV_SpawnServer), so the
+    // SP front end no longer counted as SP here, kept its "allies"/"axis" groups, and SL_CheckLeaks asserted at quit.
+    // Each release does nothing when nothing is held.
+    Actor_FreeThreatBiasGroups();
+    Scr_SetString(&level.cachedTagMat.name, 0, SCRIPTINSTANCE_SERVER);
+    Scr_SetString(&level.cachedEntTargetTagMat.name, 0, SCRIPTINSTANCE_SERVER);
+    // zombies: SP G_ShutdownGame clears the setplayergravity flag of the 4 clients (SP 0x00607945).
+    if (G_SP_IsSPLevel() && zombiemode && zombiemode->current.enabled)
+        for (SPPlayerGravity &gravity : g_spPlayerGravity)
+            gravity.gravityOverride = false;
     if ( Scr_IsSystemActive(1u, SCRIPTINSTANCE_SERVER) && !level.savepersist )
         SV_FreeClientScriptPers();
     Scr_ShutdownSystem(SCRIPTINSTANCE_SERVER, 1u, level.savepersist == 0);
@@ -2622,7 +2627,7 @@ void __cdecl CalculateRanks()
                 ++level.numVotingClients;
         }
     }
-    qsort(level.sortedClients, level.numConnectedClients, 4u, (int (__cdecl *)(const void *, const void *))SortRanks);
+    qsort(level.sortedClients, level.numConnectedClients, sizeof(*(level.sortedClients)), (int (__cdecl *)(const void *, const void *))SortRanks);
     for ( ia = 0; ia < level.numConnectedClients; ++ia )
     {
         clientNum = level.sortedClients[ia];
@@ -2809,10 +2814,10 @@ void __cdecl G_UpdateObjectiveToClients()
 {
     objective_t *obj; // [esp+8h] [ebp-18h]
     int team; // [esp+Ch] [ebp-14h]
+    playerState_s *ps; // [esp+1Ch] [ebp-4h]
     gentity_s *ent; // [esp+10h] [ebp-10h]
     int clientNum; // [esp+14h] [ebp-Ch]
     int objNum; // [esp+18h] [ebp-8h]
-    playerState_s *ps; // [esp+1Ch] [ebp-4h]
 
     for ( clientNum = 0; clientNum < level.maxclients; ++clientNum )
     {
@@ -2825,7 +2830,9 @@ void __cdecl G_UpdateObjectiveToClients()
                 __debugbreak();
             }
             ps = &ent->client->ps;
-            team = ps[1].corpseIndex;
+            // The decompile read this as ps[1].corpseIndex: the bytes sizeof(playerState_s) + 216 into the client, which in the 32-bit
+            // layout is sess.cs.team. With a 64-bit playerState_s that offset names some other field entirely.
+            team = ent->client->sess.cs.team;
             for ( objNum = 0; objNum < 32; ++objNum )
             {
                 obj = &level.objectives[objNum];
@@ -3145,7 +3152,7 @@ void __cdecl G_UpdateClientLinkInfo(gentity_s *ent)
                                                      + (float)(entParent->s.lerp.apos.trDelta[1] * entParent->s.lerp.apos.trDelta[1]))
                                      + (float)(entParent->s.lerp.apos.trDelta[2] * entParent->s.lerp.apos.trDelta[2])) != 0.0 )
                 {
-                    Com_PrintWarning(
+                    Com_DPrintf(
                         15,
                         "Ent #%i of type %i is SVF_NOCLIENT, but has children and seems to be moving.    There is a potential optimization here.\n",
                         ent->s.number,
@@ -3891,6 +3898,8 @@ void    G_UpdateWeapons(gentity_s *ent)
         Weapon_Overheat_Update(ent);
 }
 
+int G_SP_ScoreMultiplierForClient(gentity_s *self); // g_client_script_cmd_mp.cpp
+
 int G_PopulateMatchState()
 {
     const char *v0; // eax
@@ -3909,7 +3918,28 @@ int G_PopulateMatchState()
     // scripts' `attacker.headshots++` in maps/_gameskill). BO1Zombies's MP clientState has no such field, so in
     // zombiemode the headshots go to the client through the MP scoreboard-column transport (KB transport,
     // not the SP wire format). Scripts that set their own columns (setscoreboardcolumns) are left alone.
-    if ( zombiemode && zombiemode->current.enabled
+    // zombies: Dead Ops Arcade's HUD (CG_DrawPlayerScoreBar's zombietron row) shows lives (script field revives),
+    // bombs (assists, already sent), boosters (downs) and the score multiplier word (setScoreMultiplier). SP's score_s
+    // carries them; here they ride scoreboard columns 0-2 (column 0 has 16 bits in the SP client field list).
+    if ( Dvar_GetBool("zombietron") )
+    {
+        level.matchState.unarchivedState.scoreboardColumnTypes[0] = SB_TYPE_SP_ZT_MULTIPLIER;
+        level.matchState.unarchivedState.scoreboardColumnTypes[1] = SB_TYPE_SP_ZT_LIVES;
+        level.matchState.unarchivedState.scoreboardColumnTypes[2] = SB_TYPE_SP_ZT_BOOSTERS;
+        level.matchState.unarchivedState.scoreboardColumnTypes[3] = SB_TYPE_NONE;
+        for ( int i = 0; i < level.maxclients; ++i )
+        {
+            gentity_s *ent = &g_entities[i];
+            if ( !ent->r.inuse || !ent->client )
+                continue;
+            const gclientSpExt &ext = G_ClientSpExt(ent->client);
+            ent->client->sess.cs.score.scoreboardColumns[0] = G_SP_ScoreMultiplierForClient(ent) & 0xFFFF;
+            ent->client->sess.cs.score.scoreboardColumns[1] = ext.revives & 0x3FF;
+            ent->client->sess.cs.score.scoreboardColumns[2] = ext.downs & 0x3FF;
+            ent->client->sess.cs.score.scoreboardColumns[3] = 0;
+        }
+    }
+    else if ( zombiemode && zombiemode->current.enabled
         && level.matchState.unarchivedState.scoreboardColumnTypes[0] == SB_TYPE_INVALID )
     {
         level.matchState.unarchivedState.scoreboardColumnTypes[0] = SB_TYPE_HEADSHOTS;
@@ -4016,11 +4046,15 @@ static const char *volatile s_svSamplePos[SVPROF_SAMPLE_SLOTS];
 static volatile unsigned int s_svSampleCount[SVPROF_SAMPLE_SLOTS];
 // bo1_mod_svprof 2: outside SVPROF_SCRIPT, suspend the server thread and count its instruction pointer (per category);
 // the report names the functions through dbghelp (BO1_SVPC)
-static volatile unsigned int s_svPcAddr[SVPROF_SAMPLE_SLOTS];
+static volatile uintptr_t s_svPcAddr[SVPROF_SAMPLE_SLOTS];
 static volatile unsigned int s_svPcCount[SVPROF_SAMPLE_SLOTS];
 static volatile unsigned char s_svPcCat[SVPROF_SAMPLE_SLOTS];
 static void G_ModSvProfSamplePc(int cat)
 {
+#if !defined(_WIN64)
+    // Samples the server thread's instruction pointer through the Win32 debug API (Windows x64 CONTEXT::Rip).
+    (void)cat;
+#else
     static HANDLE thread;
     static unsigned long threadId;
     if (threadId != g_svProfThread)
@@ -4039,10 +4073,10 @@ static void G_ModSvProfSamplePc(int cat)
     if (depth >= 0 && depth <= 63)
         cat = g_svProfStack[depth];
     ResumeThread(thread);
-    if (!ok || !ctx.Eip)
+    if (!ok || !ctx.Rip)
         return;
-    const unsigned int pc = ctx.Eip;
-    unsigned int h = (pc * 2654435761u) >> 20;
+    const uintptr_t pc = (uintptr_t)ctx.Rip;
+    unsigned int h = ((unsigned int)pc * 2654435761u) >> 20;
     for (int probe = 0; probe < 16; ++probe, h = (h + 1) & (SVPROF_SAMPLE_SLOTS - 1))
     {
         if (!s_svPcAddr[h])
@@ -4056,6 +4090,7 @@ static void G_ModSvProfSamplePc(int cat)
             break;
         }
     }
+#endif
 }
 
 static DWORD WINAPI G_ModSvProfSampler(void *)
@@ -4386,7 +4421,7 @@ void G_ModSvProfEnd(long long frameQpcTicks)
                     best = i;
             if (best < 0)
                 break;
-            const void *fn = gScrCompilePub[SCRIPTINSTANCE_SERVER].func_table ? (const void *)gScrCompilePub[SCRIPTINSTANCE_SERVER].func_table[best] : 0;
+            const void *fn = gScrCompilePub[SCRIPTINSTANCE_SERVER].func_table ? gScrCompilePub[SCRIPTINSTANCE_SERVER].func_table[best] : 0;
             char name[64];
             _snprintf(name, sizeof(name), "b%d", best);
             struct { SYMBOL_INFO info; char more[256]; } sym;
@@ -4415,7 +4450,7 @@ void G_ModSvProfEnd(long long frameQpcTicks)
             unsigned int pcTotal = 0;
             for (int i = 0; i < SVPROF_SAMPLE_SLOTS; ++i)
             {
-                const unsigned int pc = s_svPcAddr[i];
+                const uintptr_t pc = s_svPcAddr[i];
                 const unsigned int count = s_svPcCount[i];
                 const int cat = s_svPcCat[i];
                 s_svPcCount[i] = 0;
@@ -4433,7 +4468,7 @@ void G_ModSvProfEnd(long long frameQpcTicks)
                 if (symFromAddr && symFromAddr(GetCurrentProcess(), (DWORD64)pc, &disp, &sym.info))
                     _snprintf(name, sizeof(name), "%s:%s%s", catName, sym.info.Name, sym.info.Size && disp >= sym.info.Size ? "+past" : "");
                 else
-                    _snprintf(name, sizeof(name), "%s:0x%x", catName, pc);
+                    _snprintf(name, sizeof(name), "%s:0x%llx", catName, (unsigned long long)pc);
                 name[sizeof(name) - 1] = 0;
                 for (char *c = name; *c; ++c)
                     if (*c == '"' || *c == '\\' || *c < ' ')

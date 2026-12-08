@@ -107,8 +107,6 @@ TaskRecord *__cdecl LiveCounter_GetCounterTotals(
 TaskRecord *__cdecl LiveCounter_UploadAllCounters(int controllerIndex)
 {
 #ifdef BO1_LIVE_STUBS
-    unsigned int v1; // eax
-    signed int v3; // eax
     signed int j; // [esp+4h] [ebp-Ch]
     int i; // [esp+8h] [ebp-8h]
     unsigned int uploadCount; // [esp+Ch] [ebp-4h]
@@ -116,23 +114,17 @@ TaskRecord *__cdecl LiveCounter_UploadAllCounters(int controllerIndex)
     uploadCount = 0;
     for ( i = 0; i < (int)s_serverCountersTotal; ++i )
     {
-        if ( LODWORD(s_localCounters[i].m_counterValue) || HIDWORD(s_localCounters[i].m_counterValue) )
+        if ( s_localCounters[i].m_counterValue )
         {
             s_uploadCounters[uploadCount].m_counterID = s_localCounters[i].m_counterID;
-            v1 = uploadCount;
-            LODWORD(s_uploadCounters[v1].m_counterValue) = s_localCounters[i].m_counterValue;
-            *(unsigned int *)(v1 * 16 + 172781500) = HIDWORD(s_localCounters[i].m_counterValue);
+            s_uploadCounters[uploadCount].m_counterValue = s_localCounters[i].m_counterValue;
             ++uploadCount;
         }
     }
     if ( !uploadCount )
         return 0;
     for ( j = 0; j < (int)s_serverCountersTotal; ++j )
-    {
-        v3 = j;
-        LODWORD(s_localCounters[v3].m_counterValue) = 0;
-        *(unsigned int *)(v3 * 16 + 172779900) = 0;
-    }
+        s_localCounters[j].m_counterValue = 0;
     return LiveCounter_IncrementCounters(task_uploadAllCounters, controllerIndex, s_uploadCounters, uploadCount);
 #else
     return NULL;
@@ -146,8 +138,6 @@ void __cdecl LiveCounter_UploadAllCountersComplete()
 
 void __cdecl LiveCounter_UploadAllCountersFailure(TaskRecord *task)
 {
-    unsigned __int64 v1; // kr00_8
-    int v2; // edx
     int j; // [esp+0h] [ebp-Ch]
     int i; // [esp+4h] [ebp-8h]
     int triedToUploadCount; // [esp+8h] [ebp-4h]
@@ -159,12 +149,7 @@ void __cdecl LiveCounter_UploadAllCountersFailure(TaskRecord *task)
         {
             if ( s_localCounters[j].m_counterID == s_uploadCounters[i].m_counterID )
             {
-                v1 = __PAIR64__(HIDWORD(s_uploadCounters[i].m_counterValue), s_uploadCounters[i].m_counterValue)
-                     + __PAIR64__(HIDWORD(s_localCounters[j].m_counterValue), s_localCounters[j].m_counterValue);
-                v2 = j;
-                LODWORD(s_localCounters[v2].m_counterValue) = LODWORD(s_uploadCounters[i].m_counterValue)
-                                                                                                        + LODWORD(s_localCounters[j].m_counterValue);
-                *(unsigned int *)(v2 * 16 + 172779900) = HIDWORD(v1);
+                s_localCounters[j].m_counterValue += s_uploadCounters[i].m_counterValue;
                 break;
             }
         }
@@ -217,8 +202,6 @@ void __cdecl LiveCounter_IncrementCounterValueByName(const char *counterType, un
 
 void __cdecl LiveCounter_IncrementCounterValue(int counterID, __int64 increment)
 {
-    __int64 v2; // kr00_8
-    int v3; // edx
     int i; // [esp+4h] [ebp-4h]
 
     if ( s_countersInit && increment )
@@ -232,10 +215,7 @@ void __cdecl LiveCounter_IncrementCounterValue(int counterID, __int64 increment)
         {
             if ( s_localCounters[i].m_counterID == counterID )
             {
-                v2 = increment + __PAIR64__(HIDWORD(s_localCounters[i].m_counterValue), s_localCounters[i].m_counterValue);
-                v3 = i;
-                LODWORD(s_localCounters[v3].m_counterValue) = increment + LODWORD(s_localCounters[i].m_counterValue);
-                *(unsigned int *)(v3 * 16 + 172779900) = HIDWORD(v2);
+                s_localCounters[i].m_counterValue += increment;
                 if ( !s_countersReadyForUpload )
                 {
                     s_countersReadyForUpload = 1;
@@ -293,9 +273,6 @@ int __cdecl LiveCounter_CounterStringToID(const char *counterType)
 
 void __cdecl LiveCounter_SetupCounters()
 {
-    int v0; // ecx
-    int v1; // edx
-    int v2; // eax
     unsigned int counterID; // [esp+0h] [ebp-14h]
     const char *counter; // [esp+4h] [ebp-10h]
     int i; // [esp+8h] [ebp-Ch]
@@ -325,15 +302,9 @@ void __cdecl LiveCounter_SetupCounters()
         {
             s_localCounters[i].m_counterID = counterID;
             s_serverCounters[i].m_counterID = counterID;
-            v0 = i;
-            LODWORD(s_localCounters[v0].m_counterValue) = 0;
-            *(unsigned int *)(v0 * 16 + 172779900) = 0;
-            v1 = i;
-            LODWORD(s_uploadCounters[v1].m_counterValue) = 0;
-            *(unsigned int *)(v1 * 16 + 172781500) = 0;
-            v2 = i;
-            LODWORD(s_serverCounters[v2].m_counterValue) = -1;
-            *(unsigned int *)(v2 * 16 + 172778300) = -1;
+            s_localCounters[i].m_counterValue = 0;
+            s_uploadCounters[i].m_counterValue = 0;
+            s_serverCounters[i].m_counterValue = -1;
         }
         else
         {

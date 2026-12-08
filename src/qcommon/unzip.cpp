@@ -12,8 +12,6 @@
 #define ZIP_fopen	FS_FileOpenReadBinary
 //#define ZIP_fclose	fclose
 #define ZIP_fclose	FS_FileClose
-//#define ZIP_fseek	fseek
-#define ZIP_fseek	FS_FileSeek
 //#define ZIP_fread	fread
 #define ZIP_fread	FS_FileRead
 //#define ZIP_ftell	ftell
@@ -25,8 +23,19 @@
 #include "unzip.h"
 //#include "com_fileaccess.h"
 #include <universal/com_fileaccess.h>
+#include <algorithm>
+#include <climits>
+#include <cstdint>
 #include <malloc.h>
 #include <string.h>
+
+// The archive layer reads unsigned offsets, while FS_FileSeek takes a signed 32-bit offset.
+static int ZIP_fseek(ZIP_FILE *file, uint64_t offset, int origin, uint64_t prefix = 0)
+{
+    if (prefix > INT_MAX || offset > INT_MAX - prefix)
+        return -1;
+    return FS_FileSeek(file, static_cast<int>(offset + prefix), origin);
+}
 
 /* unzip.h -- IO for uncompress .zip files using zlib 
    Version 0.15 beta, Mar 19th, 1998,
@@ -265,26 +274,23 @@ const char * gzerror OF((gzFile file, int *errnum));
 /* ===========================================================================
    Reads a long in LSB order from the given gz_stream. Sets 
 */
-static int unzlocal_getShort (ZIP_FILE* fin, uLong *pX)
+static int unzlocal_getShort(ZIP_FILE *file, uLong *value)
 {
-	short	v;
-
-	ZIP_fread( &v, sizeof(v),fin );
-
-	*pX = LittleShort( v);
-	return UNZ_OK;
+    unsigned char bytes[2];
+    if (ZIP_fread(bytes, sizeof(bytes), file) != sizeof(bytes))
+        return UNZ_ERRNO;
+    *value = uLong(bytes[0]) | (uLong(bytes[1]) << 8);
+    return UNZ_OK;
 }
 
-static int unzlocal_getLong (ZIP_FILE *fin, uLong *pX)
+static int unzlocal_getLong(ZIP_FILE *file, uLong *value)
 {
-	int		v;
-
-	ZIP_fread( &v, sizeof(v),fin );
-
-	*pX = LittleLong( v);
-	return UNZ_OK;
+    unsigned char bytes[4];
+    if (ZIP_fread(bytes, sizeof(bytes), file) != sizeof(bytes))
+        return UNZ_ERRNO;
+    *value = uLong(bytes[0]) | (uLong(bytes[1]) << 8) | (uLong(bytes[2]) << 16) | (uLong(bytes[3]) << 24);
+    return UNZ_OK;
 }
-
 
 /* My own strcmpi / strcasecmp */
 //static int strcmpcasenosensitive_internal (const char* fileName1,const char* fileName2)
@@ -345,74 +351,60 @@ static int unzlocal_getLong (ZIP_FILE *fin, uLong *pX)
   Locate the Central directory of a zipfile (at the end, just before
     the global comment)
 */
-static uLong unzlocal_SearchCentralDir(ZIP_FILE *fin)
+static bool unzlocal_SearchCentralDir(ZIP_FILE *file, uLong &position)
 {
-	unsigned char* buf;
-	uLong uSizeFile;
-	uLong uBackRead;
-	uLong uMaxBack=0xffff; /* maximum size of global comment */
-	uLong uPosFound=0;
-	
-	//if (ZIP_fseek(fin,0,SEEK_END) != 0)
-	//	return 0;
+    constexpr uLong recordBytes = 22;
+    const int length = ZIP_ftell(file);
+    if (length < static_cast<int>(recordBytes))
+        return false;
 
-	uSizeFile = ZIP_ftell( fin );
-	
-	if (uMaxBack>uSizeFile)
-		uMaxBack = uSizeFile;
+    const auto size = static_cast<uLong>(length);
+    const auto maxBack = std::min(size, 0xffff + recordBytes);
+    unsigned char buffer[BUFREADCOMMENT + recordBytes - 1];
+    for (uLong distance = recordBytes - 1; distance < maxBack;)
+    {
+        distance = std::min(distance + BUFREADCOMMENT, maxBack);
+        const auto offset = size - distance;
+        const auto readSize = static_cast<unsigned>(std::min<uLong>(sizeof(buffer), distance));
+        if (ZIP_fseek(file, offset, 2) != 0 || ZIP_fread(buffer, readSize, file) != readSize)
+            return false;
 
-	buf = (unsigned char*)ALLOC(BUFREADCOMMENT+4);
-
-	uBackRead = 4;
-	while (uBackRead<uMaxBack)
-	{
-		uLong uReadSize,uReadPos ;
-		int i;
-		if (uBackRead+BUFREADCOMMENT>uMaxBack) 
-			uBackRead = uMaxBack;
-		else
-			uBackRead+=BUFREADCOMMENT;
-		uReadPos = uSizeFile-uBackRead ;
-		
-		uReadSize = ((BUFREADCOMMENT+4) < (uSizeFile-uReadPos)) ? 
-                     (BUFREADCOMMENT+4) : (uSizeFile-uReadPos);
-		if (ZIP_fseek(fin,uReadPos,2)!=0)
-			break;
-
-		if (ZIP_fread(buf,(uInt)uReadSize,fin)!= uReadSize)
-			break;
-
-                for (i=(int)uReadSize-3; (i--)>0;)
-			if (((*(buf+i))==0x50) && ((*(buf+i+1))==0x4b) && 
-				((*(buf+i+2))==0x05) && ((*(buf+i+3))==0x06))
-			{
-				uPosFound = uReadPos+i;
-				break;
-			}
-
-		if (uPosFound!=0)
-			break;
-	}
-	TRYFREE(buf);
-	return uPosFound;
+        for (auto index = readSize - recordBytes + 1; index-- > 0;)
+        {
+            const auto *record = buffer + index;
+            const auto commentBytes = uLong(record[20]) | (uLong(record[21]) << 8);
+            if (memcmp(record, "PK\x05\x06", 4) == 0 && commentBytes == distance - index - recordBytes)
+            {
+                position = offset + index;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 extern unzFile unzReOpen (const char* path, unzFile file)
 {
-	unz_s *s;
-	ZIP_FILE * fin;
-
-    fin=ZIP_fopen(path);
-	if (fin==NULL)
-		return NULL;
-
-	s=(unz_s*)ALLOC(sizeof(unz_s));
-	Com_Memcpy(s, (unz_s*)file, sizeof(unz_s));
-
-	s->file = fin;
-	// NOTE(mrsteyk): fucking dogshit.
-	s->pfile_in_zip_read = 0;
-	return (unzFile)s;	
+    const auto *source = reinterpret_cast<const unz_s *>(file);
+    if (!source)
+        return nullptr;
+    auto *stream = ZIP_fopen(path);
+    if (!stream)
+        return nullptr;
+    auto *clone = static_cast<unz_s *>(calloc(1, sizeof(unz_s)));
+    if (!clone)
+    {
+        ZIP_fclose(stream);
+        return nullptr;
+    }
+    // The original handle may be reading another member concurrently.
+    clone->file = stream;
+    clone->gi = source->gi;
+    clone->byte_before_the_zipfile = source->byte_before_the_zipfile;
+    clone->central_pos = source->central_pos;
+    clone->size_central_dir = source->size_central_dir;
+    clone->offset_central_dir = source->offset_central_dir;
+    return reinterpret_cast<unzFile>(clone);
 }
 
 /*
@@ -424,93 +416,45 @@ extern unzFile unzReOpen (const char* path, unzFile file)
      Else, the return value is a unzFile Handle, usable with other function
 	   of this unzip package.
 */
-extern unzFile unzOpen (const char* path)
+extern unzFile unzOpen(const char *path)
 {
-	unz_s us;
-	unz_s *s;
-	uLong central_pos,uL;
-	ZIP_FILE * fin ;
+    ZIP_FILE *file = ZIP_fopen(path);
+    if (!file)
+        return nullptr;
 
-	uLong number_disk;          /* number of the current dist, used for 
-								   spaning ZIP, unsupported, always 0*/
-	uLong number_disk_with_CD;  /* number the the disk with central dir, used
-								   for spaning ZIP, unsupported, always 0*/
-	uLong number_entry_CD;      /* total number of entries in
-	                               the central dir 
-	                               (same than number_entry on nospan) */
+    unz_s archive{};
+    uLong centralPosition;
+    uLong signature, disk, directoryDisk, entriesOnDisk;
+    if (!unzlocal_SearchCentralDir(file, centralPosition) ||
+        ZIP_fseek(file, centralPosition, 2) != 0 ||
+        unzlocal_getLong(file, &signature) != UNZ_OK || signature != 0x06054b50 ||
+        unzlocal_getShort(file, &disk) != UNZ_OK || disk != 0 ||
+        unzlocal_getShort(file, &directoryDisk) != UNZ_OK || directoryDisk != 0 ||
+        unzlocal_getShort(file, &archive.gi.number_entry) != UNZ_OK ||
+        unzlocal_getShort(file, &entriesOnDisk) != UNZ_OK || entriesOnDisk != archive.gi.number_entry ||
+        unzlocal_getLong(file, &archive.size_central_dir) != UNZ_OK ||
+        unzlocal_getLong(file, &archive.offset_central_dir) != UNZ_OK ||
+        unzlocal_getShort(file, &archive.gi.size_comment) != UNZ_OK ||
+        archive.offset_central_dir > centralPosition ||
+        archive.size_central_dir > centralPosition - archive.offset_central_dir ||
+        archive.gi.number_entry > archive.size_central_dir / SIZECENTRALDIRITEM)
+    {
+        ZIP_fclose(file);
+        return nullptr;
+    }
 
-	int err=UNZ_OK;
-
-    fin=ZIP_fopen(path);
-	if (fin==NULL)
-		return NULL;
-
-	central_pos = unzlocal_SearchCentralDir(fin);
-	if (central_pos==0)
-		err=UNZ_ERRNO;
-
-	if (ZIP_fseek(fin,central_pos,2)!=0)
-		err=UNZ_ERRNO;
-
-	/* the signature, already checked */
-	if (unzlocal_getLong(fin,&uL)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* number of this disk */
-	if (unzlocal_getShort(fin,&number_disk)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* number of the disk with the start of the central directory */
-	if (unzlocal_getShort(fin,&number_disk_with_CD)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* total number of entries in the central dir on this disk */
-	if (unzlocal_getShort(fin,&us.gi.number_entry)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* total number of entries in the central dir */
-	if (unzlocal_getShort(fin,&number_entry_CD)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	if ((number_entry_CD!=us.gi.number_entry) || (number_disk_with_CD!=0) || (number_disk!=0))
-		err=UNZ_BADZIPFILE;
-
-	/* size of the central directory */
-	if (unzlocal_getLong(fin,&us.size_central_dir)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* offset of start of central directory with respect to the 
-	      starting disk number */
-	if (unzlocal_getLong(fin,&us.offset_central_dir)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	/* zipfile comment length */
-	if (unzlocal_getShort(fin,&us.gi.size_comment)!=UNZ_OK)
-		err=UNZ_ERRNO;
-
-	if ((central_pos<us.offset_central_dir+us.size_central_dir) && 
-		(err==UNZ_OK))
-		err=UNZ_BADZIPFILE;
-
-	if (err!=UNZ_OK)
-	{
-		ZIP_fclose(fin);
-		return NULL;
-	}
-
-	us.file=fin;
-	us.byte_before_the_zipfile = central_pos -
-		                    (us.offset_central_dir+us.size_central_dir);
-	us.central_pos = central_pos;
-    us.pfile_in_zip_read = NULL;
-	
-
-	s=(unz_s*)ALLOC(sizeof(unz_s));
-	*s=us;
-//	unzGoToFirstFile((unzFile)s);	
-	return (unzFile)s;	
+    auto *handle = static_cast<unz_s *>(ALLOC(sizeof(unz_s)));
+    if (!handle)
+    {
+        ZIP_fclose(file);
+        return nullptr;
+    }
+    archive.file = file;
+    archive.byte_before_the_zipfile = centralPosition - archive.offset_central_dir - archive.size_central_dir;
+    archive.central_pos = centralPosition;
+    *handle = archive;
+    return reinterpret_cast<unzFile>(handle);
 }
-
 
 /*
   Close a ZipFile opened with unzipOpen.
@@ -583,12 +527,12 @@ static int unzlocal_GetCurrentFileInfoInternal (unzFile file,
 	unz_file_info_internal file_info_internal;
 	int err=UNZ_OK;
 	uLong uMagic;
-	long lSeek=0;
+	unsigned long lSeek=0;
 
 	if (file==NULL)
 		return UNZ_PARAMERROR;
 	s=(unz_s*)file;
-	if (ZIP_fseek(s->file,s->pos_in_central_dir+s->byte_before_the_zipfile,2)!=0)
+	if (ZIP_fseek(s->file, s->pos_in_central_dir, 2, s->byte_before_the_zipfile) != 0)
 		err=UNZ_ERRNO;
 
 
@@ -825,7 +769,7 @@ extern int unzSetCurrentFileInfoPosition (unzFile file, unsigned long pos )
 											   &s->cur_file_info_internal,
 											   NULL,0,NULL,0,NULL,0);
 	s->current_file_ok = (err == UNZ_OK);
-	return UNZ_OK;
+	return err;
 }
 
 /*
@@ -891,16 +835,15 @@ static int unzlocal_CheckCurrentFileCoherencyHeader (unz_s* s, uInt* piSizeVar,
 													uInt *psize_local_extrafield)
 {
 	uLong uMagic,uData,uFlags;
-	uLong size_filename;
-	uLong size_extra_field;
+	uLong size_filename = 0;
+	uLong size_extra_field = 0;
 	int err=UNZ_OK;
 
 	*piSizeVar = 0;
 	*poffset_local_extrafield = 0;
 	*psize_local_extrafield = 0;
 
-	if (ZIP_fseek(s->file,s->cur_file_info_internal.offset_curfile +
-								s->byte_before_the_zipfile,2)!=0)
+	if (ZIP_fseek(s->file, s->cur_file_info_internal.offset_curfile, 2, s->byte_before_the_zipfile) != 0)
 		return UNZ_ERRNO;
 
 
@@ -974,8 +917,6 @@ static int unzlocal_CheckCurrentFileCoherencyHeader (unz_s* s, uInt* piSizeVar,
 */
 extern int unzOpenCurrentFile (unzFile file)
 {
-	int err=UNZ_OK;
-	int Store;
 	uInt iSizeVar;
 	unz_s* s;
 	file_in_zip_read_info_s* pfile_in_zip_read_info;
@@ -997,22 +938,26 @@ extern int unzOpenCurrentFile (unzFile file)
 	if (unzlocal_CheckCurrentFileCoherencyHeader(s,&iSizeVar, &offset_local_extrafield,&size_local_extrafield)!=UNZ_OK)
 		return UNZ_BADZIPFILE;
 
-	pfile_in_zip_read_info = (file_in_zip_read_info_s*) ALLOC(sizeof(file_in_zip_read_info_s));
-	// NOTE(mrsteyk): @Hack
-	memset(pfile_in_zip_read_info, 0, sizeof(*pfile_in_zip_read_info));
+	const bool stored = s->cur_file_info.compression_method == 0;
+	if (stored && s->cur_file_info.compressed_size != s->cur_file_info.uncompressed_size)
+		return UNZ_BADZIPFILE;
+
+	pfile_in_zip_read_info = static_cast<file_in_zip_read_info_s *>(calloc(1, sizeof(file_in_zip_read_info_s)));
+	if (!pfile_in_zip_read_info)
+		return UNZ_INTERNALERROR;
 
 	pfile_in_zip_read_info->read_buffer=(char*)ALLOC(UNZ_BUFSIZE);
+	if (!pfile_in_zip_read_info->read_buffer)
+	{
+		free(pfile_in_zip_read_info);
+		return UNZ_INTERNALERROR;
+	}
 	pfile_in_zip_read_info->offset_local_extrafield = offset_local_extrafield;
 	pfile_in_zip_read_info->size_local_extrafield = size_local_extrafield;
 	pfile_in_zip_read_info->pos_local_extrafield=0;
 
 	pfile_in_zip_read_info->stream_initialised=0;
 	
-	if ((s->cur_file_info.compression_method!=0) &&
-        (s->cur_file_info.compression_method!=/*ZF_DEFLATED*/8))
-		err=UNZ_BADZIPFILE;
-	Store = s->cur_file_info.compression_method==0;
-
 	//pfile_in_zip_read_info->crc32_wait=s->cur_file_info.crc;
 	//pfile_in_zip_read_info->crc32=0;
 	pfile_in_zip_read_info->compression_method = s->cur_file_info.compression_method;
@@ -1021,7 +966,7 @@ extern int unzOpenCurrentFile (unzFile file)
 
     pfile_in_zip_read_info->stream.total_out = 0;
 
-	if (!Store)
+	if (!stored)
 	{
 	  // ADD
 	  pfile_in_zip_read_info->stream.zalloc = Z_NULL;
@@ -1030,9 +975,14 @@ extern int unzOpenCurrentFile (unzFile file)
 	  // END
 	  
 	  //err=inflateInit(&pfile_in_zip_read_info->stream, Z_SYNC_FLUSH, 1);
-	  err = inflateInit2_(&pfile_in_zip_read_info->stream, -15, "1.1.4", sizeof(z_stream_s));
-	  if (err == Z_OK)
-	    pfile_in_zip_read_info->stream_initialised=1;
+	  const int err = inflateInit2_(&pfile_in_zip_read_info->stream, -15, "1.1.4", sizeof(z_stream_s));
+	  if (err != Z_OK)
+	  {
+	    free(pfile_in_zip_read_info->read_buffer);
+	    free(pfile_in_zip_read_info);
+	    return err;
+	  }
+	  pfile_in_zip_read_info->stream_initialised=1;
         /* windowBits is passed < 0 to tell that there is no zlib header.
          * Note that in this case inflate *requires* an extra "dummy" byte
          * after the compressed stream in order to complete decompression and
@@ -1063,115 +1013,111 @@ extern int unzOpenCurrentFile (unzFile file)
   return <0 with error code if there is an error
     (UNZ_ERRNO for IO error, or zLib error for uncompress error)
 */
-extern int unzReadCurrentFile  (unzFile file, void *buf, unsigned len)
+int unzReadCurrentFile(unzFile file, void *buf, unsigned len)
 {
-	int err=UNZ_OK;
-	uInt iRead = 0;
-	unz_s* s;
-	file_in_zip_read_info_s* pfile_in_zip_read_info;
-	if (file==NULL)
-		return UNZ_PARAMERROR;
+    auto *archive = reinterpret_cast<unz_s *>(file);
+    if (!archive || !archive->pfile_in_zip_read || len > INT_MAX)
+        return UNZ_PARAMERROR;
 
-	s=(unz_s*)file;
-    pfile_in_zip_read_info=s->pfile_in_zip_read;
+    auto &entry = *archive->pfile_in_zip_read;
+    if (len == 0 || entry.rest_read_uncompressed == 0)
+        return UNZ_EOF;
 
-	if (pfile_in_zip_read_info==NULL)
-		return UNZ_PARAMERROR;
+    const bool stored = entry.compression_method == 0;
+    if (!stored && !buf)
+        return UNZ_PARAMERROR;
 
-	if ((pfile_in_zip_read_info->read_buffer == NULL))
-		return UNZ_END_OF_LIST_OF_FILE;
+    auto &stream = entry.stream;
+    const auto requested = static_cast<uInt>(std::min<uLong>(len, entry.rest_read_uncompressed));
+    stream.next_out = static_cast<Byte *>(buf);
+    stream.avail_out = requested;
+    while (stream.avail_out > 0)
+    {
+        if (stream.avail_in == 0 && entry.rest_read_compressed > 0)
+        {
+            const auto bytes = static_cast<uInt>(std::min<uLong>(UNZ_BUFSIZE, entry.rest_read_compressed));
+            if (ZIP_fseek(entry.file, entry.pos_in_zipfile, 2, entry.byte_before_the_zipfile) != 0 ||
+                ZIP_fread(entry.read_buffer, bytes, entry.file) != bytes)
+                return UNZ_ERRNO;
+            entry.pos_in_zipfile += bytes;
+            entry.rest_read_compressed -= bytes;
+            stream.next_in = reinterpret_cast<Byte *>(entry.read_buffer);
+            stream.avail_in = bytes;
+        }
 
-	if (len==0)
-		return 0;
-
-	pfile_in_zip_read_info->stream.next_out = (Byte*)buf;
-
-	pfile_in_zip_read_info->stream.avail_out = (uInt)len;
-	
-	if (len>pfile_in_zip_read_info->rest_read_uncompressed)
-		pfile_in_zip_read_info->stream.avail_out = (uInt)pfile_in_zip_read_info->rest_read_uncompressed;
-
-	while (pfile_in_zip_read_info->stream.avail_out>0)
-	{
-		if ((pfile_in_zip_read_info->stream.avail_in==0) && (pfile_in_zip_read_info->rest_read_compressed>0))
-		{
-			uInt uReadThis = UNZ_BUFSIZE;
-			if (pfile_in_zip_read_info->rest_read_compressed<uReadThis)
-				uReadThis = (uInt)pfile_in_zip_read_info->rest_read_compressed;
-			if (uReadThis == 0)
-				return UNZ_EOF;
-
-            // Removing this line is accurate to COD4 (and BLOPS)
-			//if (s->cur_file_info.compressed_size == pfile_in_zip_read_info->rest_read_compressed)
-
-			if (ZIP_fseek(pfile_in_zip_read_info->file,
-					  pfile_in_zip_read_info->pos_in_zipfile + 
-						 pfile_in_zip_read_info->byte_before_the_zipfile,2)!=0)
-				return UNZ_ERRNO;
-			if (ZIP_fread(pfile_in_zip_read_info->read_buffer,uReadThis, pfile_in_zip_read_info->file)!= uReadThis)
-				return UNZ_ERRNO;
-			pfile_in_zip_read_info->pos_in_zipfile += uReadThis;
-
-			pfile_in_zip_read_info->rest_read_compressed-=uReadThis;
-			
-			pfile_in_zip_read_info->stream.next_in = (Byte*)pfile_in_zip_read_info->read_buffer;
-			pfile_in_zip_read_info->stream.avail_in = (uInt)uReadThis;
-		}
-
-		if (pfile_in_zip_read_info->compression_method==0)
-		{
-			uInt uDoCopy,i ;
-			if (pfile_in_zip_read_info->stream.avail_out < pfile_in_zip_read_info->stream.avail_in)
-				uDoCopy = pfile_in_zip_read_info->stream.avail_out ;
-			else
-				uDoCopy = pfile_in_zip_read_info->stream.avail_in ;
-			
-            // added if(buf) here from blops (it's real!)
+        if (stored)
+        {
+            // A stored member has equal sizes, so input remains while output is owed.
+            const uInt bytes = std::min(stream.avail_out, stream.avail_in);
             if (buf)
             {
-                for (i = 0; i < uDoCopy; i++)
-                    *(pfile_in_zip_read_info->stream.next_out + i) = *(pfile_in_zip_read_info->stream.next_in + i);
+                memcpy(stream.next_out, stream.next_in, bytes);
+                stream.next_out += bytes;
             }
+            stream.next_in += bytes;
+            stream.avail_in -= bytes;
+            stream.avail_out -= bytes;
+            stream.total_out += bytes;
+            entry.rest_read_uncompressed -= bytes;
+            continue;
+        }
 
-					
-			pfile_in_zip_read_info->rest_read_uncompressed-=uDoCopy;
-			pfile_in_zip_read_info->stream.avail_in -= uDoCopy;
-			pfile_in_zip_read_info->stream.avail_out -= uDoCopy;
-            if (buf) // added if(buf) here from blops (it's real!)
-            {
-                pfile_in_zip_read_info->stream.next_out += uDoCopy;
-            }
-			pfile_in_zip_read_info->stream.next_in += uDoCopy;
-            pfile_in_zip_read_info->stream.total_out += uDoCopy;
-			iRead += uDoCopy;
-		}
-		else
-		{
-			uLong uTotalOutBefore,uTotalOutAfter;
-			uLong uOutThis;
-
-			uTotalOutBefore = pfile_in_zip_read_info->stream.total_out;
-
-			err=inflate(&pfile_in_zip_read_info->stream, 2);
-
-			uTotalOutAfter = pfile_in_zip_read_info->stream.total_out;
-
-			uOutThis = uTotalOutAfter-uTotalOutBefore;
-			pfile_in_zip_read_info->rest_read_uncompressed -= uOutThis;
-			iRead += uOutThis;
-            
-			if (err==Z_STREAM_END)
-				return (iRead==0) ? UNZ_EOF : iRead;
-			if (err!=Z_OK) 
-				break;
-		}
-	}
-
-	if (err==Z_OK)
-		return iRead;
-	return err;
+        const uInt before = stream.avail_out;
+        const int result = inflate(&stream, Z_SYNC_FLUSH);
+        entry.rest_read_uncompressed -= before - stream.avail_out;
+        if (result == Z_STREAM_END)
+        {
+            if (entry.rest_read_uncompressed != 0)
+                return UNZ_BADZIPFILE;
+            break;
+        }
+        if (result != Z_OK)
+            return result;
+    }
+    return static_cast<int>(requested - stream.avail_out);
 }
 
+
+int unzSeekCurrentFile(unzFile file, int offset, int origin)
+{
+    auto *archive = reinterpret_cast<unz_s *>(file);
+    if (!archive || !archive->pfile_in_zip_read)
+        return UNZ_PARAMERROR;
+
+    int64_t position = archive->pfile_in_zip_read->stream.total_out;
+    const int64_t size = archive->cur_file_info.uncompressed_size;
+    int64_t base;
+    switch (origin)
+    {
+    case SEEK_SET: base = 0; break;
+    case SEEK_CUR: base = position; break;
+    case SEEK_END: base = size; break;
+    default: return UNZ_PARAMERROR;
+    }
+    const int64_t target = base + offset;
+    if (target < 0 || target > size)
+        return UNZ_PARAMERROR;
+
+    if (target < position)
+    {
+        const int result = unzOpenCurrentFile(file);
+        if (result != UNZ_OK)
+            return result;
+        position = 0;
+    }
+
+    // Deflate needs a real output buffer even when the caller discards the bytes.
+    unsigned char discard[4096];
+    while (position < target)
+    {
+        const auto count = static_cast<unsigned>(std::min<int64_t>(target - position, sizeof(discard)));
+        const int read = unzReadCurrentFile(file, discard, count);
+        if (read <= 0)
+            return read < 0 ? read : UNZ_BADZIPFILE;
+        position += read;
+    }
+    return UNZ_OK;
+}
 
 /*
   Give the current position in uncompressed data

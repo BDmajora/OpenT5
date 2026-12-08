@@ -118,6 +118,11 @@ void __cdecl QuatToAxis(const float *quat, float axis[3][3])
     ww = quat[3] * quat[3];
     magSqr = xx + yy + zz + ww;
     iassert(magSqr > 0.0f);
+    if (!(magSqr > 0.0f))
+    {
+        AxisClear(axis);
+        return;
+    }
     scale = 2.0 / magSqr;
     xxa = xx * scale;
     yya = yy * scale;
@@ -154,9 +159,9 @@ void __cdecl AxisToSignedAngles(const float (*axis)[3], float *angles)
     float fSin; // [esp+34h] [ebp-4h]
 
     vectosignedangles((const float *)axis, angles);
-    right[0] = (*axis)[3];
-    right[1] = (*axis)[4];
-    right[2] = (*axis)[5];
+    right[0] = axis[1][0];
+    right[1] = axis[1][1];
+    right[2] = axis[1][2];
     //rad = COERCE_FLOAT(*((unsigned int *)angles + 1) ^ _mask__NegFloat_) * 0.017453292;
     rad = -angles[1] * 0.017453292;
     fCos = cos(rad);

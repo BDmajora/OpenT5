@@ -986,13 +986,13 @@ int __thiscall GlassShard::Outline::Init(
     this->verts = ptr;
     this->maxVerts = num;
     this->numVerts = 0;
-    return 24 * this->maxVerts;
+    return (int)(sizeof(GlassShard::Outline::Vertex) * this->maxVerts);
 }
 
 int __thiscall GlassShard::Outline::SetPointers(unsigned __int8 *ptr)
 {
     this->verts = (GlassShard::Outline::Vertex *)ptr;
-    return 24 * this->numVerts;
+    return (int)(sizeof(GlassShard::Outline::Vertex) * this->numVerts);
 }
 
 GlassShard::Outline &__thiscall GlassShard::Outline::operator=(const GlassShard::Outline &o)
@@ -1323,7 +1323,7 @@ void __thiscall GlassShard::Outline::Reverse()
         v3->edge.len = len;
         tmpVerts[i].isOriginalEdge = this->verts[v1].isOriginalEdge;
     }
-    memcpy((unsigned __int8 *)this->verts, (unsigned __int8 *)tmpVerts, 24 * this->numVerts);
+    memcpy((unsigned __int8 *)this->verts, (unsigned __int8 *)tmpVerts, sizeof(GlassShard::Outline::Vertex) * this->numVerts);
     GlassShard::Outline::Verify();
 }
 
@@ -2096,7 +2096,7 @@ int __thiscall GlassShard::Shatter(const GlassShard **newShards, int maxNewShard
             if (ns)
             {
                 numNewShards += ns;
-                qsort(newShards, numNewShards, 4u, compareShards);
+                qsort(newShards, numNewShards, sizeof(*(newShards)), compareShards);
                 if (maxShardSize > (&(*newShards)->outline)->Area())
                     break;
             }
@@ -2234,7 +2234,7 @@ char __thiscall GlassShard::AllocateMemory(
         MemorySize = GlassShard::Mesh::GetMemorySize(nHull);
     else
         MemorySize = 0;
-    this->memorySize = MemorySize + 24 * nHull;
+    this->memorySize = (unsigned short)(MemorySize + sizeof(GlassShard::Outline::Vertex) * nHull);
     //this->memoryPtr = (unsigned __int8 *)GlassRenderer::AllocateShardMemory(clGlasses->renderer, this->memorySize, this);
     this->memoryPtr = (unsigned __int8 *)clGlasses->renderer->AllocateShardMemory(this->memorySize, this);
     if ( !this->memoryPtr )
@@ -2319,7 +2319,7 @@ void __thiscall GlassShard::Defrag()
     //GlassRenderer::FreeShardMemory(clGlasses->renderer, (unsigned int *)this->memoryPtr);
     clGlasses->renderer->FreeShardMemory((unsigned int *)this->memoryPtr);
     memorySize = this->memorySize;
-    v2 = 24 * this->outline.numVerts;
+    v2 = (int)(sizeof(GlassShard::Outline::Vertex) * this->outline.numVerts);
     if ( memorySize != GlassShard::Mesh::GetMemorySize(this->outline.numVerts) + v2
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\glass\\glass_shard.cpp",
@@ -2342,7 +2342,7 @@ void __thiscall GlassShard::Defrag()
         //v4 = GlassShard::Mesh::SetPointers(&this->mesh, (PackedUnitVec *)ptr);
         v4 = this->mesh.SetPointers((PackedUnitVec *)ptr);
         ptr += v4;
-        if ( (unsigned __int8 *)(ptr - this->memoryPtr) != (unsigned __int8 *)this->memorySize
+        if ( (ptr - this->memoryPtr) != (ptrdiff_t)this->memorySize
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\glass\\glass_shard.cpp",
                         1726,
@@ -2643,7 +2643,7 @@ LABEL_23:
     //glassExtent = GlassShard::Outline::Extent(&this->outline);
     glassExtent = this->outline.Extent();
     newShards[0] = this;
-    memset(&newShards[1], 0, 36);
+    memset(&newShards[1], 0, sizeof(newShards) - sizeof(newShards[0]));
     numNewShards = 1;
     minShardSize = this->group->glassDef->minShardSize * clGlasses->renderer->shardShatterSizeLimitScale->current.value;
     maxShardSize = this->group->glassDef->maxShardSize;
@@ -2795,7 +2795,7 @@ LABEL_38:
             if ( v47 )
             {
                 numNewShards += v47;
-                qsort(newShards, numNewShards, 4u, (int (__cdecl *)(const void *, const void *))compareShards);
+                qsort(newShards, numNewShards, sizeof(*(newShards)), (int (__cdecl *)(const void *, const void *))compareShards);
             }
         }
     }
@@ -3880,7 +3880,7 @@ bool __thiscall GlassShard::InitPhysicsObj(bool enableCollisions)
     GlassShard::GetLocalBBox(localBBoxMin, localBBoxMax);
     if ( enableCollisions )
     {
-        Com_Memset((unsigned int *)&physPreset, 0, 84);
+        Com_Memset((unsigned int *)&physPreset, 0, sizeof(physPreset));
         physPreset.mass = GlassShard::GetMass();
         physPreset.friction = 0.5f;
         AxisToQuat(this->axis, quat);
@@ -3896,7 +3896,7 @@ bool __thiscall GlassShard::InitPhysicsObj(bool enableCollisions)
         //gjk_geom_list_t::add_geom(&gjk_geom_list, aabb_gjk_geom);
         gjk_geom_list.add_geom(aabb_gjk_geom);
         PhysObjUserData *obj = Phys_ObjCreate(1, this->origin, quat, vec3_origin, &physPreset, &gjk_geom_list, 1, -1);
-        this->physObjId = (int)obj;
+        this->physObjId = Phys_GetObjectId(obj);
 
         broad_phase_base *bpb = obj->m_bpb;
         aasap_list_remove(bpb);
@@ -4072,7 +4072,7 @@ bool __thiscall GlassShard::LeaveOnEdge(float stickiness)
     if ( stickiness > 0.0 )
     {
         prob = (GlassShard::EdgeRatio() - 0.15000001) * stickiness / (0.34999999 - 0.15000001);
-        return prob > 0.0 && prob > random();
+        return prob > 0.0 && prob > Com_Random01();
     }
     return ret;
 }

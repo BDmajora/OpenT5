@@ -27,11 +27,16 @@
 #include <universal/com_loadutils.h>
 #include <qcommon/ent.h>
 #include <cgame_mp/cg_predict_mp.h>
+#include <database/t4/t4_convert.h>
+#include <database/db_registry.h>
+#include <string_view>
 
-animStringItem_t defineStr[23][16];
+constexpr int legacyMoveCondition = 23;
+constexpr int animConditionCount = legacyMoveCondition + 1;
+animStringItem_t defineStr[animConditionCount][16];
 char defineStrings[10000];
-unsigned int defineBits[23][16];
-int numDefines[23];
+unsigned int defineBits[animConditionCount][16];
+int numDefines[animConditionCount];
 unsigned int defineStringsOffset;
 
 char debugString[16];
@@ -129,7 +134,7 @@ animStringItem_t animMoveTypesStr[28] =
 animStringItem_t animVehicleAnimTypeStr[3] =
 { { "DEFAULT", -1 }, { "TANK", -1 }, { NULL, -1 } };
 
-animStringItem_t animConditionsStr[24] =
+animStringItem_t animConditionsStr[animConditionCount + 1] =
 {
   { "PLAYERANIMTYPE", -1 },
   { "WEAPONCLASS", -1 },
@@ -154,6 +159,7 @@ animStringItem_t animConditionsStr[24] =
   { "VEHICLE_ENTRY_POS", -1 },
   { "EVENT", -1 },
   { "CAC", -1 },
+  { "MOVETYPE", -1 },
   { NULL, -1 }
 };
 
@@ -274,6 +280,151 @@ animStringItem_t animMoveStatusStr[4] =
     { NULL, -1 } 
 };
 
+enum LegacyMoveType
+{
+    LEGACY_MOVE_NONE,
+    LEGACY_MOVE_IDLE,
+    LEGACY_MOVE_IDLE_CROUCH,
+    LEGACY_MOVE_IDLE_PRONE,
+    LEGACY_MOVE_WALK,
+    LEGACY_MOVE_WALK_BACK,
+    LEGACY_MOVE_WALK_CROUCH,
+    LEGACY_MOVE_WALK_CROUCH_BACK,
+    LEGACY_MOVE_WALK_PRONE,
+    LEGACY_MOVE_WALK_PRONE_BACK,
+    LEGACY_MOVE_RUN,
+    LEGACY_MOVE_RUN_BACK,
+    LEGACY_MOVE_RUN_CROUCH,
+    LEGACY_MOVE_RUN_CROUCH_BACK,
+    LEGACY_MOVE_TURN_RIGHT_CROUCH,
+    LEGACY_MOVE_TURN_LEFT_CROUCH,
+    LEGACY_MOVE_FLINCH_FORWARD,
+    LEGACY_MOVE_FLINCH_BACKWARD,
+    LEGACY_MOVE_FLINCH_LEFT,
+    LEGACY_MOVE_FLINCH_RIGHT,
+    LEGACY_MOVE_STUMBLE_FORWARD,
+    LEGACY_MOVE_STUMBLE_BACKWARD,
+    LEGACY_MOVE_STUMBLE_WALK_FORWARD,
+    LEGACY_MOVE_STUMBLE_WALK_BACKWARD,
+    LEGACY_MOVE_STUMBLE_CROUCH_FORWARD,
+    LEGACY_MOVE_STUMBLE_CROUCH_BACKWARD,
+    LEGACY_MOVE_STUMBLE_SPRINT_FORWARD,
+    LEGACY_MOVE_SWIM_BACK,
+    LEGACY_MOVE_COUNT,
+};
+
+static animStringItem_t legacyMoveTypes[LEGACY_MOVE_COUNT + 1] =
+{
+    { "NONE", -1 }, { "IDLE", -1 }, { "IDLECR", -1 }, { "IDLEPRONE", -1 },
+    { "WALK", -1 }, { "WALKBK", -1 }, { "WALKCR", -1 }, { "WALKCRBK", -1 },
+    { "WALKPRONE", -1 }, { "WALKPRONEBK", -1 }, { "RUN", -1 }, { "RUNBK", -1 },
+    { "RUNCR", -1 }, { "RUNCRBK", -1 }, { "TURNRIGHTCR", -1 }, { "TURNLEFTCR", -1 },
+    { "FLINCH_FORWARD", -1 }, { "FLINCH_BACKWARD", -1 }, { "FLINCH_LEFT", -1 }, { "FLINCH_RIGHT", -1 },
+    { "STUMBLE_FORWARD", -1 }, { "STUMBLE_BACKWARD", -1 },
+    { "STUMBLE_WALK_FORWARD", -1 }, { "STUMBLE_WALK_BACKWARD", -1 },
+    { "STUMBLE_CROUCH_FORWARD", -1 }, { "STUMBLE_CROUCH_BACKWARD", -1 },
+    { "STUMBLE_SPRINT_FORWARD", -1 }, { "SWIMBK", -1 }, { nullptr, -1 },
+};
+
+struct LegacyPlayerAnimScripts
+{
+    animScript_t movement[LEGACY_MOVE_COUNT];
+    animScript_t canned[LEGACY_MOVE_COUNT];
+    animScript_t jumpBack;
+};
+
+static LegacyMoveType BG_GetLegacyMoveType(const clientInfo_t &client, scriptAnimMoveTypes_t move = ANIM_MT_UNUSED)
+{
+    const unsigned int status = client.clientConditions[5];
+    const bool backward = client.clientConditions[6] == ANIM_DIRECTION_BACKWARD;
+    const unsigned int stance = client.clientConditions[9];
+    if (move == ANIM_MT_TURNRIGHT && stance == ANIM_STANCE_CROUCH)
+        return LEGACY_MOVE_TURN_RIGHT_CROUCH;
+    if (move == ANIM_MT_TURNLEFT && stance == ANIM_STANCE_CROUCH)
+        return LEGACY_MOVE_TURN_LEFT_CROUCH;
+    if (move == ANIM_MT_SWIM)
+        return backward ? LEGACY_MOVE_SWIM_BACK : LEGACY_MOVE_NONE;
+    if (move == ANIM_MT_STUMBLE_SPRINT)
+        return LEGACY_MOVE_STUMBLE_SPRINT_FORWARD;
+    if (move == ANIM_MT_STUMBLE || move == ANIM_MT_STUMBLE_WALK)
+    {
+        if (stance == ANIM_STANCE_CROUCH)
+            return backward ? LEGACY_MOVE_STUMBLE_CROUCH_BACKWARD : LEGACY_MOVE_STUMBLE_CROUCH_FORWARD;
+        if (move == ANIM_MT_STUMBLE_WALK)
+            return backward ? LEGACY_MOVE_STUMBLE_WALK_BACKWARD : LEGACY_MOVE_STUMBLE_WALK_FORWARD;
+        return backward ? LEGACY_MOVE_STUMBLE_BACKWARD : LEGACY_MOVE_STUMBLE_FORWARD;
+    }
+    if (move != ANIM_MT_UNUSED && move != ANIM_MT_IDLE && move != ANIM_MT_WALK && move != ANIM_MT_RUN)
+        return LEGACY_MOVE_NONE;
+    const bool running = move == ANIM_MT_RUN || (move == ANIM_MT_UNUSED && (status & (1u << ANIM_MOVESTATUS_RUN)));
+    const bool moving = running || move == ANIM_MT_WALK || (move == ANIM_MT_UNUSED && (status & (1u << ANIM_MOVESTATUS_WALK)));
+    if (!moving)
+    {
+        if (stance == ANIM_STANCE_PRONE)
+            return LEGACY_MOVE_IDLE_PRONE;
+        return stance == ANIM_STANCE_CROUCH ? LEGACY_MOVE_IDLE_CROUCH : LEGACY_MOVE_IDLE;
+    }
+    if (stance == ANIM_STANCE_PRONE)
+        return backward ? LEGACY_MOVE_WALK_PRONE_BACK : LEGACY_MOVE_WALK_PRONE;
+    if (stance == ANIM_STANCE_CROUCH)
+    {
+        if (running)
+            return backward ? LEGACY_MOVE_RUN_CROUCH_BACK : LEGACY_MOVE_RUN_CROUCH;
+        return backward ? LEGACY_MOVE_WALK_CROUCH_BACK : LEGACY_MOVE_WALK_CROUCH;
+    }
+    if (running)
+        return backward ? LEGACY_MOVE_RUN_BACK : LEGACY_MOVE_RUN;
+    return backward ? LEGACY_MOVE_WALK_BACK : LEGACY_MOVE_WALK;
+}
+
+static scriptAnimMoveTypes_t BG_NativeMoveForLegacy(int legacy)
+{
+    switch (legacy)
+    {
+    case LEGACY_MOVE_IDLE_CROUCH:
+    case LEGACY_MOVE_IDLE_PRONE:
+        return ANIM_MT_IDLE;
+    case LEGACY_MOVE_WALK_BACK:
+    case LEGACY_MOVE_WALK_CROUCH:
+    case LEGACY_MOVE_WALK_CROUCH_BACK:
+    case LEGACY_MOVE_WALK_PRONE:
+    case LEGACY_MOVE_WALK_PRONE_BACK:
+        return ANIM_MT_WALK;
+    case LEGACY_MOVE_RUN_BACK:
+    case LEGACY_MOVE_RUN_CROUCH:
+    case LEGACY_MOVE_RUN_CROUCH_BACK:
+        return ANIM_MT_RUN;
+    case LEGACY_MOVE_TURN_RIGHT_CROUCH:
+        return ANIM_MT_TURNRIGHT;
+    case LEGACY_MOVE_TURN_LEFT_CROUCH:
+        return ANIM_MT_TURNLEFT;
+    case LEGACY_MOVE_STUMBLE_WALK_FORWARD:
+    case LEGACY_MOVE_STUMBLE_WALK_BACKWARD:
+        return ANIM_MT_STUMBLE_WALK;
+    case LEGACY_MOVE_STUMBLE_FORWARD:
+    case LEGACY_MOVE_STUMBLE_BACKWARD:
+    case LEGACY_MOVE_STUMBLE_CROUCH_FORWARD:
+    case LEGACY_MOVE_STUMBLE_CROUCH_BACKWARD:
+        return ANIM_MT_STUMBLE;
+    case LEGACY_MOVE_STUMBLE_SPRINT_FORWARD:
+        return ANIM_MT_STUMBLE_SPRINT;
+    case LEGACY_MOVE_SWIM_BACK:
+        return ANIM_MT_SWIM;
+    default:
+        return ANIM_MT_UNUSED;
+    }
+}
+
+static int BG_AnimConditionIndex(const char *token)
+{
+    if (T4_ScriptCompatActive() && !I_stricmp(token, "strafing"))
+        return 6;
+    const int index = BG_IndexForString(token, animConditionsStr, 0);
+    if (index == legacyMoveCondition && !T4_ScriptCompatActive())
+        BG_AnimParseError("BG_IndexForString: unknown token '%s'", token);
+    return index;
+}
+
 animStringItem_t animDirectionStr[6] =
 {
   { "NONE", -1 },
@@ -359,7 +510,7 @@ void(__cdecl * clientConditionUpdateFunc[23])(const entityState_s *, const clien
   BG_NULLSUB2
 };
 
-animConditionTable_t animConditionsTable[23] =
+animConditionTable_t animConditionsTable[animConditionCount] =
 {
   { ANIM_CONDTYPE_BITFLAGS, weaponStrings, 0, 0 },
   { ANIM_CONDTYPE_BITFLAGS, animWeaponClassStr, 0, 0 },
@@ -383,7 +534,8 @@ animConditionTable_t animConditionsTable[23] =
   { ANIM_CONDTYPE_VALUE, NULL, 1, 7 },
   { ANIM_CONDTYPE_VALUE, animVehicleEntryPosStr, 0, 0 },
   { ANIM_CONDTYPE_STRINGHASH, NULL, 0, 0 },
-  { ANIM_CONDTYPE_ENABLED, NULL, 0, 0 }
+  { ANIM_CONDTYPE_ENABLED, NULL, 0, 0 },
+  { ANIM_CONDTYPE_BITFLAGS, legacyMoveTypes, 0, 0 }
 };
 
 
@@ -1493,6 +1645,12 @@ int __cdecl BG_AnimScriptAnimation(pmove_t *pm, aistateEnum_t state, scriptAnimM
     BG_AnimUpdatePlayerStateConditions(pm);
     if (ps->pm_type >= 9)
         return -1;
+    if (auto *legacy = bgs->animData->legacyPlayerAnims)
+    {
+        const auto variant = BG_GetLegacyMoveType(bgs->clientinfo[ps->clientNum], movetype);
+        if (variant != LEGACY_MOVE_NONE && legacy->movement[variant].numItems)
+            scriptItem = BG_FirstValidItem(ps->clientNum, &legacy->movement[variant]);
+    }
     while (!scriptItem && state >= AISTATE_COMBAT)
     {
         script = &bgs->animData->animScriptData.scriptAnims[state][movetype];
@@ -1683,6 +1841,14 @@ int __cdecl BG_EvaluateConditions(clientInfo_t *ci, animScriptItem_t *scriptItem
                     break;
             }
         }
+        if (cond->index == legacyMoveCondition)
+        {
+            if (!(cond->value & (1u << BG_GetLegacyMoveType(*ci))))
+                return 0;
+            ++i;
+            ++cond;
+            continue;
+        }
         type = animConditionsTable[cond->index].type;
         if ( type )
         {
@@ -1836,10 +2002,25 @@ animScriptCommand_t *__cdecl BG_AnimScriptEventGetCommand(playerState_s *ps, scr
         return 0;
     if (G_IsServerGameSystem(ps->clientNum))
         Com_Printf(19, "event: %s\n", animEventTypesStr[event].string);
-    script = &bgs->animData->animScriptData.scriptEvents[event];
-    if (!script->numItems)
-        return 0;
-    scriptItem = BG_FirstValidItem(ps->clientNum, script);
+    scriptItem = nullptr;
+    if (auto *legacy = bgs->animData->legacyPlayerAnims)
+    {
+        const auto &conditions = bgs->clientinfo[ps->clientNum].clientConditions;
+        if (event == ANIM_ET_JUMP && conditions[6] == ANIM_DIRECTION_BACKWARD && legacy->jumpBack.numItems)
+            scriptItem = BG_FirstValidItem(ps->clientNum, &legacy->jumpBack);
+        else if (event == ANIM_ET_FLINCH && conditions[7] >= 1 && conditions[7] <= 4)
+        {
+            auto &flinch = legacy->movement[LEGACY_MOVE_FLINCH_FORWARD + conditions[7] - 1];
+            if (flinch.numItems)
+                scriptItem = BG_FirstValidItem(ps->clientNum, &flinch);
+        }
+    }
+    if (!scriptItem)
+    {
+        script = &bgs->animData->animScriptData.scriptEvents[event];
+        if (script->numItems)
+            scriptItem = BG_FirstValidItem(ps->clientNum, script);
+    }
     if (!scriptItem)
         return 0;
     if (scriptItem->numCommands)
@@ -3484,6 +3665,18 @@ void __cdecl BG_AnimParseAnimScript(
     input = Com_LoadRawTextFile(globalFilename);
     if ( !input )
         Com_Error(ERR_DROP, "Couldn't load player animation script %s", globalFilename);
+    LegacyPlayerAnimScripts *legacy = nullptr;
+    if (bgs && scriptData == &bgs->animData->animScriptData)
+    {
+        const auto *source = DB_FindXAssetEntry(ASSET_TYPE_RAWFILE, globalFilename);
+        if (source && T4_IsZone(source->entry.zoneIndex))
+        {
+            legacy = reinterpret_cast<LegacyPlayerAnimScripts *>(
+                Hunk_Alloc(sizeof(LegacyPlayerAnimScripts), "WaW player animation scripts", 10));
+            memset(legacy, 0, sizeof(*legacy));
+        }
+        bgs->animData->legacyPlayerAnims = legacy;
+    }
     g_pLoadAnims = pLoadAnims;
     g_piNumLoadAnims = piNumAnims;
     parseMode = PARSEMODE_DEFINES;
@@ -3661,12 +3854,14 @@ void __cdecl BG_AnimParseAnimScript(
                             token = (const char *)Com_ParseOnLine(&text_p);
                             if ( !token || !*token )
                                 BG_AnimParseError("BG_AnimParseAnimScript: expected condition type string");
-                            defineType = BG_IndexForString(token, animConditionsStr, 0);
+                            defineType = BG_AnimConditionIndex(token);
                             if ( animConditionsTable[defineType].type )
                                 BG_AnimParseError("BG_AnimParseAnimScript: can not make a define of type '%s'", token);
                             token = (const char *)Com_ParseOnLine(&text_p);
                             if ( !token || !*token )
                                 BG_AnimParseError("BG_AnimParseAnimScript: expected condition define string");
+                            if (numDefines[defineType] >= ARRAY_COUNT(defineStr[defineType]) - 1)
+                                BG_AnimParseError("BG_AnimParseAnimScript: too many defines for '%s'", animConditionsStr[defineType].string);
                             v5 = BG_CopyStringIntoBuffer(token, defineStrings, 0x2710u, &defineStringsOffset);
                             defineStr[defineType][numDefines[defineType]].string = v5;
                             v6 = BG_StringHashValue(defineStr[defineType][numDefines[defineType]].string);
@@ -3694,17 +3889,29 @@ void __cdecl BG_AnimParseAnimScript(
                                 {
                                     if ( indentLevel == 1 && indexes[1] < 0 )
                                     {
-                                        v10 = BG_IndexForString(token, animMoveTypesStr, 0);
+                                        v10 = BG_IndexForString(token, animMoveTypesStr, 1);
+                                        if (v10 < 0 && legacy)
+                                        {
+                                            const int variant = BG_IndexForString(token, legacyMoveTypes, 0);
+                                            currentScript = parseMode == PARSEMODE_ANIMATION ? &legacy->movement[variant] : &legacy->canned[variant];
+                                            parseMovetype = parseMode == PARSEMODE_ANIMATION ? BG_NativeMoveForLegacy(variant) : ANIM_MT_UNUSED;
+                                            v10 = parseMovetype;
+                                        }
+                                        else
+                                        {
+                                            if (v10 < 0)
+                                                BG_AnimParseError("BG_IndexForString: unknown token '%s'", token);
+                                            if (parseMode == PARSEMODE_ANIMATION)
+                                            {
+                                                currentScript = &scriptData->scriptAnims[indexes[0]][v10];
+                                                parseMovetype = (scriptAnimMoveTypes_t)v10;
+                                            }
+                                            else
+                                            {
+                                                currentScript = &scriptData->scriptCannedAnims[indexes[0]][v10];
+                                            }
+                                        }
                                         indexes[indentLevel] = v10;
-                                        if ( parseMode == PARSEMODE_ANIMATION )
-                                        {
-                                            currentScript = &scriptData->scriptAnims[indexes[0]][indexes[1]];
-                                            parseMovetype = (scriptAnimMoveTypes_t)indexes[1];
-                                        }
-                                        else if ( parseMode == PARSEMODE_CANNED_ANIMATIONS )
-                                        {
-                                            currentScript = &scriptData->scriptCannedAnims[indexes[0]][indexes[1]];
-                                        }
                                         memset((unsigned __int8 *)currentScript, 0, sizeof(animScript_t));
                                     }
                                     else
@@ -3896,10 +4103,20 @@ LABEL_181:
                                 {
                                     if ( I_stricmp(token, "#END_FOR_ALL_VEHICLES") )
                                     {
-                                        v13 = BG_IndexForString(token, animEventTypesStr, 0);
+                                        if (legacy && !I_stricmp(token, "jumpbk"))
+                                        {
+                                            v13 = ANIM_ET_JUMP;
+                                            currentScript = &legacy->jumpBack;
+                                        }
+                                        else
+                                        {
+                                            v13 = legacy && !I_stricmp(token, "pain")
+                                                ? ANIM_ET_FLINCH
+                                                : BG_IndexForString(token, animEventTypesStr, 0);
+                                            currentScript = &scriptData->scriptEvents[v13];
+                                        }
                                         indexes[indentLevel] = v13;
-                                        currentScript = &scriptData->scriptEvents[indexes[indentLevel]];
-                                        parseEvent = indexes[indentLevel];
+                                        parseEvent = v13;
                                     }
                                     else if ( BG_StringForIndex(++parseVehicleNameIndex, animVehicleNameStr, 1) )
                                     {
@@ -4019,6 +4236,27 @@ char *__cdecl BG_CopyStringIntoBuffer(const char *string, char *buffer, unsigned
     return pch;
 }
 
+static bool BG_IsLegacyPlayerAnimType(const char *name)
+{
+    const auto *legacy = DB_FindXAssetEntry(ASSET_TYPE_RAWFILE, "t4compat/playeranimtypes.txt");
+    if (!legacy || !legacy->entry.zoneIndex)
+        return false;
+    std::string_view names(legacy->entry.asset.header.rawfile->buffer);
+    const size_t length = strlen(name);
+    constexpr std::string_view whitespace = " \r\n\t";
+    while (true)
+    {
+        const size_t start = names.find_first_not_of(whitespace);
+        if (start == std::string_view::npos)
+            return false;
+        names.remove_prefix(start);
+        const auto token = names.substr(0, names.find_first_of(whitespace));
+        if (token.size() == length && !I_strnicmp(token.data(), name, length))
+            return true;
+        names.remove_prefix(token.size());
+    }
+}
+
 void __cdecl BG_ParseConditionBits(
                 const char **text_pp,
                 animStringItem_t *stringTable,
@@ -4086,8 +4324,13 @@ LABEL_31:
                             if ( indexFound < 0 )
                             {
                                 tempBits = 0;
-                                indexFound = BG_IndexForString(currentString, stringTable, 0);
-                                Com_BitSetAssert(&tempBits, indexFound, 0xFFFFFFF);
+                                indexFound = BG_IndexForString(currentString, stringTable, 1);
+                                if (indexFound >= 32)
+                                    BG_AnimParseError("BG_ParseConditionBits: too many values for '%s'", animConditionsStr[condIndex].string);
+                                if (indexFound >= 0 && indexFound < 32)
+                                    tempBits = 1u << indexFound;
+                                else if ((condIndex != 0 && condIndex != 2) || !BG_IsLegacyPlayerAnimType(currentString))
+                                    BG_AnimParseError("BG_IndexForString: unknown token '%s'", currentString);
                             }
                             else
                             {
@@ -4166,7 +4409,7 @@ int __cdecl BG_ParseConditions(const char **text_pp, animScriptItem_t *scriptIte
             break;
         if ( !I_stricmp(token, "default") )
             return 1;
-        conditionIndex = BG_IndexForString(token, animConditionsStr, 0);
+        conditionIndex = BG_AnimConditionIndex(token);
         switch ( animConditionsTable[conditionIndex].type )
         {
             case ANIM_CONDTYPE_BITFLAGS:
@@ -4210,6 +4453,8 @@ int __cdecl BG_ParseConditions(const char **text_pp, animScriptItem_t *scriptIte
             default:
                 break;
         }
+        if (scriptItem->numConditions >= ARRAY_COUNT(scriptItem->conditions))
+            BG_AnimParseError("BG_ParseConditions: too many conditions");
         scriptItem->conditions[scriptItem->numConditions].index = conditionIndex;
         scriptItem->conditions[scriptItem->numConditions++].value = conditionValue;
     }

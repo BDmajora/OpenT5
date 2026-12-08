@@ -65,6 +65,7 @@ void __cdecl R_UI3DStack_Pop(GfxUI3DStack *stack);
 int __cdecl R_UI3DStack_Top(GfxUI3DStack *stack);
 ScreenPlacement *__cdecl R_UI3D_ScrPlaceFromTextureWindow(unsigned int windowIndex);
 void __cdecl R_UI3D_SetBlurRadius(float blurRadius);
+bool __cdecl R_UI3D_IsDisplaySized();
 void __cdecl R_UI3D_CheckRenderTarget();
 void __cdecl R_UI3D_OnetimeInit(
                 unsigned __int16 width,

@@ -159,7 +159,7 @@ struct FxMarkMeshData // sizeof=0x18
     float normal[3];
     unsigned __int16 modelIndex;
     unsigned __int8 modelTypeAndSurf;
-    unsigned __int8 pad0;
+    unsigned __int8 reflectionProbeIndex;
 };
 
 struct GfxCmdHeader // sizeof=0x4
@@ -215,7 +215,7 @@ struct __declspec(align(4)) GfxDrawSurfListInfo // sizeof=0x50
     // padding byte
     // padding byte
 };
-static_assert(alignof(GfxDrawSurfListInfo) >= 8);
+LAYOUT32_ASSERT(alignof(GfxDrawSurfListInfo) >= 8);
 
 struct PointLightPartition // sizeof=0x1C0
 {                                       // XREF: GfxViewInfo/r
@@ -252,7 +252,7 @@ struct GfxViewRenderControl // sizeof=0x38
     unsigned int renderingMode;
     unsigned int additionalPostFX;
 };
-static_assert(sizeof(GfxViewRenderControl) == 0x38);
+LAYOUT32_ASSERT(sizeof(GfxViewRenderControl) == 0x38);
 
 struct GfxUI3DBackend // sizeof=0xE0
 {                                       // XREF: GfxViewInfo/r
@@ -556,7 +556,7 @@ struct __declspec(align(16)) GfxSpotShadow // sizeof=0x1D0
     // padding byte
 };
 
-const struct __declspec(align(32)) GfxBackEndData // sizeof=0x186300
+struct __declspec(align(32)) GfxBackEndData // sizeof=0x186300
 {                                       // XREF: .data:s_backEndData/r
                                         // GfxBackEndDataArray/r
     unsigned __int8 surfsBuffer[262144];
@@ -564,7 +564,7 @@ const struct __declspec(align(32)) GfxBackEndData // sizeof=0x186300
     unsigned int primDrawSurfsBuf[65536];
     GfxViewParms viewParms[4];
     unsigned __int8 primaryLightTechType[16][2][2][256];
-    float codeMeshArgs[256][4];
+    alignas(16) float codeMeshArgs[256][4]; // the effects fill it through float4 pointers
     GfxParticleCloud clouds[256];
     GfxDrawSurf drawSurfs[32768];
     GfxMeshData *codeMeshPtr;
@@ -639,7 +639,6 @@ const struct __declspec(align(32)) GfxBackEndData // sizeof=0x186300
     FxMarkMeshData markMeshes[1536];
     volatile unsigned int *dynamicBufferCurrentFrame;
     struct GfxVertexBufferState *skinnedCacheVb;
-    IDirect3DQuery9 *endFence;
     unsigned __int8 *tempSkinBuf;
     //volatile int tempSkinPos;
     volatile unsigned int tempSkinPos;
@@ -821,7 +820,7 @@ void __cdecl R_ClearClientCmdList2D();
 void __cdecl R_BeginSharedCmdList();
 void __cdecl R_BeginCompositingCmdList();
 void __cdecl R_AddCmdEndOfList();
-GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, int bytes);
+GfxCmdHeader *__cdecl R_GetCommandBuffer(GfxRenderCommand renderCmd, size_t requestedBytes);
 void R_ToggleSmpFrame();
 void R_FreeTempSkinBuffer();
 unsigned int __cdecl R_GetFrameCount();
@@ -1189,7 +1188,6 @@ void __cdecl R_AddCmdPCCopyImageGenMIP(void (__cdecl *callback)(void *), GfxImag
 void __cdecl R_BeginFrame();
 void R_UpdateFrontEndDvarOptions();
 bool __cdecl R_LightTweaksModified();
-bool __cdecl R_GpuSyncModified();
 void R_SetTestLods();
 bool __cdecl R_AreAnyImageOverridesActive();
 void R_SetOutdoorFeatherConst();

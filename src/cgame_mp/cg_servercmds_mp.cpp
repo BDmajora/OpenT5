@@ -44,6 +44,8 @@
 #include <live/live_stats.h>
 #include <live/live_storage_win.h>
 #include <cgame/cg_hudelem.h>
+#include <database/t4/t4_convert.h>
+#include <cmath>
 #include <stringed/stringed_hooks.h>
 #include <cgame/cg_drawtools.h>
 #include <bgame/bg_misc.h>
@@ -1268,8 +1270,8 @@ void __cdecl CG_ConfigStringModified(int localClientNum)
                                 }
                                 else
                                 {
-                                    *((unsigned int *)cgs + num - 1403) = (unsigned int)FX_Register(str);
-                                    if ( !*((unsigned int *)cgs + num - 1403)
+                                    cgs->fxs[num - 2080] = FX_Register(str); // CS_EFFECT_NAMES
+                                    if ( !cgs->fxs[num - 2080]
                                         && !Assert_MyHandler(
                                                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_servercmds_mp.cpp",
                                                     879,
@@ -1283,7 +1285,7 @@ void __cdecl CG_ConfigStringModified(int localClientNum)
                             }
                             else
                             {
-                                *((unsigned int *)cgs + num - 1403) = (unsigned int)R_RegisterModel(str);
+                                cgs->gameModels[num - 1568] = R_RegisterModel(str); // CS_MODELS
                             }
                             break;
                     }
@@ -1557,6 +1559,33 @@ void __cdecl LocalSoundStop(int localClientNum)
 void __cdecl CG_SetClientDvarFromServer(cg_s *cgameGlob, const char *dvarname, char *value)
 {
     unsigned int v3; // eax
+
+    if (T4_ScriptCompatActive())
+    {
+        // Legacy client commands may name server settings such as sv_cheats.
+        // Changes to those settings belong to the server.
+        constexpr unsigned int systemInfoFlag = 1u << 3;
+        const auto *dvar = Dvar_FindVar(dvarname);
+        if (dvar && (dvar->flags & systemInfoFlag))
+            return;
+
+        // WaW scripts set scalar contrast and desaturation. The renderer
+        // grades shadows, midtones and highlights separately.
+        const bool contrast = !I_stricmp(dvarname, "r_filmTweakContrast");
+        const bool desaturation = !I_stricmp(dvarname, "r_filmTweakDesaturation");
+        float amount;
+        char extra;
+        if ((contrast || desaturation) && sscanf(value, "%f %c", &amount, &extra) == 1 && std::isfinite(amount))
+        {
+            if (desaturation)
+            {
+                amount = 1.0f - amount;
+                dvarname = "r_filmTweakSaturation";
+            }
+            Dvar_SetVec3ByName(dvarname, amount, amount, amount);
+            return;
+        }
+    }
 
     if ( I_stricmp(dvarname, "cg_objectiveText") )
     {

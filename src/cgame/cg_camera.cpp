@@ -690,6 +690,103 @@ CameraMode __cdecl CG_UpdateCameraMode(int localClientNum)
     return newMode;
 }
 
+// zombies: the top-down camera (player_topDownCamMode 1-4), Dead Ops Arcade's arcade view. SP BlackOps.exe 0x00413b50,
+// read from the retail executable (KB had the mode selection, CAM_TOP_DOWN, but nothing placed the camera, so the
+// view stayed first person). Angles: player_topDownCamAngles (mode 1 follows the player's yaw). Mode 3 frames every
+// active player (client entities 0-3) together with player_topDownCamCenterPos: the middle of their bounds, pushed 1.4x
+// away from the centre for a single player, backed off along the view by the offset (z: distance, x: right, y: up),
+// zoomed out as the players spread (y spread 200..1800, doubled on a 4:3 screen; x spread 50..600, which also pulls the
+// camera's y back towards the centre) and eased towards the new spot at 5x the frame time unless a camera tween is
+// running or the camera jumped over 1000 units. Mode 4 (scene shots) is the centre plus the offset; modes 1 and 2 the
+// player's origin plus the offset.
+void __cdecl CG_CalcTopDownViewValues(int localClientNum)
+{
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    const int mode = player_topDownCamMode->current.integer;
+    const float *camAngles = player_topDownCamAngles->current.vector;
+    const float *offset = player_topDownCamOffset->current.vector;
+    const float *center = player_topDownCamCenterPos->current.vector;
+
+    cgameGlob->refdefViewAngles[0] = camAngles[0];
+    cgameGlob->refdefViewAngles[1] = mode == 1 ? cgameGlob->predictedPlayerState.viewangles[1] : camAngles[1];
+    cgameGlob->refdefViewAngles[2] = mode == 1 ? 0.0f : camAngles[2];
+    AnglesToAxis(cgameGlob->refdefViewAngles, cgameGlob->refdef.viewaxis);
+    const float (*axis)[3] = cgameGlob->refdef.viewaxis;
+
+    if ( mode != 3 )
+    {
+        const float *base = mode == 4 ? center : cgameGlob->predictedPlayerState.origin;
+        cgameGlob->refdef.vieworg[0] = base[0] + offset[0];
+        cgameGlob->refdef.vieworg[1] = base[1] + offset[1];
+        cgameGlob->refdef.vieworg[2] = base[2] + offset[2];
+        return;
+    }
+
+    float mins[3], maxs[3];
+    ClearBounds(mins, maxs);
+    int playerCount = 0;
+    for ( int entnum = 0; entnum < 4; ++entnum )
+    {
+        const centity_s *cent = CG_GetEntity(localClientNum, entnum);
+        if ( !cent->nextValid )
+            continue;
+        AddPointToBounds(cent->pose.origin, mins, maxs);
+        ++playerCount;
+    }
+    const float spreadX = maxs[0] - mins[0];
+    const float spreadY = maxs[1] - mins[1];
+    AddPointToBounds(center, mins, maxs);
+    float mid[3] = { (mins[0] + maxs[0]) * 0.5f, (mins[1] + maxs[1]) * 0.5f, (mins[2] + maxs[2]) * 0.5f };
+    if ( playerCount <= 1 )
+        for ( int i = 0; i < 3; ++i )
+            mid[i] = (mid[i] - center[i]) * 1.4f + center[i];
+
+    float org[3];
+    for ( int i = 0; i < 3; ++i )
+        org[i] = mid[i] - axis[0][i] * offset[2] + axis[1][i] * offset[0] + axis[2][i] * offset[1];
+
+    float zoomY = 0.0f;
+    if ( fabsf(spreadY) > 200.0f )
+    {
+        zoomY = (fabsf(spreadY) - 200.0f) / (1800.0f - 200.0f);
+        const float aspect = cgameGlob->refdef.height ? (float)cgameGlob->refdef.width / (float)cgameGlob->refdef.height : 0.0f;
+        if ( fabsf(aspect - 4.0f / 3.0f) < 0.01f )
+            zoomY *= 2.0f;
+    }
+    float zoomX = 0.0f;
+    if ( fabsf(spreadX) > 50.0f )
+    {
+        zoomX = (fabsf(spreadX) - 50.0f) / (600.0f - 50.0f);
+        const float toCenter = zoomX < 0.0f ? 0.0f : (zoomX > 1.0f ? 1.0f : zoomX);
+        org[1] = (center[1] - org[1]) * toCenter + org[1];
+    }
+    const float zoom = zoomY >= zoomX ? zoomY : zoomX;
+    float zoomDistance = 350.0f;
+    if ( playerCount > 1 )
+    {
+        const float minimum = zoom > 1.0f ? zoom * 200.0f : 200.0f;
+        for ( int i = 0; i < 3; ++i )
+            org[i] -= axis[0][i] * minimum;
+        zoomDistance = 350.0f - 200.0f;
+    }
+    for ( int i = 0; i < 3; ++i )
+        org[i] -= axis[0][i] * zoomDistance * zoom;
+
+    const float *last = cgameGlob->cameraData.lastViewOrg;
+    const float delta[3] = { org[0] - last[0], org[1] - last[1], org[2] - last[2] };
+    const bool tweening = cgameGlob->cameraData.tweenDuration
+        > (float)(cgameGlob->time - cgameGlob->cameraData.tweenStartTime) * 0.001f;
+    if ( delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2] < 1000000.0f && !tweening )
+    {
+        const float ease = (float)cgameGlob->frametime * 0.001f * 5.0f;
+        for ( int i = 0; i < 3; ++i )
+            org[i] = last[i] + delta[i] * ease;
+    }
+    cgameGlob->refdef.vieworg[0] = org[0];
+    cgameGlob->refdef.vieworg[1] = org[1];
+    cgameGlob->refdef.vieworg[2] = org[2];
+}
+
 CameraMode __cdecl CG_UpdateExtraCamMode(int localClientNum)
 {
     CameraMode newMode; // [esp+0h] [ebp-4h]
@@ -931,7 +1028,7 @@ double __cdecl CG_GetViewFov(int localClientNum)
         vehicle = CG_GetEntity(localClientNum, cgameGlob->predictedPlayerState.viewlocked_entNum);
         if ( vehicle )
         {
-            if ( ((*((unsigned int *)vehicle + 201) >> 1) & 1) != 0 )
+            if ( ((vehicle->flagBits >> 1) & 1) != 0 )
             {
                 info = CG_GetVehicleInfo(vehicle->nextState.vehicleState.vehicleInfoIndex);
                 if ( info->cameraFOV <= cg_fovMin->current.value )
@@ -1309,7 +1406,7 @@ void __cdecl CG_OffsetVehicleGunner(int localClientNum, cg_s *cgameGlob)
                 if (!Demo_IsPaused()
                     && !Demo_IsCompleted()
                     && !Demo_GetClipPausedState()
-                    && cl_paused->current.value == 0.0
+                    && cl_paused->current.value == 0.0 // audit:dvar-ok int bits: zero exactly when the int is zero
                     && vehicle->vehicle
                     && vehicle->vehicle->lastGunnerFire[gunnerIndex] > cgameGlob->time - 100)
                 {
@@ -1679,7 +1776,7 @@ void __cdecl CG_CalcVehicleViewValues(int localClientNum)
             memset(offsetVec, 0, sizeof(offsetVec));
             if ( weapDef && weapon && ((ps->otherFlags & 2) == 0 || cgameGlob->renderingThirdPerson != TP_FOR_MODEL) )
                 BG_CalcVehicleTurretWeaponPosOffset(ps->fWeaponPosFrac, weapDef, offsetVec);
-            if ( cg_thirdPerson->current.enabled && (ps->otherFlags & 2) == 0 )
+            if ( cg_thirdPerson->current.integer && (ps->otherFlags & 2) == 0 )
             {
                 if ( offsetVec[0] > -300.0 )
                     offsetVec[0] = -300.0f;
@@ -1687,7 +1784,7 @@ void __cdecl CG_CalcVehicleViewValues(int localClientNum)
                 if (cg_thirdPersonRange->current.value > -offsetVec[0])
                 {
                     //LODWORD(offsetVec[0]) = cg_thirdPersonRange->current.integer ^ _mask__NegFloat_;
-                    offsetVec[0] = -cg_thirdPersonRange->current.integer;
+                    offsetVec[0] = -cg_thirdPersonRange->current.value; // was -current.integer (float bits as a number)
                 }
             }
             if ( info->thirdPersonCameraSpringDistance > 0.0
@@ -2149,7 +2246,7 @@ void __cdecl CG_Calc3rdPersonVehicleViewValues(int localClientNum)
     ps = &cgameGlob->predictedPlayerState;
     vehicle = CG_GetEntity(localClientNum, cgameGlob->predictedPlayerState.viewlocked_entNum);
     info = CG_GetVehicleInfo(vehicle->nextState.vehicleState.vehicleInfoIndex);
-    if ( ((*((unsigned int *)vehicle + 201) >> 1) & 1) != 0 && (vehicle->nitrousVeh || ps->vehicleType == 6) )
+    if ( ((vehicle->flagBits >> 1) & 1) != 0 && (vehicle->nitrousVeh || ps->vehicleType == 6) )
     {
         if ( cgameGlob->vehicleInitView )
         {

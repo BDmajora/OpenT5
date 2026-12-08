@@ -64,14 +64,12 @@ const char *s_warnFormat[49] =
 
 
 
-void R_WarnOncePerFrame(GfxWarningType warnType, ...)
+void R_WarnOncePerFrame(int warnType, ...)
 {
     char message[1028]; // [esp+0h] [ebp-410h] BYREF
     float frameRate; // [esp+408h] [ebp-8h]
-    char *vargs; // [esp+40Ch] [ebp-4h]
-    va_list va; // [esp+41Ch] [ebp+Ch] BYREF
-
-    va_start(va, warnType);
+    if ( warnType < 0 || warnType >= R_WARN_COUNT )
+        return;
     if ( !r_warningRepeatDelay
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_warn.cpp", 163, 0, "%s", "r_warningRepeatDelay") )
     {
@@ -81,9 +79,10 @@ void R_WarnOncePerFrame(GfxWarningType warnType, ...)
     if ( s_warnCount[warnType] < rg.frontEndFrameCount )
     {
         s_warnCount[warnType] = rg.frontEndFrameCount + (int)(float)(frameRate * r_warningRepeatDelay->current.value);
-        va_copy(vargs, va);
-        _vsnprintf(message, 0x400u, s_warnFormat[warnType], va);
-        vargs = 0;
+        va_list args;
+        va_start(args, warnType);
+        vsnprintf(message, sizeof(message), s_warnFormat[warnType], args);
+        va_end(args);
         Com_PrintWarning(8, "%s", message);
     }
 }

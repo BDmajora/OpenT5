@@ -1246,7 +1246,7 @@ TaskRecord *__cdecl LiveStorage_ReadStatsBackup(int controllerIndex)
                                                                                                                                     1);
     fileInfo->statsBackupFileInfo.bufferSize = 40172;
     fileInfo->statsBackupFileInfo.fileOperationSucessFunction = (void (__cdecl *)(const int, void *))LiveStorage_StatsBackupReadSuccessful;
-    fileInfo->statsBackupFileInfo.fileNotFoundFunction = (taskCompleteResults (__cdecl *)(const int, void *))LiveStorage_StatsBackupFileNotFound;
+    fileInfo->statsBackupFileInfo.fileNotFoundFunction = LiveStorage_StatsBackupFileNotFound;
     fileInfo->statsBackupFileInfo.fileTask.m_optional = 1;
     nestedTask = LiveStorage_ReadDWFile(controllerIndex, &fileInfo->statsBackupFileInfo);
     return LiveStorage_SetupNestedTask(task_LiveReadStatsBackup, controllerIndex, nestedTask, fileInfo);
@@ -1281,11 +1281,12 @@ void __cdecl LiveStorage_StatsBackupReadSuccessful(int controllerIndex)
     }
 }
 
-int __cdecl LiveStorage_StatsBackupFileNotFound(int controllerIndex, const char **data)
+taskCompleteResults __cdecl LiveStorage_StatsBackupFileNotFound(const int controllerIndex, void *userData)
 {
+    dwFileOperationInfo *data = static_cast<dwFileOperationInfo *>(userData);
     if ( !data && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 1052, 0, "%s", "data") )
         __debugbreak();
-    if ( !*((_BYTE *)data + 242)
+    if ( !data->isUserFile
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp",
                     1055,
@@ -1295,19 +1296,19 @@ int __cdecl LiveStorage_StatsBackupFileNotFound(int controllerIndex, const char 
     {
         __debugbreak();
     }
-    if ( *((_BYTE *)data + 242) )
+    if ( data->isUserFile )
     {
-        data[56] = 0;
-        data[57] = 0;
-        data[58] = 0;
-        Com_Printf(16, "No %s file found, creating a new one\n", *data);
+        data->retryInfo.lastAttemptTime = 0;
+        data->retryInfo.lastAttemptInterval = 0;
+        data->retryInfo.retryCount = 0;
+        Com_Printf(16, "No %s file found, creating a new one\n", data->fileTask.m_filename);
         LiveStorage_WriteBackupStats(controllerIndex);
-        return 1;
+        return TASK_COMPLETE;
     }
     else
     {
-        Com_Printf(16, "%s is not a user file - cannot create new file\n", *data);
-        return 2;
+        Com_Printf(16, "%s is not a user file - cannot create new file\n", data->fileTask.m_filename);
+        return TASK_ERROR;
     }
 }
 
@@ -1577,7 +1578,7 @@ TaskRecord *__cdecl LiveStorage_ReadPlayerStats(int controllerIndex, bool valida
     fileInfo = &controllerNetworkData[controllerIndex].fileOps->getPlayerStatsFileInfo;
     fileInfo->fileTask.m_filename = (char*)"mpstatsCompressed";
     fileInfo->fileOperationSucessFunction = (void (__cdecl *)(const int, void *))LiveStorage_ReadPlayerStatsSuccessful;
-    fileInfo->fileNotFoundFunction = (taskCompleteResults (__cdecl *)(const int, void *))LiveStorage_PlayerStatsFileNotFound;
+    fileInfo->fileNotFoundFunction = LiveStorage_PlayerStatsFileNotFound;
     return LiveStorage_ReadCommonStats(
                      controllerIndex,
                      silent,
@@ -1586,8 +1587,9 @@ TaskRecord *__cdecl LiveStorage_ReadPlayerStats(int controllerIndex, bool valida
                      fileInfo);
 }
 
-int __cdecl LiveStorage_PlayerStatsFileNotFound(int controllerIndex, const char **data)
+taskCompleteResults __cdecl LiveStorage_PlayerStatsFileNotFound(const int controllerIndex, void *userData)
 {
+    dwFileOperationInfo *data = static_cast<dwFileOperationInfo *>(userData);
     if ( !data && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 1072, 0, "%s", "data") )
         __debugbreak();
     LiveStorage_SetStatsFetched(controllerIndex, STATS_LOCATION_FORCE_NORMAL, 1);
@@ -1595,7 +1597,7 @@ int __cdecl LiveStorage_PlayerStatsFileNotFound(int controllerIndex, const char 
     LiveStorage_SetStatsDDLValidated(controllerIndex, STATS_LOCATION_FORCE_NORMAL, 0);
     UI_CloseMenu(0, "popup_gettingdata");
     UI_CloseMenu(0, "popup_connectingtodw");
-    if ( !*((_BYTE *)data + 242)
+    if ( !data->isUserFile
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp",
                     1086,
@@ -1605,20 +1607,20 @@ int __cdecl LiveStorage_PlayerStatsFileNotFound(int controllerIndex, const char 
     {
         __debugbreak();
     }
-    if ( *((_BYTE *)data + 242) )
+    if ( data->isUserFile )
     {
-        data[56] = 0;
-        data[57] = 0;
-        data[58] = 0;
-        Com_Printf(16, "No %s file found, creating a new one\n", *data);
+        data->retryInfo.lastAttemptTime = 0;
+        data->retryInfo.lastAttemptInterval = 0;
+        data->retryInfo.retryCount = 0;
+        Com_Printf(16, "No %s file found, creating a new one\n", data->fileTask.m_filename);
         LiveStats_ResetStats(0, 0);
         CL_CACValidateRequest_f();
-        return 1;
+        return TASK_COMPLETE;
     }
     else
     {
-        Com_Printf(16, "%s is not a user file - cannot create new file\n", *data);
-        return 2;
+        Com_Printf(16, "%s is not a user file - cannot create new file\n", data->fileTask.m_filename);
+        return TASK_ERROR;
     }
 }
 
@@ -1747,7 +1749,7 @@ TaskRecord *__cdecl LiveStorage_ReadBasicTrainingStats(int controllerIndex, bool
     fileInfo = &controllerNetworkData[controllerIndex].fileOps->getBasicTrainingStatsFileInfo;
     fileInfo->fileTask.m_filename = (char*)"mpstatsBasicTraining";
     fileInfo->fileOperationSucessFunction = (void (__cdecl *)(const int, void *))LiveStorage_ReadBasicTrainingStatsSuccessful;
-    fileInfo->fileNotFoundFunction = (taskCompleteResults (__cdecl *)(const int, void *))LiveStorage_BasicTrainingStatsFileNotFound;
+    fileInfo->fileNotFoundFunction = LiveStorage_BasicTrainingStatsFileNotFound;
     return LiveStorage_ReadCommonStats(
                      controllerIndex,
                      silent,
@@ -1756,8 +1758,9 @@ TaskRecord *__cdecl LiveStorage_ReadBasicTrainingStats(int controllerIndex, bool
                      fileInfo);
 }
 
-int __cdecl LiveStorage_BasicTrainingStatsFileNotFound(int controllerIndex, const char **data)
+taskCompleteResults __cdecl LiveStorage_BasicTrainingStatsFileNotFound(const int controllerIndex, void *userData)
 {
+    dwFileOperationInfo *data = static_cast<dwFileOperationInfo *>(userData);
     if ( !data && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 1109, 0, "%s", "data") )
         __debugbreak();
     LiveStorage_SetStatsFetched(controllerIndex, STATS_LOCATION_BASICTRAINING, 1);
@@ -1765,7 +1768,7 @@ int __cdecl LiveStorage_BasicTrainingStatsFileNotFound(int controllerIndex, cons
     LiveStorage_SetStatsDDLValidated(controllerIndex, STATS_LOCATION_BASICTRAINING, 0);
     UI_CloseMenu(0, "popup_gettingdata");
     UI_CloseMenu(0, "popup_connectingtodw");
-    if ( !*((_BYTE *)data + 242)
+    if ( !data->isUserFile
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp",
                     1122,
@@ -1775,19 +1778,19 @@ int __cdecl LiveStorage_BasicTrainingStatsFileNotFound(int controllerIndex, cons
     {
         __debugbreak();
     }
-    if ( *((_BYTE *)data + 242) )
+    if ( data->isUserFile )
     {
-        data[56] = 0;
-        data[57] = 0;
-        data[58] = 0;
-        Com_Printf(16, "No %s file found, creating a new one\n", *data);
+        data->retryInfo.lastAttemptTime = 0;
+        data->retryInfo.lastAttemptInterval = 0;
+        data->retryInfo.retryCount = 0;
+        Com_Printf(16, "No %s file found, creating a new one\n", data->fileTask.m_filename);
         LiveStats_ResetBasicTrainingStats(controllerIndex);
-        return 1;
+        return TASK_COMPLETE;
     }
     else
     {
-        Com_Printf(16, "%s is not a user file - cannot create new file\n", *data);
-        return 2;
+        Com_Printf(16, "%s is not a user file - cannot create new file\n", data->fileTask.m_filename);
+        return TASK_ERROR;
     }
 }
 
@@ -2393,7 +2396,7 @@ void __cdecl LiveStorage_FileShare_LoadBlockSuccessAction(dwFileShareDescriptors
                 fsTask->descriptors,
                 *fsTask->descriptorCount,
                 0x838u,
-                (int (__cdecl *)(const void *, const void *))LiveStorage_FileShareSortComparator_MostRecent);
+                LiveStorage_FileShareSortComparator_MostRecent);
         else
             qsort(
                 fsTask->descriptors,
@@ -2409,13 +2412,15 @@ void __cdecl LiveStorage_FileShare_LoadBlockSuccessAction(dwFileShareDescriptors
         fsTask->successCallback();
 }
 
-int __cdecl LiveStorage_FileShareSortComparator_MostRecent(unsigned int *arg0, unsigned int *arg1)
+int __cdecl LiveStorage_FileShareSortComparator_MostRecent(const void *a, const void *b)
 {
+    const bdFileMetaData *arg0 = static_cast<const bdFileMetaData *>(a);
+    const bdFileMetaData *arg1 = static_cast<const bdFileMetaData *>(b);
     if ( !arg0 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 2644, 0, "%s", "arg0") )
         __debugbreak();
     if ( !arg1 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 2645, 0, "%s", "arg1") )
         __debugbreak();
-    return arg1[4] - arg0[4];
+    return arg1->m_createTime - arg0->m_createTime;
 }
 
 int __cdecl LiveStorage_FileShareSortComparator_MostPopular(const bdFileMetaData *arg0, const bdFileMetaData *arg1)
@@ -3763,13 +3768,15 @@ bool __cdecl LiveStorage_FileShare_IsReadingRatings(int controllerIndex)
     return TaskManager2_TaskIsInProgressForController(task_LiveFileShareGetRating, controllerIndex);
 }
 
-int __cdecl LiveStorage_FileShare_VoteRankComparator(unsigned int *arg0, unsigned int *arg1)
+int __cdecl LiveStorage_FileShare_VoteRankComparator(const void *a, const void *b)
 {
+    const bdVoteRankStatsInfo *arg0 = static_cast<const bdVoteRankStatsInfo *>(a);
+    const bdVoteRankStatsInfo *arg1 = static_cast<const bdVoteRankStatsInfo *>(b);
     if ( !arg0 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 3914, 0, "%s", "arg0") )
         __debugbreak();
     if ( !arg1 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\live\\live_storage.cpp", 3915, 0, "%s", "arg1") )
         __debugbreak();
-    return arg1[2] - arg0[2];
+    return (unsigned int)arg1->m_entityID - (unsigned int)arg0->m_entityID;
 }
 
 void __cdecl LiveStorage_FileShare_ReadRatingSuccessAction(dwFileShareGetRatingTask *ratingTask)
@@ -3784,8 +3791,8 @@ void __cdecl LiveStorage_FileShare_ReadRatingSuccessAction(dwFileShareGetRatingT
     qsort(
         ratingTask->outStatsInfo,
         *ratingTask->outNumRatingsReceived,
-        0xC8u,
-        (int (__cdecl *)(const void *, const void *))LiveStorage_FileShare_VoteRankComparator);
+        sizeof(bdVoteRankStatsInfo),
+        LiveStorage_FileShare_VoteRankComparator);
     if ( ratingTask->successCallback )
         ratingTask->successCallback();
 }

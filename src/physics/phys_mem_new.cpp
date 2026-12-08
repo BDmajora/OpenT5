@@ -17,8 +17,7 @@ void __cdecl phys_memory_manager_term()
 
 void phys_slot_pool::init(unsigned int slot_size, unsigned int slot_alignment)
 {
-    this->m_first_free_slot.m_ptr = 0;
-    this->m_first_free_slot.m_tag = 0;
+    this->m_first_free_slot = 0;
     this->m_map_key = phys_slot_pool::encode_size_alignment(slot_size, slot_alignment);
     this->m_total_slot_count = 0;
     this->m_allocated_slot_count = 0;
@@ -40,40 +39,22 @@ void __cdecl transient_allocator_update_largest_size()
     ;
 }
 
-int phys_memory_manager::allocate(unsigned int size, unsigned int alignment)
+char *phys_memory_manager::allocate(unsigned int size, unsigned int alignment)
 {
-    unsigned int v3; // edx
-    unsigned int v4; // eax
-    volatile unsigned __int32 *p_m_buffer_cur; // edi
-    signed __int32 v6; // esi
-    int v7; // edx
-    unsigned int v9; // [esp+Ch] [ebp-8h]
-    //phys_memory_manager *v10; // [esp+10h] [ebp-4h]
-    unsigned int alignmenta; // [esp+20h] [ebp+Ch]
-
-    v3 = alignment - 1;
-    v4 = ~(alignment - 1);
-    //v10 = this;
-    alignmenta = alignment - 1;
-    v9 = v4;
-    p_m_buffer_cur = (volatile unsigned __int32 *)&this->m_buffer_cur;
     // zombies (q1 c11): SP phys_memory_manager::allocate (SP 0x008F6F90) loads m_buffer_cur ONCE per try and
     // CASes the aligned end computed from that same value. KB loaded it twice (aligned start from the first
     // load, CAS comparand from the second), so when another thread allocated in between, the CAS succeeded with
     // a start computed from the stale value: two callers got overlapping memory and the cursor moved back.
+    const uintptr_t mask = ~(uintptr_t)(alignment - 1);
     while ( 1 )
     {
-        v6 = *p_m_buffer_cur;
-        v7 = v4 & (v6 + v3);
-        if ( (char *)(v7 + size) > this->m_buffer_end )
+        char *cur = this->m_buffer_cur;
+        char *start = (char *)(((uintptr_t)cur + alignment - 1) & mask);
+        if ( start + size > this->m_buffer_end )
             return 0;
-        if ( _InterlockedCompareExchange(p_m_buffer_cur, v7 + size, v6) == v6 )
-            break;
-        //this = v10;
-        v3 = alignmenta;
-        v4 = v9;
+        if ( InterlockedCompareExchangePointer(&this->m_buffer_cur, start + size, cur) == cur )
+            return start;
     }
-    return v7;
 }
 
 phys_slot_pool *phys_memory_manager::allocate_slot_pool()
@@ -81,7 +62,7 @@ phys_slot_pool *phys_memory_manager::allocate_slot_pool()
     minspec_mutex *p_m_slot_pool_allocate_mutex; // ebx
     int m_list_preallocated_slot_pools_count; // eax
     phys_slot_pool *v4; // edi
-    int v6; // eax
+    char *v6; // eax
     volatile unsigned int Target; // [esp+Ch] [ebp-4h] BYREF
 
     p_m_slot_pool_allocate_mutex = &this->m_slot_pool_allocate_mutex;
@@ -93,7 +74,7 @@ phys_slot_pool *phys_memory_manager::allocate_slot_pool()
     if ( m_list_preallocated_slot_pools_count >= 28 )
     {
         //v6 = phys_memory_manager::allocate(this, 0x18u, 8u);
-        v6 = this->allocate(24, 8);
+        v6 = this->allocate(sizeof(phys_slot_pool), 8);
         ++this->m_list_slot_pool_count;
         v4 = (phys_slot_pool *)v6;
     }
@@ -121,6 +102,14 @@ phys_slot_pool *__thiscall phys_memory_manager::get_slot_pool(
 
     if ( slot_alignment < 4 && _tlAssert("source/phys_mem_new.cpp", 204, "slot_alignment >= 4", "") )
         __debugbreak();
+    // Every slot ends with an extra_info (two pointers: 8 bytes in the 32-bit build, 16 here). It must be pointer-aligned
+    // (it is updated with interlocked pointer operations), so slots are at least 8-aligned and sized in multiples of
+    // that. The block size is the caller's size rounded up, plus the trailer: the decompile added a literal 8, which put
+    // the 16-byte trailer over the last 8 bytes of every object stored in the slot.
+    static_assert(sizeof(phys_slot_pool::extra_info) == 2 * sizeof(void *), "the slot trailer is two pointers");
+    if ( slot_alignment < alignof(phys_slot_pool::extra_info) )
+        slot_alignment = alignof(phys_slot_pool::extra_info);
+    slot_size = (slot_size + slot_alignment - 1) & ~(slot_alignment - 1);
     if ( slot_size % slot_alignment
         && _tlAssert("source/phys_mem_new.cpp", 205, "slot_size % slot_alignment == 0", "") )
     {
@@ -135,9 +124,8 @@ phys_slot_pool *__thiscall phys_memory_manager::get_slot_pool(
     {
         __debugbreak();
     }
-    slot_sizea = slot_size + 8;
-    //v5 = phys_slot_pool::encode_size_alignment(slot_size + 8, slot_alignment);
-    v5 = phys_slot_pool::encode_size_alignment(slot_size + 8, slot_alignment);
+    slot_sizea = slot_size + sizeof(phys_slot_pool::extra_info);
+    v5 = phys_slot_pool::encode_size_alignment(slot_sizea, slot_alignment);
     p_m_slot_pool_map_mutex = &this->m_slot_pool_map_mutex;
     //minspec_read_write_mutex::ReadLock(&this->m_slot_pool_map_mutex);
     this->m_slot_pool_map_mutex.ReadLock();
@@ -163,8 +151,7 @@ phys_slot_pool *__thiscall phys_memory_manager::get_slot_pool(
         {
             //i = phys_memory_manager::allocate_slot_pool(this);
             i = this->allocate_slot_pool();
-            i->m_first_free_slot.m_ptr = 0;
-            i->m_first_free_slot.m_tag = 0;
+            i->m_first_free_slot = 0;
             i->m_map_key = phys_slot_pool::encode_size_alignment(slot_sizea, slot_alignment);
             i->m_total_slot_count = 0;
             i->m_allocated_slot_count = 0;
@@ -257,7 +244,7 @@ phys_memory_manager::phys_memory_manager(char *memory_buffer, int memory_buffer_
 
 void __cdecl phys_memory_manager_init(void *const memory_buffer, int memory_buffer_size)
 {
-    unsigned int v2; // ecx
+    uintptr_t v2; // ecx
 
     if ( g_phys_memory_buffer
         && _tlAssert("source/phys_mem_new.cpp", 237, "g_phys_memory_buffer == NULL", "") )
@@ -274,13 +261,13 @@ void __cdecl phys_memory_manager_init(void *const memory_buffer, int memory_buff
     {
         __debugbreak();
     }
-    v2 = ((unsigned int)memory_buffer + 7) & 0xFFFFFFF8;
+    v2 = ((uintptr_t)memory_buffer + 7) & ~(uintptr_t)0x7;
     g_phys_memory_buffer = memory_buffer;
     g_phys_memory_buffer_size = memory_buffer_size;
     g_phys_memory_manager = (phys_memory_manager *)v2;
     if (v2)
     {
-        new ((void*)v2) phys_memory_manager((char*)(v2 + sizeof(phys_memory_manager)), (int)(((unsigned int)memory_buffer + memory_buffer_size) - v2 - sizeof(phys_memory_manager)));
+        new ((void*)v2) phys_memory_manager((char*)(v2 + sizeof(phys_memory_manager)), (int)(((uintptr_t)memory_buffer + memory_buffer_size) - v2 - sizeof(phys_memory_manager)));
         //phys_memory_manager::phys_memory_manager(
         //    (phys_memory_manager *)v2,
         //    (char *)(v2 + 976),
@@ -296,7 +283,7 @@ void phys_slot_pool::extra_info_init(char *slot)
     {
         ei = (phys_slot_pool::extra_info *)&slot[(unsigned __int16)this->m_map_key - sizeof(phys_slot_pool::extra_info)];
         ei->m_slot_pool_owner = this;
-        ei->m_allocation_owner = (void *)0xFEDCBA98;
+        ei->m_allocation_owner = (void *)(uintptr_t)0xFEDCBA98u; // debug poison
 
         _InterlockedExchangeAdd(&this->m_total_slot_count, 1u);
         _InterlockedExchangeAdd(&this->m_allocated_slot_count, 1u);
@@ -372,16 +359,13 @@ void __thiscall phys_slot_pool::extra_info_allocate(char *slot)
         __debugbreak();
     }
 
-    if ((phys_slot_pool *)_InterlockedCompareExchange(
-        (volatile unsigned __int32 *)&ei->m_allocation_owner,
-        0xFEDCBA98,
-        (signed __int32)this) != this
+    if ((phys_slot_pool *)InterlockedCompareExchangePointer(&ei->m_allocation_owner, (void *)(uintptr_t)0xFEDCBA98, (void *)this) != this
         && _tlAssert("source/phys_mem_new.cpp", 312, "retv", "internal error."))
     {
         __debugbreak();
     }
 
-    _InterlockedExchangeAdd((volatile long *)&this->m_allocated_slot_count, 1u);
+    _InterlockedExchangeAdd(&this->m_allocated_slot_count, 1u);
     if (this->m_allocated_slot_count > this->m_total_slot_count
         && _tlAssert(
             "source/phys_mem_new.cpp",
@@ -464,10 +448,7 @@ void __thiscall phys_slot_pool::extra_info_free(unsigned __int8 *slot)
         __debugbreak();
     }
 
-    if ((phys_slot_pool *)_InterlockedCompareExchange(
-        (volatile unsigned __int32 *)&ei->m_allocation_owner,
-        (signed __int32)this,
-        0xFEDCBA98) != (phys_slot_pool *)0xFEDCBA98
+    if ((phys_slot_pool *)InterlockedCompareExchangePointer(&ei->m_allocation_owner, (void *)this, (void *)(uintptr_t)0xFEDCBA98) != (phys_slot_pool *)(uintptr_t)0xFEDCBA98
         && _tlAssert(
             "source/phys_mem_new.cpp",
             332,
@@ -477,7 +458,7 @@ void __thiscall phys_slot_pool::extra_info_free(unsigned __int8 *slot)
         __debugbreak();
     }
 
-    _InterlockedExchangeAdd((volatile long *)&this->m_allocated_slot_count, (unsigned long)-1);
+    _InterlockedExchangeAdd(&this->m_allocated_slot_count, 0xFFFFFFFFu);
 
     if (this->m_allocated_slot_count > this->m_total_slot_count
         && _tlAssert(
@@ -537,7 +518,7 @@ void __thiscall phys_slot_pool::validate_slot(char *slot)
     {
         __debugbreak();
     }
-    if ((unsigned int)ei->m_allocation_owner != 0xFEDCBA98
+    if ((uintptr_t)ei->m_allocation_owner != 0xFEDCBA98
         && _tlAssert(
             "source/phys_mem_new.cpp",
             347,
@@ -598,9 +579,10 @@ void phys_slot_pool::free_slot(unsigned __int8 *slot)
 
     while (1)
     {
-        cur = *(volatile signed __int64 *)&this->m_first_free_slot;
-        *(unsigned int *)slot = LODWORD(cur); // link slot->next = current head
-        next = __SPAIR64__(HIDWORD(cur) + 1, (unsigned int)slot);
+        cur = this->m_first_free_slot;
+        const unsigned int head = (unsigned int)cur;
+        memcpy(slot, &head, sizeof(head)); // link slot->next = current head
+        next = __SPAIR64__(HIDWORD(cur) + 1, slot_offset((const char *)slot));
         if (_InterlockedCompareExchange64(
             (volatile signed __int64 *)&this->m_first_free_slot,
             next,
@@ -609,6 +591,19 @@ void phys_slot_pool::free_slot(unsigned __int8 *slot)
         // CAS failed, retry
     }
 #endif
+}
+
+unsigned int phys_slot_pool::slot_offset(const char *slot)
+{
+    const ptrdiff_t offset = slot - (const char *)g_phys_memory_buffer;
+    if ((offset <= 0 || offset > 0xFFFFFFFFll) && _tlAssert("source/phys_mem_new.cpp", 0, "slot in physics memory", ""))
+        __debugbreak();
+    return (unsigned int)offset;
+}
+
+char *phys_slot_pool::slot_from_offset(unsigned int offset)
+{
+    return offset ? (char *)g_phys_memory_buffer + offset : 0;
 }
 
 char * phys_slot_pool::allocate_slot()
@@ -655,12 +650,14 @@ char * phys_slot_pool::allocate_slot()
 
     while (1)
     {
-        cur = *(volatile signed __int64 *)&this->m_first_free_slot;
-        v3 = (char *)LODWORD(cur);
+        cur = this->m_first_free_slot;
+        v3 = slot_from_offset((unsigned int)cur);
         if (!v3)
             break; // free list empty, fall through to fresh alloc
 
-        next = __SPAIR64__(HIDWORD(cur) + 1, *(unsigned int *)v3);
+        unsigned int nextOffset;
+        memcpy(&nextOffset, v3, sizeof(nextOffset));
+        next = __SPAIR64__(HIDWORD(cur) + 1, nextOffset);
         if (_InterlockedCompareExchange64(
             (volatile signed __int64 *)&this->m_first_free_slot,
             next,

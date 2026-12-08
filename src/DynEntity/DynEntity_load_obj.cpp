@@ -156,7 +156,7 @@ void __cdecl DynEnt_LoadEntities()
     void *base; // [esp+110h] [ebp-319E0h]
     int entCount; // [esp+114h] [ebp-319DCh] BYREF
     DynEntityConstraintCreateParams constraintParams; // [esp+118h] [ebp-319D8h] BYREF
-    char *v58; // [esp+31790h] [ebp-360h]
+    DynEntityDef *v58; // the definition being classified (the decompile addressed it by the 32-bit byte offsets 32, 40 and 72)
     unsigned int num; // [esp+31794h] [ebp-35Ch]
     char s0[64]; // [esp+31798h] [ebp-358h] BYREF
     DynEntityCreateParams dest; // [esp+317D8h] [ebp-318h] BYREF
@@ -199,11 +199,11 @@ void __cdecl DynEnt_LoadEntities()
     if ( entCount >= 4096 )
         Com_Error(ERR_DROP, "Found [%d] Dyn Entities, Max is [%d]\n", entCount, 4095);
     entCount += 256;
-    base = Hunk_Alloc(84 * entCount, "DynEnt_LoadDefs", 10);
+    base = Hunk_Alloc(sizeof(DynEntityDef) * entCount, "DynEnt_LoadDefs", 10); // retail: 84 bytes a definition, the 32-bit sizeof
     num = 0;
     if ( cm.num_constraints )
     {
-        cm.constraints = (PhysConstraint *)DynEnt_Alloc(cm.num_constraints, 168);
+        cm.constraints = (PhysConstraint *)DynEnt_Alloc(cm.num_constraints, sizeof(PhysConstraint));
         DynEnt_GetEntityConstraintParams(&constraintParams, cm.constraints, cm.num_constraints);
     }
     data_p = Com_EntityString(0);
@@ -478,18 +478,18 @@ void __cdecl DynEnt_LoadEntities()
                 ++num;
         }
     }
-    qsort(base, num, 0x54u, (int (__cdecl *)(const void *, const void *))DynEnt_CompareEntities);
+    qsort(base, num, sizeof(DynEntityDef), DynEnt_CompareEntities);
     for ( i = 0; i < (int)num; ++i )
     {
-        v58 = (char *)base + 84 * i;
-        if ( *((unsigned int *)v58 + 8) )
+        v58 = (DynEntityDef *)base + i;
+        if ( v58->xModel )
         {
             drawType = DYNENT_DRAW_MODEL;
-            *((unsigned int *)v58 + 18) |= 0x200u;
+            v58->flags |= 0x200;
         }
         else
         {
-            if ( !*((_WORD *)v58 + 20)
+            if ( !v58->brushModel
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
                             1252,
@@ -500,17 +500,17 @@ void __cdecl DynEnt_LoadEntities()
                 __debugbreak();
             }
             drawType = DYNENT_DRAW_BRUSH;
-            *((unsigned int *)v58 + 18) |= 0x400u;
+            v58->flags |= 0x400;
         }
         if ( !cm.dynEntPoseList[drawType - 2] )
-            cm.dynEntPoseList[drawType - 2] = (DynEntityPose *)v58;
+            cm.dynEntPoseList[drawType - 2] = (DynEntityPose *)v58; // as retail did: the list starts at the first definition
         collType = (DynEntityCollType)drawType;
         ++cm.dynEntCount[drawType];
         collType = (DynEntityCollType)(drawType + 2);
         ++cm.dynEntCount[drawType + 2];
     }
     if ( !cm.dynEntDefList[0] )
-        cm.dynEntDefList[0] = (DynEntityDef *)((char *)base + 84 * num);
+        cm.dynEntDefList[0] = (DynEntityDef *)base + num;
     if ( cm.dynEntCount[1] + cm.dynEntCount[0] != num
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
@@ -587,21 +587,21 @@ void __cdecl DynEnt_LoadEntities()
         Com_Error(ERR_DROP, "Max ropes count exceeded! %d.\n", 300);
         cm.max_ropes = 300;
     }
-    cm.ropes = (rope_t *)Hunk_Alloc(3188 * cm.max_ropes, "ropes", 10);
+    cm.ropes = (rope_t *)Hunk_Alloc(sizeof(rope_t) * cm.max_ropes, "ropes", 10);
     for ( drawType = DYNENT_DRAW_MODEL; (unsigned int)drawType < DYNENT_DRAW_COUNT; ++drawType )
     {
         collType = (DynEntityCollType)drawType;
         if ( cm.dynEntCount[drawType] )
         {
-            cm.dynEntPoseList[drawType] = (DynEntityPose *)DynEnt_Alloc(cm.dynEntCount[collType], 32);
-            cm.dynEntClientList[drawType] = (DynEntityClient *)DynEnt_Alloc(cm.dynEntCount[collType], 20);
-            cm.dynEntCollList[collType] = (DynEntityColl *)DynEnt_Alloc(cm.dynEntCount[collType], 32);
+            cm.dynEntPoseList[drawType] = (DynEntityPose *)DynEnt_Alloc(cm.dynEntCount[collType], sizeof(DynEntityPose));
+            cm.dynEntClientList[drawType] = (DynEntityClient *)DynEnt_Alloc(cm.dynEntCount[collType], sizeof(DynEntityClient));
+            cm.dynEntCollList[collType] = (DynEntityColl *)DynEnt_Alloc(cm.dynEntCount[collType], sizeof(DynEntityColl));
         }
         collType = (DynEntityCollType)(drawType + 2);
         if ( cm.dynEntCount[drawType + 2] )
         {
-            cm.dynEntServerList[drawType] = (DynEntityServer *)DynEnt_Alloc(cm.dynEntCount[collType], 8);
-            cm.dynEntCollList[collType] = (DynEntityColl *)DynEnt_Alloc(cm.dynEntCount[collType], 32);
+            cm.dynEntServerList[drawType] = (DynEntityServer *)DynEnt_Alloc(cm.dynEntCount[collType], sizeof(DynEntityServer));
+            cm.dynEntCollList[collType] = (DynEntityColl *)DynEnt_Alloc(cm.dynEntCount[collType], sizeof(DynEntityColl));
         }
     }
 }
@@ -1359,7 +1359,7 @@ char __cdecl DynEnt_Create(
     {
         __debugbreak();
     }
-    Com_Memset((unsigned int *)dynEntDef, 0, 84);
+    Com_Memset((unsigned int *)dynEntDef, 0, sizeof(*dynEntDef));
     if ( params->typeName[0] )
     {
         dynEntDef->type = (DynEntityType)DynEnt_GetType(params->typeName);
@@ -1620,7 +1620,7 @@ PhysPreset *__cdecl DynEnt_AutoCreatePhysPreset(const DynEntityDef *dynEntDef, c
                 return physPreset;
         }
     }
-    physPreset = (PhysPreset *)Hunk_Alloc(0x54u, "DynEnt_AllocPhysPreset", 22);
+    physPreset = (PhysPreset *)Hunk_Alloc(sizeof(PhysPreset), "DynEnt_AllocPhysPreset", 22);
     memset((unsigned __int8 *)physPreset, 0, sizeof(PhysPreset));
     if ( dynEntDef->xModel )
     {
@@ -1662,8 +1662,10 @@ void __cdecl DynEnt_Strcpy(char **memberString, const char *keyValue)
     *memberString = buf;
 }
 
-int __cdecl DynEnt_CompareEntities(unsigned int *arg0, unsigned int *arg1)
+int __cdecl DynEnt_CompareEntities(const void *a, const void *b)
 {
+    const DynEntityDef *arg0 = static_cast<const DynEntityDef *>(a);
+    const DynEntityDef *arg1 = static_cast<const DynEntityDef *>(b);
     int hasModel0; // [esp+8h] [ebp-14h]
     int value1; // [esp+10h] [ebp-Ch]
     int hasModel1; // [esp+14h] [ebp-8h]
@@ -1679,39 +1681,39 @@ int __cdecl DynEnt_CompareEntities(unsigned int *arg0, unsigned int *arg1)
     {
         __debugbreak();
     }
-    if ( *arg0 >= 3u
+    if ( arg0->type >= 3u
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
                     934,
                     0,
                     "dynEntDef0->type doesn't index DYNENT_TYPE_COUNT\n\t%i not in [0, %i)",
-                    *arg0,
+                    arg0->type,
                     3) )
     {
         __debugbreak();
     }
-    if ( *arg1 >= 3u
+    if ( arg1->type >= 3u
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
                     935,
                     0,
                     "dynEntDef1->type doesn't index DYNENT_TYPE_COUNT\n\t%i not in [0, %i)",
-                    *arg1,
+                    arg1->type,
                     3) )
     {
         __debugbreak();
     }
-    hasModel0 = arg0[8] != 0;
-    hasModel1 = arg1[8] != 0;
+    hasModel0 = arg0->xModel != 0;
+    hasModel1 = arg1->xModel != 0;
     if ( hasModel0 != hasModel1 )
         return hasModel0 - hasModel1;
-    value0 = dynEntProps[*arg0].clientOnly;
-    value1 = dynEntProps[*arg1].clientOnly;
+    value0 = dynEntProps[arg0->type].clientOnly;
+    value1 = dynEntProps[arg1->type].clientOnly;
     if ( value0 != value1 )
         return value0 - value1;
-    if ( arg0[8] )
+    if ( arg0->xModel )
     {
-        if ( !arg1[8]
+        if ( !arg1->xModel
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
                         954,
@@ -1721,11 +1723,11 @@ int __cdecl DynEnt_CompareEntities(unsigned int *arg0, unsigned int *arg1)
         {
             __debugbreak();
         }
-        return arg0[8] < arg1[8] ? -1 : 1;
+        return arg0->xModel < arg1->xModel ? -1 : 1;
     }
     else
     {
-        if ( arg1[8]
+        if ( arg1->xModel
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\DynEntity\\DynEntity_load_obj.cpp",
                         959,

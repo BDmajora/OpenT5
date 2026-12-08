@@ -1,59 +1,34 @@
 #pragma once
 
-#pragma once
-
 #include "bdLinkedList.h"
 
-/*
-===============================================================================
-  bdQueue<T>
-===============================================================================
-
-  Binary notes:
-  - sizeof(bdQueue<T>) == 0x0C
-  - Contains exactly one bdLinkedList<T>
-  - Destructor directly calls bdLinkedList<T>::clear()
-*/
-
+// First in first out queue of counted references to T.
 template <typename T>
 struct bdQueue
 {
-    // +0x00
+    // Node list ordered from front to back.
     bdLinkedList<T> m_list;
 
-    // --------------------------------------------------------
-    // ctor / dtor
-    // --------------------------------------------------------
-
+    // Creates an empty queue.
     inline bdQueue() = default;
 
-    inline ~bdQueue()
-    {
-        // Matches all observed instantiations:
-        //  bdQueue<bdPendingBufferTransfer>
-        //  bdQueue<bdEndpoint>
-        //  bdQueue<bdUnicastConnection::bdControlChunkStore>
-        m_list.clear();
-    }
-
-    // --------------------------------------------------------
-    // convenience passthroughs (optional but typical)
-    // --------------------------------------------------------
-
+    // Returns the number of queued references.
     inline unsigned int size() const
     {
         return m_list.m_size;
     }
 
+    // Returns whether the queue holds no references.
     inline bool empty() const
     {
         return m_list.m_size == 0;
     }
 
+    // Releases every queued reference.
     inline void clear()
     {
         m_list.clear();
     }
 };
 
-static_assert(sizeof(bdQueue<void *>) == 0x0C, "bdQueue size mismatch");
+LAYOUT32_ASSERT(sizeof(bdQueue<void *>) == 0x0C, "bdQueue size mismatch");

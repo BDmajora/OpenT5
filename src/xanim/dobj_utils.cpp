@@ -648,7 +648,7 @@ void __cdecl DObjClearSkel(const DObj *obj)
     {
         __debugbreak();
     }
-    memset((unsigned __int8 *)&obj->skel, 0, 0x3Cu);
+    memset((unsigned __int8 *)&obj->skel.partBits, 0, sizeof(obj->skel.partBits));
 }
 
 int __cdecl DObjSkelAreBonesUpToDate(const DObj *obj, int *partBits)

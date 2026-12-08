@@ -1,3 +1,4 @@
+void UI_FrontEndAnnounceFrame(int localClientNum); // ui/ui_main.cpp
 #include <qcommon/actor_model_state.h>
 #include <cgame_mp/cg_anim_commands.h>
 #include "cl_main_mp.h"
@@ -8,6 +9,7 @@
 #include <ui/ui_shared.h>
 #include <qcommon/com_clients.h>
 #include <win32/win_shared.h>
+#include <win32/win_wndproc.h>
 #include <universal/com_files.h>
 #include <client/cl_main.h>
 #include <qcommon/files.h>
@@ -357,38 +359,28 @@ void __cdecl CL_WriteDemoClientArchive(int demoFile, unsigned __int8 msgType, Cl
 
 void __cdecl CL_WriteDemoFromContinuousStateBuffer(int localClientNum, int continuousStateBufferIndex)
 {
-    ClientArchiveData dst; // [esp+8h] [ebp-1080h] BYREF
-    unsigned __int8 data[4096]; // [esp+38h] [ebp-1050h] BYREF
-    int v4; // [esp+103Ch] [ebp-4Ch]
-    msg_t buf; // [esp+1040h] [ebp-48h] BYREF
-    int v6; // [esp+1070h] [ebp-18h] BYREF
-    clientConnection_t *LocalClientConnection; // [esp+1074h] [ebp-14h]
-    int v8; // [esp+1078h] [ebp-10h]
-    char buffer; // [esp+107Fh] [ebp-9h] BYREF
-    int index; // [esp+1080h] [ebp-8h]
-    unsigned int count; // [esp+1084h] [ebp-4h]
+    ClientArchiveData dst;
+    int archiveCount = 0;
 
-    v8 = 0;
-    LocalClientConnection = CL_GetLocalClientConnection(localClientNum);
-    v4 = (int)&LocalClientConnection->demoContinuousStateBuffer[continuousStateBufferIndex];
-    MSG_Init(&buf, data, 4096);
-    count = 48;
-    index = *(unsigned int *)(v4 + 16);
-    while ( index != *(unsigned int *)(v4 + 20) )
+    clientConnection_t *LocalClientConnection = CL_GetLocalClientConnection(localClientNum);
+    const demoContinuousStateBuffer_t *continuousState = &LocalClientConnection->demoContinuousStateBuffer[continuousStateBufferIndex];
+    const ClientArchiveData *archives = (const ClientArchiveData *)continuousState->archive;
+
+    int index = continuousState->startClientArchiveIndex;
+    while ( index != continuousState->endClientArchiveIndex )
     {
-        //BLOPS_NULLSUB();
-        memcpy((unsigned __int8 *)&dst, (unsigned __int8 *)(*(unsigned int *)(v4 + 12) + count * v8), count);
+        memcpy(&dst, &archives[archiveCount], sizeof(ClientArchiveData));
         CL_WriteDemoClientArchive(LocalClientConnection->demofile, 1u, &dst, index);
         index = (index + 1) % 256;
-        ++v8;
+        ++archiveCount;
     }
-    buffer = 0;
+    char buffer = 0;
     FS_WriteToDemo(&buffer, 1u, LocalClientConnection->demofile);
-    v6 = *(unsigned int *)v4;
-    FS_WriteToDemo((char *)&v6, 4u, LocalClientConnection->demofile);
-    v6 = *(unsigned int *)(v4 + 8);
-    FS_WriteToDemo((char *)&v6, 4u, LocalClientConnection->demofile);
-    FS_WriteToDemo(*(char **)(v4 + 4), *(unsigned int *)(v4 + 8), LocalClientConnection->demofile);
+    int value = continuousState->serverMessageSequence;
+    FS_WriteToDemo((char *)&value, 4u, LocalClientConnection->demofile);
+    value = continuousState->msgLen;
+    FS_WriteToDemo((char *)&value, 4u, LocalClientConnection->demofile);
+    FS_WriteToDemo((char *)continuousState->msgData, continuousState->msgLen, LocalClientConnection->demofile);
 }
 
 void __cdecl CL_StopRecord_f()
@@ -1097,7 +1089,7 @@ void __cdecl CL_ShutdownHunkUsers()
     }
 }
 
-void __cdecl CL_ShutdownAll()
+void __cdecl CL_ShutdownAll(bool destroyWindow)
 {
     int depth; // [esp+0h] [ebp-4h]
 
@@ -1110,7 +1102,7 @@ void __cdecl CL_ShutdownAll()
         R_PushRemoteScreenUpdate(depth);
     if ( cls.rendererStarted )
     {
-        CL_ShutdownRenderer(0);
+        CL_ShutdownRenderer(destroyWindow);
         if ( cls.rendererStarted )
         {
             if ( !Assert_MyHandler(
@@ -1262,12 +1254,12 @@ void __cdecl CL_ResetSkeletonCache(unsigned int localClientNum)
     v1 = &clients[localClientNum];
     if ( !++v1->skelTimeStamp )
         ++v1->skelTimeStamp;
-    v1->skelMemoryStart = (char *)((unsigned int)&v1->skelMemory[15] & 0xFFFFFFF0);
+    v1->skelMemoryStart = (char *)((uintptr_t)&v1->skelMemory[15] & ~(uintptr_t)0xF);
     // mod: bo1_mod_maxactors > 32 poses its skeletons in a 4x larger buffer outside clientActive_t
     extern int g_maxActors;
     extern char g_cl_modSkelMemory[][262144 * 24];
     if (g_maxActors > 32)
-        v1->skelMemoryStart = (char *)((unsigned int)&g_cl_modSkelMemory[localClientNum][15] & 0xFFFFFFF0);
+        v1->skelMemoryStart = (char *)((uintptr_t)&g_cl_modSkelMemory[localClientNum][15] & ~(uintptr_t)0xF);
     v1->skelMemPos = 0;
 }
 
@@ -1636,6 +1628,15 @@ void __cdecl CL_SendPureChecksums(int localClientNum)
 
 void __cdecl CL_Vid_Restart_f()
 {
+#if defined(BO1_POSIX_SDL)
+    // The SP front end runs as a local level and can be reloaded with a different graphics device.
+    const bool frontend = com_sv_running && com_sv_running->current.enabled && Com_IsSPFrontEndRunning();
+    if (R_GraphicsApiChanged() && (Sys_AllowVidRestart() || frontend))
+    {
+        Com_Shutdown("", true);
+        return;
+    }
+#endif
     R_AbortRenderCommands();
     R_SyncRenderThread();
     R_CheckResizeWindow();
@@ -1763,7 +1764,7 @@ void __cdecl CL_DownloadsComplete(int localClientNum)
     else
     {
         Com_SyncThreads();
-        if ( fs_gameDirVar && *(_BYTE *)fs_gameDirVar->current.integer )
+        if ( fs_gameDirVar && *fs_gameDirVar->current.string )
         {
             v1 = va("%s/%s", fs_homepath->current.string, fs_gameDirVar->current.string);
             Sys_Mkdir(v1);
@@ -2692,9 +2693,10 @@ void __cdecl AllocatePerLocalClientMemory(int maxLocalClients, int maxClients, u
     int mem_neededb; // [esp+0h] [ebp-4h]
 
     CL_FreePerLocalClientMemory();
-    mem_needed = (2449480 + CL_PARSE_ENTITIES_EXTRA_BYTES) * maxLocalClients; // mod (L43): + the larger parseEntities ring
+    // Per local client: the client state (with the enlarged parseEntities ring), the connection, and the extras below.
+    mem_needed = (int)((sizeof(clientActive_t) + sizeof(clientConnection_t)) * maxLocalClients);
     if ( (flags & 1) == 0 )
-        mem_needed += (int)SV_AllocateClientMemory_SizeRequired(maxLocalClients, maxClients);
+        mem_needed += SV_AllocateClientMemory_SizeRequired(maxLocalClients, maxClients);
     mem_neededa = mem_needed + CG_AllocateClientMemory_SizeRequired(maxLocalClients);
     mem_neededb = mem_neededa + FX_AllocateClientMemory_SizeRequired(maxLocalClients);
     PMem_BeginAlloc(PerLocalClientMemoryName, 1u, TRACK_CLIENT);
@@ -2709,14 +2711,14 @@ void __cdecl AllocatePerLocalClientMemory(int maxLocalClients, int maxClients, u
                                                         0,
                                                         "PerLocalClient Memory",
                                                         42);
-    clients = (clientActive_t *)Hunk_UserAlloc(perLocalClientMemHunk, (1728768 + CL_PARSE_ENTITIES_EXTRA_BYTES) * maxLocalClients, 4, "clients");
+    clients = (clientActive_t *)Hunk_UserAlloc(perLocalClientMemHunk, (int)(sizeof(clientActive_t) * maxLocalClients), (int)alignof(clientActive_t), "clients");
     clientConnections = (clientConnection_t *)Hunk_UserAlloc(
                                                                                             perLocalClientMemHunk,
-                                                                                            720712 * maxLocalClients,
-                                                                                            4,
+                                                                                            (int)(sizeof(clientConnection_t) * maxLocalClients),
+                                                                                            (int)alignof(clientConnection_t),
                                                                                             "clientConnections");
-    memset((unsigned __int8 *)clients, 0, 1728768 * maxLocalClients);
-    memset((unsigned __int8 *)clientConnections, 0, 720712 * maxLocalClients);
+    memset((unsigned __int8 *)clients, 0, sizeof(clientActive_t) * maxLocalClients);
+    memset((unsigned __int8 *)clientConnections, 0, sizeof(clientConnection_t) * maxLocalClients);
     memset((unsigned __int8 *)&cls.gameState, 0, sizeof(cls.gameState));
     cls.serverId = 0;
     if ( (flags & 1) == 0 )
@@ -2963,7 +2965,7 @@ unsigned __int8 *__cdecl CL_DemoMemoryPoolAllocate(clientConnection_t *clc, int 
     unsigned __int8 *address; // [esp+4h] [ebp-8h]
     unsigned int newSize; // [esp+8h] [ebp-4h]
 
-    if ( (unsigned int)&clc->demoMemoryPool[clc->demoMemoryPoolEnd] % 4
+    if ( (uintptr_t)&clc->demoMemoryPool[clc->demoMemoryPoolEnd] % 4
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\client_mp\\cl_main_mp.cpp",
                     644,
@@ -3224,6 +3226,7 @@ void __cdecl CL_Frame(int localClientNum, int msec)
         if ( DL_InProgress() )
             CL_WWWDownload();
         CL_UpdateInGameState(localClientNum);
+        UI_FrontEndAnnounceFrame(localClientNum); // zombies: the front-end level learns the menus already open
         CL_SetCGameTime(localClientNum);
         CL_CreateCmdsDuringConnection(localClientNum);
         if ( connstate < CA_ACTIVE && connstate >= CA_CONNECTED )
@@ -3393,8 +3396,13 @@ void __cdecl CL_SetupViewport()
         ScrPlace_SetupViewport(&scrPlaceFull, 0, 0, displayWidth, displayHeight);
         for ( localClientNum = 0; localClientNum < 1; ++localClientNum )
             ScrPlace_SetupViewport(&scrPlaceView[localClientNum], 0, 0, displayWidth, displayHeight);
-        scrPlace = R_UI3D_ScrPlaceFromTextureWindow(0);
-        ScrPlace_SetupUI3DForFullscreen(scrPlace, &scrPlaceFull);
+        // Only a display-sized 3D UI target overlays the screen. A level's own target (the front end's TV) keeps its
+        // texture window placement: overriding it here (vid_restart) drew that menu outside the texture.
+        if ( R_UI3D_IsDisplaySized() )
+        {
+            scrPlace = R_UI3D_ScrPlaceFromTextureWindow(0);
+            ScrPlace_SetupUI3DForFullscreen(scrPlace, &scrPlaceFull);
+        }
     }
 }
 
@@ -4829,7 +4837,7 @@ int __cdecl CL_UpdateDirtyPings(int localClientNum, unsigned int source)
     if ( cls.lastServerPinged >= *count )
         cls.lastServerPinged = 0;
     firstPingedIndex = cls.lastServerPinged;
-    if ( cls.lastServerPinged >= (unsigned int)count
+    if ( cls.lastServerPinged >= (uintptr_t)count
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\client_mp\\cl_main_mp.cpp",
                     8050,
@@ -4847,7 +4855,7 @@ int __cdecl CL_UpdateDirtyPings(int localClientNum, unsigned int source)
         slot = cls.lastServerPinged++;
         if ( cls.lastServerPinged >= *count )
             cls.lastServerPinged = 0;
-        if ( slot >= (unsigned int)count
+        if ( slot >= (uintptr_t)count
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\client_mp\\cl_main_mp.cpp",
                         8062,

@@ -12,6 +12,7 @@ const WeaponVariantDef *__cdecl BG_GetWeaponVariantDef(unsigned int weaponIndex)
 const WeaponDef *__cdecl BG_GetWeaponDef(unsigned int weaponIndex);
 unsigned int __cdecl BG_GetWeaponIndex(const WeaponVariantDef *weapVariantDef);
 void __cdecl BG_ShutdownWeaponDefFiles();
+void BG_TrackLegacyRawWeapon(const WeaponVariantDef *weapon);
 void BG_FreeWeaponDefStrings();
 void __cdecl BG_InitDefaultWeaponDef();
 void __cdecl BG_ClearWeaponDef();

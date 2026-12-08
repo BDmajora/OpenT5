@@ -127,15 +127,15 @@ void __cdecl SetupTransformUnitVec(const float4 *mtx, int (*fixedMtx)[3])
 {
     // KB decompilation fix (MP and zombies): fld x; fmul 32768; fistp - round to nearest (no bias here), not truncate
     // (SP 0x0070ba30, 9 fistp).
-    (*fixedMtx)[0] = (int)lrint((double)mtx->v[0] * 32768.0);
-    (*fixedMtx)[1] = (int)lrint((double)mtx->v[1] * 32768.0);
-    (*fixedMtx)[2] = (int)lrint((double)mtx->v[2] * 32768.0);
-    (*fixedMtx)[3] = (int)lrint((double)mtx[1].v[0] * 32768.0);
-    (*fixedMtx)[4] = (int)lrint((double)mtx[1].v[1] * 32768.0);
-    (*fixedMtx)[5] = (int)lrint((double)mtx[1].v[2] * 32768.0);
-    (*fixedMtx)[6] = (int)lrint((double)mtx[2].v[0] * 32768.0);
-    (*fixedMtx)[7] = (int)lrint((double)mtx[2].v[1] * 32768.0);
-    (*fixedMtx)[8] = (int)lrint((double)mtx[2].v[2] * 32768.0);
+    fixedMtx[0][0] = (int)lrint((double)mtx->v[0] * 32768.0);
+    fixedMtx[0][1] = (int)lrint((double)mtx->v[1] * 32768.0);
+    fixedMtx[0][2] = (int)lrint((double)mtx->v[2] * 32768.0);
+    fixedMtx[1][0] = (int)lrint((double)mtx[1].v[0] * 32768.0);
+    fixedMtx[1][1] = (int)lrint((double)mtx[1].v[1] * 32768.0);
+    fixedMtx[1][2] = (int)lrint((double)mtx[1].v[2] * 32768.0);
+    fixedMtx[2][0] = (int)lrint((double)mtx[2].v[0] * 32768.0);
+    fixedMtx[2][1] = (int)lrint((double)mtx[2].v[1] * 32768.0);
+    fixedMtx[2][2] = (int)lrint((double)mtx[2].v[2] * 32768.0);
 }
 
 void __cdecl R_SkinXSurfaceStaticVerts(
@@ -173,17 +173,17 @@ PackedUnitVec __cdecl LocalTransformUnitVec(PackedUnitVec in, const int (*fixedM
 {
     PackedUnitVec out; // [esp+0h] [ebp-10h]
 
-    out.array[0] = ((*fixedMtx)[3] * (in.array[3] + 192) * (in.array[1] - 127)
-                                + (*fixedMtx)[0] * (in.array[3] + 192) * (in.array[0] - 127)
-                                + (*fixedMtx)[6] * (in.array[3] + 192) * (in.array[2] - 127)
+    out.array[0] = (fixedMtx[1][0] * (in.array[3] + 192) * (in.array[1] - 127)
+                                + fixedMtx[0][0] * (in.array[3] + 192) * (in.array[0] - 127)
+                                + fixedMtx[2][0] * (in.array[3] + 192) * (in.array[2] - 127)
                                 + 1069547520) >> 23;
-    out.array[1] = ((*fixedMtx)[4] * (in.array[3] + 192) * (in.array[1] - 127)
-                                + (*fixedMtx)[1] * (in.array[3] + 192) * (in.array[0] - 127)
-                                + (*fixedMtx)[7] * (in.array[3] + 192) * (in.array[2] - 127)
+    out.array[1] = (fixedMtx[1][1] * (in.array[3] + 192) * (in.array[1] - 127)
+                                + fixedMtx[0][1] * (in.array[3] + 192) * (in.array[0] - 127)
+                                + fixedMtx[2][1] * (in.array[3] + 192) * (in.array[2] - 127)
                                 + 1069547520) >> 23;
-    out.array[2] = ((*fixedMtx)[5] * (in.array[3] + 192) * (in.array[1] - 127)
-                                + (*fixedMtx)[2] * (in.array[3] + 192) * (in.array[0] - 127)
-                                + (*fixedMtx)[8] * (in.array[3] + 192) * (in.array[2] - 127)
+    out.array[2] = (fixedMtx[1][2] * (in.array[3] + 192) * (in.array[1] - 127)
+                                + fixedMtx[0][2] * (in.array[3] + 192) * (in.array[0] - 127)
+                                + fixedMtx[2][2] * (in.array[3] + 192) * (in.array[2] - 127)
                                 + 1069547520) >> 23;
     out.array[3] = 64;
     return out;
@@ -392,7 +392,7 @@ unsigned __int16 __cdecl SMC_Allocate(unsigned int smcIndex, unsigned int bitCou
         tree->usedlist.next->prev = &tree->usedlist;
     }
     leafs = s_cache.leafs[treeIndex];
-    index = ((char *)block - (char *)leafs) / 8;
+    index = (static_model_leaf_t *)block - leafs;
     if ( index >= 0x20
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_staticmodelcache.cpp",
@@ -535,7 +535,7 @@ char __cdecl SMC_GetFreeBlockOfSize(unsigned int smcIndex, unsigned int listInde
         tree->usedlist.next->prev = &tree->usedlist;
     }
     leafs = s_cache.leafs[treeIndex];
-    index = ((char *)block - (char *)leafs) / 8;
+    index = (static_model_leaf_t *)block - leafs;
     if ( index >= 0x20
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_staticmodelcache.cpp",
@@ -750,9 +750,8 @@ void *R_AllocStaticModelCache()
     return R_AllocDynamicVertexBuffer(&gfxBuf.smodelCacheVb, 0x800000);
 }
 
-unsigned int SMC_ClearCache()
+void SMC_ClearCache()
 {
-    unsigned int result; // eax
     static_model_leaf_t *v1; // [esp+4h] [ebp-14h]
     unsigned int treeIter; // [esp+8h] [ebp-10h]
     unsigned int treeItera; // [esp+8h] [ebp-10h]
@@ -764,20 +763,17 @@ unsigned int SMC_ClearCache()
     {
         for ( leafIter = 0; leafIter < 0x20; ++leafIter )
             s_cache.leafs[treeIter][leafIter].cachedSurf.smodelIndex = -1;
-        result = treeIter + 1;
     }
     for ( smcIter = 0; smcIter < 4; ++smcIter )
     {
         // Empty usedlist: sentinel head points to itself.
         s_cache.usedlist[smcIter].prev = &s_cache.usedlist[smcIter];
-        result = smcIter;
         s_cache.usedlist[smcIter].next = &s_cache.usedlist[smcIter];
         // Empty per-size-class freelists: each sentinel points to itself.
         for ( listIter = 0; listIter < 6; ++listIter )
         {
             s_cache.freelist[smcIter][listIter].prev = &s_cache.freelist[smcIter][listIter];
             s_cache.freelist[smcIter][listIter].next = &s_cache.freelist[smcIter][listIter];
-            result = listIter + 1;
         }
         // Insert each owned tree's first leaf into freelist[smcIter][0].
         for ( treeItera = 0; treeItera < 0x80; ++treeItera )
@@ -786,11 +782,9 @@ unsigned int SMC_ClearCache()
             v1->freenode.prev = &s_cache.freelist[smcIter][0];
             v1->freenode.next = s_cache.freelist[smcIter][0].next;
             s_cache.freelist[smcIter][0].next = &v1->freenode;
-            result = (unsigned int)v1;
             v1->freenode.next->prev = &v1->freenode;
         }
     }
-    return result;
 }
 
 void __cdecl R_FlushStaticModelCache()
@@ -877,27 +871,12 @@ void __cdecl R_UncacheStaticModel(unsigned int smodelIndex)
 
 void __cdecl R_ShutdownStaticModelCache()
 {
-    IDirect3DVertexBuffer9 *varCopy; // [esp+0h] [ebp-4h]
 
     R_FlushStaticModelCache();
     if ( gfxBuf.smodelCacheVb )
     {
-        do
-        {
-            if ( r_logFile )
-            {
-                if ( r_logFile->current.integer )
-                    RB_LogPrint("gfxBuf.smodelCacheVb->Release()\n");
-            }
-            varCopy = gfxBuf.smodelCacheVb;
-            gfxBuf.smodelCacheVb = 0;
-            R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                (IDirect3DSurface9 *)varCopy,
-                "gfxBuf.smodelCacheVb",
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_staticmodelcache.cpp",
-                1310);
-        }
-        while ( alwaysfails );
+        Gfx_Release(gfxBuf.smodelCacheVb);
+        gfxBuf.smodelCacheVb = nullptr;
     }
 }
 

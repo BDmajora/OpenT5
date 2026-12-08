@@ -1,5 +1,6 @@
 #include "rb_tess.h"
 #include "r_dvars.h"
+#include "r_buffers.h"
 #include "r_debug.h"
 #include "r_shade.h"
 #include "r_state.h"
@@ -535,7 +536,7 @@ unsigned int __cdecl R_TessMarkMeshList(const GfxDrawSurfListArgs *listArgs, Gfx
     float newNormal_4; // [esp+C0h] [ebp-34h]
     float newNormal_8; // [esp+C4h] [ebp-30h]
     MaterialVertexDeclType declType; // [esp+C8h] [ebp-2Ch]
-    const FxMarkMeshData *markMesh; // [esp+CCh] [ebp-28h]
+    const FxMarkMeshData *markMesh = nullptr;
     const FxMarkMeshData *markMesha; // [esp+CCh] [ebp-28h]
     unsigned int markType; // [esp+D0h] [ebp-24h]
     unsigned int markTypea; // [esp+D0h] [ebp-24h]
@@ -672,7 +673,7 @@ unsigned int __cdecl R_TessMarkMeshList(const GfxDrawSurfListArgs *listArgs, Gfx
                 }
                 R_SetLightmap(context, (drawSurf.packed >> 20) & 0x1F);
             }
-            R_SetReflectionProbe(context, (drawSurf.packed >> 25) & 7);
+            R_SetReflectionProbe(context, markMesh->reflectionProbeIndex);
             R_SetupPassPerObjectArgs(context);
             if (prepassContext.state)
                 R_SetupPassPerObjectArgs(prepassContext);
@@ -763,7 +764,8 @@ unsigned int __cdecl R_TessMarkMeshList(const GfxDrawSurfListArgs *listArgs, Gfx
             if (++drawSurfIndex == drawSurfCount)
                 break;
             drawSurf = drawSurfList[drawSurfIndex];
-        } while (__PAIR64__(HIDWORD(drawSurf.packed), *(_DWORD *)&drawSurfSubMask.fields & *(_DWORD *)&drawSurf.fields) == drawSurfSubKey);
+        } while (__PAIR64__(HIDWORD(drawSurf.packed), *(_DWORD *)&drawSurfSubMask.fields & *(_DWORD *)&drawSurf.fields) == drawSurfSubKey
+            && (!markMesh || data->markMeshes[drawSurf.fields.objectId].reflectionProbeIndex == markMesh->reflectionProbeIndex));
     } while (drawSurfIndex != drawSurfCount && (drawSurf.packed & 0xFFFFFFFFF00F0000uLL) == drawSurfKey);
     if (args.triCount)
     {
@@ -851,7 +853,7 @@ unsigned int __cdecl R_TessParticleCloudList(const GfxDrawSurfListArgs *listArgs
         offset += 1024;
     if (context.state->prim.indexBuffer != gfxBuf.particleCloudIndexBuffer)
         R_ChangeIndices(&context.state->prim, gfxBuf.particleCloudIndexBuffer);
-    R_SetStreamSource(&context.state->prim, gfxBuf.particleCloudVertexBuffer, 0, 8u);
+    R_SetStreamSource(&context.state->prim, gfxBuf.particleCloudVertexBuffer, 0, sizeof(GfxParticleCloudVertex));
     if ((const GfxParticleCloud *)commonSource->objectPlacement != cloud)
     {
         commonSource->objectPlacement = &cloud->placement;
@@ -984,8 +986,8 @@ void __cdecl RB_CreateParticleCloud2dAxis(const GfxParticleCloud *cloud, const f
         (*viewAxis)[0] = (-(-1.0f) ) * viewUp[1];
         (*viewAxis)[1] = viewRight_4;
         v6 = viewUp[1];
-        (*viewAxis)[2] = *viewUp;
-        (*viewAxis)[3] = v6;
+        viewAxis[1][0] = *viewUp;
+        viewAxis[1][1] = v6;
         viewAxisLength = Vec2Length((const float *)viewAxis);
         if ( viewAxisLength <= 0.0
             && !Assert_MyHandler(
@@ -998,7 +1000,7 @@ void __cdecl RB_CreateParticleCloud2dAxis(const GfxParticleCloud *cloud, const f
         {
             __debugbreak();
         }
-        v5 = viewAxisLength - Vec2Length(&(*viewAxis)[2]);
+        v5 = viewAxisLength - Vec2Length(&viewAxis[1][0]);
         if ( fabs(v5) >= 0.001
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_tess.cpp",
@@ -1015,8 +1017,8 @@ void __cdecl RB_CreateParticleCloud2dAxis(const GfxParticleCloud *cloud, const f
         if ( cloud->radius[0] > viewAxisLength )
         {
             v3 = cloud->radius[0] / viewAxisLength;
-            (*viewAxis)[2] = v3 * (*viewAxis)[2];
-            (*viewAxis)[3] = v3 * (*viewAxis)[3];
+            viewAxis[1][0] = v3 * viewAxis[1][0];
+            viewAxis[1][1] = v3 * viewAxis[1][1];
         }
     }
     else
@@ -1024,8 +1026,8 @@ void __cdecl RB_CreateParticleCloud2dAxis(const GfxParticleCloud *cloud, const f
         (*viewAxis)[0] = cloud->radius[0];
         (*viewAxis)[1] = 0.0f;
         v7 = cloud->radius[1];
-        (*viewAxis)[2] = 0.0f;
-        (*viewAxis)[3] = v7;
+        viewAxis[1][0] = 0.0f;
+        viewAxis[1][1] = v7;
     }
 }
 
@@ -1048,7 +1050,7 @@ void __cdecl R_DrawXModelSkinnedCached(GfxCmdBufContext context, const GfxModelS
     GfxCmdBufSourceState *ActiveWorldMatrix; // eax
     const GfxBackEndData *data; // [esp+4h] [ebp-18h]
     XSurface *xsurf; // [esp+8h] [ebp-14h]
-    IDirect3DIndexBuffer9 *ib; // [esp+Ch] [ebp-10h]
+    GfxBufferObj *ib; // [esp+Ch] [ebp-10h]
     GfxDrawPrimArgs args; // [esp+10h] [ebp-Ch] BYREF
 
     if ( r_logFile->current.integer )
@@ -1106,7 +1108,7 @@ void __cdecl R_DrawXModelSkinnedCached(GfxCmdBufContext context, const GfxModelS
 void __cdecl R_DrawXModelSkinnedUncached(GfxCmdBufContext context, XSurface *xsurf, GfxPackedVertex *skinnedVert)
 {
     GfxCmdBufSourceState *ActiveWorldMatrix; // eax
-    IDirect3DVertexBuffer9 *vb; // [esp+0h] [ebp-14h]
+    GfxBufferObj *vb; // [esp+0h] [ebp-14h]
     unsigned int vertexOffset; // [esp+4h] [ebp-10h]
     GfxDrawPrimArgs args; // [esp+8h] [ebp-Ch] BYREF
 
@@ -1305,7 +1307,7 @@ unsigned int __cdecl R_TessXModelSkinnedDrawSurfList(
                     break;
                 v4 = 4 * LOWORD(drawSurf.packed);
                 modelSurf = (const GfxModelSkinnedSurface *)&data->surfsBuffer[v4];
-            } while (*(unsigned __int16 *)&data->surfsBuffer[v4 + 14] == baseGfxEntIndex
+            } while (modelSurf->info.gfxEntIndex == baseGfxEntIndex
                 || !R_DrawXModelSurfCheckBreak(
                     modelSurf->info.gfxEntIndex,
                     data,
@@ -1361,7 +1363,7 @@ unsigned int __cdecl R_TessXModelSkinnedDrawSurfList(
                     break;
                 v6 = 4 * LOWORD(drawSurf.packed);
                 modelSurf = (const GfxModelSkinnedSurface *)&data->surfsBuffer[v6];
-            } while (*(unsigned __int16 *)&data->surfsBuffer[v6 + 14] == baseGfxEntIndex
+            } while (modelSurf->info.gfxEntIndex == baseGfxEntIndex
                 || !R_DrawXModelSurfCheckBreak(
                     modelSurf->info.gfxEntIndex,
                     data,
@@ -1753,10 +1755,10 @@ unsigned int __cdecl R_TessXModelWaterList(const GfxDrawSurfListArgs *listArgs, 
 
 void __cdecl R_SetDoubleStreamSource(
                 GfxCmdBufPrimState *primState,
-                IDirect3DVertexBuffer9 *vb0,
+                GfxBufferObj *vb0,
                 unsigned int vertexOffset0,
                 unsigned int vertexStride0,
-                IDirect3DVertexBuffer9 *vb1,
+                GfxBufferObj *vb1,
                 unsigned int vertexOffset1,
                 unsigned int vertexStride1)
 {
@@ -2167,6 +2169,7 @@ unsigned int __cdecl R_TessTrianglesList(const GfxDrawSurfListArgs *listArgs, Gf
     }
     info = listArgs->info;
     baseTechType = info->baseTechType;
+    R_SetTerrainScorchTextures(commonSource, context.state->material);
     R_SetupPassCriticalPixelShaderArgs(context);
     R_SetObjectIdentityPlacement(commonSource);
     R_ChangeDepthHackNearClip(commonSource, 0);
@@ -2186,7 +2189,6 @@ unsigned int __cdecl R_TessTrianglesList(const GfxDrawSurfListArgs *listArgs, Gf
     R_TrackPrims(&context.state->prim, GFX_PRIM_STATS_WORLD);
     if (baseTechType == 10)
     {
-        R_SetTerrainScorchTextures(listArgs->context.source, listArgs->context.state->material);
         R_SetupPassPerObjectArgs(context);
         R_SetupPassPerPrimArgs(context);
         if (prepassContext.state)
@@ -2208,41 +2210,27 @@ unsigned int __cdecl R_TessTrianglesList(const GfxDrawSurfListArgs *listArgs, Gf
 
 void __cdecl R_SetTerrainScorchTextures(GfxCmdBufSourceState *source, const Material *material)
 {
-    GfxImage *whiteImage; // [esp+0h] [ebp-24h]
-    GfxImage *scorchedImage; // [esp+8h] [ebp-1Ch]
-    unsigned int layerSurfType; // [esp+Ch] [ebp-18h]
-    unsigned int layer; // [esp+10h] [ebp-14h]
-    unsigned int layeredSurfTypes; // [esp+20h] [ebp-4h]
-
-    if (g_worldDraw->terrainScorchImages[0])
-        whiteImage = g_worldDraw->terrainScorchImages[0];
-    else
+    GfxImage *whiteImage = g_worldDraw->terrainScorchImages[0];
+    if (!whiteImage)
         whiteImage = rgp.whiteImage;
-    layeredSurfTypes = material->info.layeredSurfaceTypes;
-    for (layer = 0; layer < layeredSurfTypes >> 29; ++layer)
+    const unsigned int layeredSurfTypes = material->info.layeredSurfaceTypes;
+    const unsigned int layerCount = layeredSurfTypes >> 29;
+    constexpr unsigned int firstTexture = TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_0;
+    constexpr unsigned int textureCount = TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_LAST - firstTexture + 1;
+    for (unsigned int layer = 0; layer < textureCount; ++layer)
     {
-        layerSurfType = (layeredSurfTypes >> (6 * layer)) & 0x3F;
-        if (layerSurfType >= 0x1F
-            && !Assert_MyHandler(
-                "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_tess.cpp",
-                2717,
-                0,
-                "layerSurfType doesn't index ARRAY_COUNT(g_worldDraw->terrainScorchImages)\n\t%i not in [0, %i)",
-                layerSurfType,
-                31))
-        {
-            __debugbreak();
-        }
-        scorchedImage = g_worldDraw->terrainScorchImages[layerSurfType];
-        if (!scorchedImage)
-            scorchedImage = whiteImage;
-        R_SetCodeImageTexture(source, layer + 29, scorchedImage);
+        const unsigned int surfType = (layeredSurfTypes >> (6 * layer)) & 0x3F;
+        GfxImage *image = nullptr;
+        if (layer < layerCount && surfType < ARRAY_COUNT(g_worldDraw->terrainScorchImages))
+            image = g_worldDraw->terrainScorchImages[surfType];
+        // A blended WaW technique can sample several layers of the same surface type.
+        R_SetCodeImageTexture(source, firstTexture + layer, image ? image : whiteImage);
     }
 }
 
 unsigned int __cdecl R_TessTrianglesPreTessList(const GfxDrawSurfListArgs *listArgs, GfxCmdBufContext prepassContext)
 {
-    IDirect3DIndexBuffer9 *ib; // [esp+0h] [ebp-28h]
+    GfxBufferObj *ib; // [esp+0h] [ebp-28h]
     GfxDepthRangeType depthRangeType; // [esp+8h] [ebp-20h]
     GfxCmdBufContext context; // [esp+Ch] [ebp-1Ch]
     const GfxDrawSurfListInfo *info; // [esp+14h] [ebp-14h]

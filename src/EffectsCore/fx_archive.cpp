@@ -1,5 +1,6 @@
 #include "fx_archive.h"
 #include "fx_random.h"
+#include "fx_system.h"
 
 FxEffectContainer *__cdecl FX_EffectFromHandle(FxSystem *system, unsigned __int16 handle)
 {
@@ -10,7 +11,10 @@ FxEffectContainer *__cdecl FX_EffectFromHandle(FxSystem *system, unsigned __int1
     {
         __debugbreak();
     }
-    if ( handle >= 0xD000u || handle % 0x34u )
+    // handle = byte offset / HANDLE_SCALE: the limit and the step follow sizeof(FxEffectContainer) (128 bytes in the exe)
+    constexpr unsigned handleStep = sizeof(FxEffectContainer) / FX_EFFECT_HANDLE_SCALE;
+    static_assert(sizeof(FxEffectContainer) % FX_EFFECT_HANDLE_SCALE == 0, "effect containers are a whole number of handle steps");
+    if ( handle >= 1024 * handleStep || handle % handleStep )
     {
         v2 = va("%p %i", system->effects, handle);
         if ( !Assert_MyHandler(
@@ -23,7 +27,7 @@ FxEffectContainer *__cdecl FX_EffectFromHandle(FxSystem *system, unsigned __int1
                         v2) )
             __debugbreak();
     }
-    return (FxEffectContainer *)((char *)system->effects + 4 * handle);
+    return (FxEffectContainer *)((char *)system->effects + FX_EFFECT_HANDLE_SCALE * handle);
 }
 
 FxPool<FxElem,FxElemContainer> *__cdecl FX_ElemFromHandle(FxSystem *system, unsigned __int16 handle)

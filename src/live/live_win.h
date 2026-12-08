@@ -131,7 +131,7 @@ void __cdecl Live_SaveRecentServers();
 void __cdecl Live_ReadRecentServers();
 void __cdecl Live_PopulateRecentServers(unsigned __int8 *buf, int bufsize);
 void __cdecl Live_AddRecentServer(unsigned __int64 serveruid);
-int __cdecl compareRecentServers(unsigned int *server1, unsigned int *server2);
+int __cdecl compareRecentServers(const void *a, const void *b);
 void __cdecl Live_GetFriendsOnServer(unsigned __int64 serverId, unsigned __int64 *friendIDs, int *numfriends);
 char __cdecl Live_AddFavourite_Ingame(unsigned __int64 serverid, unsigned __int64 serveruid);
 void __cdecl Live_AddFavourite(unsigned __int64 serverid, unsigned __int64 serveruid);

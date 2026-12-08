@@ -1,3 +1,5 @@
+#include <vector>
+#include <cstdlib>
 #include "ui_utils.h"
 #include <universal/assertive.h>
 #include <client_mp/cl_scrn_mp.h>
@@ -345,6 +347,8 @@ int __cdecl Item_IsEditFieldDef(itemDef_s *item)
 {
     int result; // eax
 
+    if ( !item || !item->typeData.textDef || !item->typeData.textDef->textTypeData.focusItemDef )
+        return 0;
     switch ( item->dataType )
     {
         case 5:
@@ -576,8 +580,63 @@ void __cdecl Item_AnimStateToProperties(animParamsDef_t *animParams, itemDef_s *
         item->typeData.textDef->textscale = animParams->textScale;
 }
 
+// portable build: an arena UI_Alloc can be pointed at while menus are parsed whose lifetime the caller manages (the
+// port's front-end pages, ui_main.cpp UI_ModLoadTextMenus). Zeroed like the hunk; 64 KB blocks.
+struct UiAllocArena
+{
+    std::vector<unsigned char *> blocks;
+    size_t used = 0;
+    size_t capacity = 0;
+};
+static UiAllocArena *s_uiAllocArena;
+
+UiAllocArena *UI_AllocArena_Create()
+{
+    return new UiAllocArena;
+}
+
+void UI_AllocArena_Free(UiAllocArena *arena)
+{
+    if ( !arena )
+        return;
+    if ( s_uiAllocArena == arena )
+        s_uiAllocArena = nullptr;
+    for ( unsigned char *block : arena->blocks )
+        free(block);
+    delete arena;
+}
+
+UiAllocArena *UI_AllocArena_Begin(UiAllocArena *arena)
+{
+    UiAllocArena *previous = s_uiAllocArena;
+    s_uiAllocArena = arena;
+    return previous;
+}
+
+static unsigned __int8 *UI_AllocArena_Alloc(UiAllocArena *arena, unsigned int size, int alignment)
+{
+    const size_t align = alignment > 0 ? (size_t)alignment : 1;
+    size_t offset = (arena->used + align - 1) / align * align;
+    if ( arena->blocks.empty() || offset + size > arena->capacity )
+    {
+        const size_t capacity = size + align > 0x10000 ? size + align : 0x10000;
+        unsigned char *block = (unsigned char *)calloc(1, capacity);
+        if ( !block )
+            Com_Error(ERR_FATAL, "UI_Alloc: out of memory (%u bytes)", size);
+        arena->blocks.push_back(block);
+        arena->capacity = capacity;
+        arena->used = 0;
+        offset = ((size_t)block + align - 1) / align * align - (size_t)block;
+    }
+    unsigned char *result = arena->blocks.back() + offset;
+    arena->used = offset + size;
+    return result;
+}
+
 unsigned __int8 *__cdecl UI_Alloc(unsigned int size, int alignment)
 {
+    if ( s_uiAllocArena )
+        return UI_AllocArena_Alloc(s_uiAllocArena, size, alignment);
     return Hunk_AllocAlign(size, alignment, "UI_Alloc", 36);
 }
 
@@ -632,7 +691,7 @@ const char *__cdecl String_Alloc(const char *p)
         last = stra;
         stra = stra->next;
     }
-    strb = (stringDef_s *)UI_Alloc(8u, 4);
+    strb = (stringDef_s *)UI_Alloc(sizeof(stringDef_s), 4);
     strb->next = 0;
     strb->str = (const char *)s;
     if ( last )

@@ -775,8 +775,7 @@ void __cdecl Rope_ApplyConstraint(int rope_index, int constraint_index)
     float v[3]; // [esp+58h] [ebp-90h] BYREF
     float l1; // [esp+64h] [ebp-84h]
     DObj *obj; // [esp+68h] [ebp-80h]
-    float axis[9]; // [esp+6Ch] [ebp-7Ch] BYREF
-    float origin[3]; // [esp+90h] [ebp-58h] BYREF
+    float anchorXform[4][3];
     centity_s *cent; // [esp+9Ch] [ebp-4Ch]
     DynEntityPose *dynEntPose; // [esp+A0h] [ebp-48h]
     DynEntityDrawType drawType; // [esp+A4h] [ebp-44h] BYREF
@@ -830,16 +829,20 @@ void __cdecl Rope_ApplyConstraint(int rope_index, int constraint_index)
                 return;
             case ROPE_CENTITY_CONSTRAINT:
                 cent = CG_GetEntity(0, constraint->entity_index);
-                if ( ((*((unsigned int *)cent + 201) >> 1) & 1) != 0 )
+                if ( ((cent->flagBits >> 1) & 1) != 0 )
                 {
+                    // the entity or tag transform as one 4x3 matrix: rotation rows, then the origin (the decompile
+                    // kept axis[9] and origin[3] apart, which only worked while retail's stack put origin right after
+                    // axis; on its own axis left MatrixTransformVector43 a garbage fourth row and entity anchored
+                    // ropes hung from near the world origin)
                     if ( !constraint->bone_name_hash )
                     {
-                        AnglesToAxis(cent->pose.angles, (float (*)[3])axis);
-                        origin[0] = cent->pose.origin[0];
-                        origin[1] = cent->pose.origin[1];
-                        origin[2] = cent->pose.origin[2];
+                        AnglesToAxis(cent->pose.angles, anchorXform);
+                        anchorXform[3][0] = cent->pose.origin[0];
+                        anchorXform[3][1] = cent->pose.origin[1];
+                        anchorXform[3][2] = cent->pose.origin[2];
 LABEL_16:
-                        MatrixTransformVector43(constraint->p, (const float (*)[3])axis, rope->m_particles[ind].p);
+                        MatrixTransformVector43(constraint->p, anchorXform, rope->m_particles[ind].p);
                         v3 = rope->m_particles[ind].p0;
                         v4 = rope->m_particles[ind].p;
                         *v3 = *v4;
@@ -849,7 +852,7 @@ LABEL_16:
                         return;
                     }
                     obj = Com_GetClientDObj(constraint->entity_index, 0);
-                    if ( obj && CG_DObjGetWorldTagMatrix(&cent->pose, obj, constraint->bone_name_hash, (float (*)[3])axis, origin) )
+                    if ( obj && CG_DObjGetWorldTagMatrix(&cent->pose, obj, constraint->bone_name_hash, anchorXform, anchorXform[3]) )
                         goto LABEL_16;
                 }
                 else

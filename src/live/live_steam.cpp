@@ -150,7 +150,10 @@ unsigned int __stdcall ShellExecuteThredProc(const char *lpParam)
     char currentDirectory[268]; // [esp+0h] [ebp-110h] BYREF
 
     GetCurrentDirectoryA(0x104u, currentDirectory);
-    g_ShellExecuteErr = (int)ShellExecuteA(0, "open", lpParam, 0, 0, 1);
+    // ShellExecute returns an HINSTANCE: a value above 32 means success, anything else is a small error code. The
+    // pointer must not be narrowed to int (its low bits can be <= 32 on a 64-bit build), so classify it first.
+    const INT_PTR shellResult = (INT_PTR)ShellExecuteA(0, "open", lpParam, 0, 0, 1);
+    g_ShellExecuteErr = shellResult > 32 ? 33 : (int)shellResult;
     _InterlockedExchange(&g_ShellExecuteInProgress, 0);
     return 0;
 }
@@ -272,25 +275,20 @@ void __cdecl LiveSteam_TestFriends_f()
 #endif
 }
 
-_iobuf *LiveSteam_CreateSteamAppIdFile()
+void LiveSteam_CreateSteamAppIdFile()
 {
-    _iobuf *result; // eax
-    _iobuf *f; // [esp+0h] [ebp-4h]
-
     DeleteFileA("steam_appid.txt");
-    result = fopen("noship_create_steam_appid.txt", "r");
-    if ( result )
+    FILE *marker = fopen("noship_create_steam_appid.txt", "r");
+    if ( marker )
     {
-        fclose(result);
-        result = fopen("steam_appid.txt", "w");
-        f = result;
-        if ( result )
+        fclose(marker);
+        FILE *f = fopen("steam_appid.txt", "w");
+        if ( f )
         {
-            fprintf(result, "42710");
-            return (_iobuf *)fclose(f);
+            fprintf(f, "42710");
+            fclose(f);
         }
     }
-    return result;
 }
 
 void __cdecl LiveSteam_Shutdown()

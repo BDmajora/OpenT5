@@ -13,17 +13,7 @@ SunFlareDynamic sunFlareArray[4];
 
 unsigned int __cdecl RB_CalcSunSpriteSamples()
 {
-  const char *v1; // eax
-  const char *v2; // eax
-  const char *v3; // eax
-  const char *v4; // eax
-  int v6; // [esp+3Ch] [ebp-28h]
-  int v8; // [esp+44h] [ebp-20h]
-  int v10; // [esp+4Ch] [ebp-18h]
-  int v12; // [esp+54h] [ebp-10h]
-  IDirect3DQuery9 *occlusionQuery; // [esp+58h] [ebp-Ch]
-  HRESULT hr; // [esp+5Ch] [ebp-8h]
-  unsigned int sampleCount; // [esp+60h] [ebp-4h] BYREF
+  GfxQueryObj *occlusionQuery; // [esp+58h] [ebp-Ch]
 
   if ( vidConfig.displayWidth < 0x10
     && !Assert_MyHandler(
@@ -53,34 +43,10 @@ unsigned int __cdecl RB_CalcSunSpriteSamples()
   RB_ResetStatTracking(0);
   if ( tess.indexCount )
     RB_EndTessSurface();
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint("dx.device->BeginScene()\n");
-  v12 = dx.device->BeginScene();
-  if ( v12 < 0 )
-  {
-    ++g_disableRendering;
-    v1 = R_ErrorDescription(v12);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_sky.cpp (%i) dx.device->BeginScene() failed: %s\n",
-      61,
-      v1);
-  }
-  R_ClearScreenInternal(gfxCmdBufState.prim.device, 2u, colorWhite, 1.0, 0, 0);
+  Gfx_BeginScene();
+  R_ClearScreenInternal(2u, colorWhite, 1.0, 0, 0);
   R_SetCodeConstantFromVec4(&gfxCmdBufSourceState, CONST_SRC_CODE_MATERIAL_COLOR, (float*)colorWhite);
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint("occlusionQuery->Issue( (1 << 1) )\n");
-  v10 = occlusionQuery->Issue(2);
-  if ( v10 < 0 )
-  {
-    ++g_disableRendering;
-    v2 = R_ErrorDescription(v10);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_sky.cpp (%i) occlusionQuery->Issue( (1 << 1) ) failed: %s\n",
-      65,
-      v2);
-  }
+  Gfx_BeginQuery(occlusionQuery);
   R_Set2D(&gfxCmdBufSourceState);
   RB_DrawStretchPic(rgp.additiveMaterial, 0.0, 0.0, 16.0, 16.0, 0.0, 0.0, 1.0, 1.0, 0xFFFFFFFF, GFX_PRIM_STATS_CODE);
   if ( gfxCmdBufSourceState.viewMode != VIEW_MODE_2D
@@ -94,52 +60,9 @@ unsigned int __cdecl RB_CalcSunSpriteSamples()
     __debugbreak();
   }
   RB_EndTessSurface();
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint("occlusionQuery->Issue( (1 << 0) )\n");
-  //v8 = ((int (__thiscall *)(IDirect3DQuery9 *, IDirect3DQuery9 *, int))occlusionQuery->Issue)(
-  //       occlusionQuery,
-  //       occlusionQuery,
-  //       1);
-  v8 = occlusionQuery->Issue(1);
-  if ( v8 < 0 )
-  {
-    ++g_disableRendering;
-    v3 = R_ErrorDescription(v8);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_sky.cpp (%i) occlusionQuery->Issue( (1 << 0) ) failed: %s\n",
-      70,
-      v3);
-  }
-  if ( r_logFile && r_logFile->current.integer )
-    RB_LogPrint("dx.device->EndScene()\n");
-  v6 = dx.device->EndScene();
-  if ( v6 < 0 )
-  {
-    ++g_disableRendering;
-    v4 = R_ErrorDescription(v6);
-    Com_Error(
-      ERR_FATAL,
-      "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_sky.cpp (%i) dx.device->EndScene() failed: %s\n",
-      72,
-      v4);
-  }
-  while ( 1 )
-  {
-    //hr = ((int (__thiscall *)(IDirect3DQuery9 *, IDirect3DQuery9 *, unsigned int *, int, int))occlusionQuery->GetData)(
-    //       occlusionQuery,
-    //       occlusionQuery,
-    //       &sampleCount,
-    //       4,
-    //       1);
-      hr = occlusionQuery->GetData(&sampleCount, 4, 1);
-    if ( hr != 1 )
-      break;
-    Sleep(0);
-  }
-  if ( hr )
-    return 256;
-  return sampleCount;
+  Gfx_EndQuery(occlusionQuery);
+  const unsigned int sampleCount = RB_HW_ReadOcclusionQuery(occlusionQuery);
+  return sampleCount == (unsigned int)-1 ? 256 : sampleCount;
 }
 
 void __cdecl RB_DrawSun(unsigned int localClientNum)
@@ -262,7 +185,7 @@ void __cdecl RB_DrawSunQuerySprite(SunFlareDynamic *sunFlare)
     {
         RB_HW_BeginOcclusionQuery(sunFlare->sunQuery[queryIndex]);
         RB_EndTessSurface();
-        sunFlare->sunQuery[queryIndex]->Issue(1);
+        Gfx_EndQuery(sunFlare->sunQuery[queryIndex]);
         sunFlare->sunQueryIssued[queryIndex] = 1;
     }
 }
@@ -585,10 +508,6 @@ void __cdecl RB_DrawSunFlare(SunFlareDynamic *sunFlare, int frameTime)
     {
         __debugbreak();
     }
-    if ( R_StereoActivated() )
-    {
-        return;
-    }
     if ( !rgp.world->sun.flareMaterial )
     {
         return;
@@ -898,7 +817,6 @@ void __cdecl RB_AllocSunSpriteQueries()
 
 void __cdecl RB_FreeSunSpriteQueries()
 {
-    IDirect3DQuery9 *varCopy; // [esp+0h] [ebp-Ch]
     unsigned int viewIndex; // [esp+4h] [ebp-8h]
     unsigned int queryIndex; // [esp+8h] [ebp-4h]
 
@@ -908,22 +826,8 @@ void __cdecl RB_FreeSunSpriteQueries()
         {
             if ( sunFlareArray[viewIndex].sunQuery[queryIndex] )
             {
-                do
-                {
-                    if ( r_logFile )
-                    {
-                        if ( r_logFile->current.integer )
-                            RB_LogPrint("sunFlareArray[viewIndex].sunQuery[queryIndex]->Release()\n");
-                    }
-                    varCopy = sunFlareArray[viewIndex].sunQuery[queryIndex];
-                    sunFlareArray[viewIndex].sunQuery[queryIndex] = 0;
-                    R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                        (IDirect3DSurface9 *)varCopy,
-                        "sunFlareArray[viewIndex].sunQuery[queryIndex]",
-                        "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_sky.cpp",
-                        707);
-                }
-                while ( alwaysfails );
+                Gfx_Release(sunFlareArray[viewIndex].sunQuery[queryIndex]);
+                sunFlareArray[viewIndex].sunQuery[queryIndex] = nullptr;
             }
         }
     }

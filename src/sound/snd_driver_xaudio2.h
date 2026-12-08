@@ -79,7 +79,9 @@ struct StreamVoice : IXAudio2VoiceCallback // sizeof=0x50
     // The buffer can now be reused or destroyed.
     STDMETHOD_(void, OnBufferEnd) (THIS_ void *pBufferContext)
     {
-        iSND_ReleaseStreamBuffer((unsigned int)pBufferContext >> 8, (unsigned __int8)pBufferContext);
+        // The submitter encodes the voice and buffer indices in a 32-bit context value.
+        const auto context = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pBufferContext));
+        iSND_ReleaseStreamBuffer(context >> 8, context & 0xFFu);
     }
 
     // Called when this voice has just reached the end position of a loop.

@@ -1,5 +1,5 @@
 #pragma once
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 #include "r_material.h"
 #include <binklib/binktextures.h>
 
@@ -61,20 +61,20 @@ struct CinematicTextureSet // sizeof=0x290
 };
 
 void __cdecl R_CinematicInitSound(const _GUID *guid);
-void __cdecl Unlock_Bink_textures2(IDirect3DDevice9 *d3d_device, BINKTEXTURESET *set_textures);
+void __cdecl Unlock_Bink_textures2(BINKTEXTURESET *set_textures);
 void __cdecl Unlock_Bink_textures_Callback();
 void __cdecl R_Cinematic_BeginLostDevice();
 void R_Cinematic_RelinquishIO();
 const char *R_Cinematic_CheckBinkError();
 void __cdecl R_Cinematic_EndLostDevice();
 void R_Cinematic_MakeBinkDrawTextures();
-IDirect3DTexture9 *__cdecl R_Cinematic_MakeBinkTexture_PC(
+GfxTextureObj *__cdecl R_Cinematic_MakeBinkTexture_PC(
                 GfxImage *image,
                 unsigned int width,
                 unsigned int height,
                 int baseImageFlags);
 void R_Cinematic_ClearBinkDrawTextures();
-void __cdecl R_Cinematic_ClearTexture(IDirect3DTexture9 *texture, int width, int height, unsigned __int8 clearValue);
+void __cdecl R_Cinematic_ClearTexture(GfxTextureObj *texture, int width, int height, unsigned __int8 clearValue);
 void __cdecl R_Cinematic_Init();
 unsigned int *R_Cinematic_ReserveMemory();
 void __cdecl R_Cinematic_Shutdown();
@@ -102,7 +102,7 @@ bool __cdecl CinematicHunk_IsEmpty(CinematicHunk *hunk);
 char __cdecl R_Cinematic_HunksOpen(int activeTexture, char playbackFlags);
 void __cdecl CinematicHunk_Open(CinematicHunk *hunk, char *memory, int size);
 void __cdecl R_Cinematic_HunksAllocate(int activeTexture, char playbackFlags);
-int __cdecl CinematicHunk_Alloc(CinematicHunk *hunk, int size);
+void *__cdecl CinematicHunk_Alloc(CinematicHunk *hunk, int size);
 void __cdecl R_Cinematic_HunksReset(int activeTexture, char playbackFlags);
 void R_Cinematic_InitBinkTextures();
 void __cdecl R_Cinematic_BlackRendererImages();

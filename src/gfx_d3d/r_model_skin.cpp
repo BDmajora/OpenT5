@@ -416,7 +416,7 @@ void __cdecl R_SkinXSurfaceRigid(
     {
         __debugbreak();
     }
-    if ( ((unsigned __int8)vertices & 0xF) != 0
+    if ( ((unsigned __int8)(uintptr_t)vertices & 0xF) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_model_skin.cpp",
                     3907,
@@ -426,7 +426,7 @@ void __cdecl R_SkinXSurfaceRigid(
     {
         __debugbreak();
     }
-    if ( ((unsigned __int8)boneMatrix & 0xF) != 0
+    if ( ((unsigned __int8)(uintptr_t)boneMatrix & 0xF) != 0
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_model_skin.cpp",
                     3908,
@@ -470,7 +470,7 @@ void R_SkinXModelCmd(SkinXModelCmd *data)
     GfxPackedVertexNormal *normalIn; // [esp-28CCh] [ebp-28D8h]
     GfxPackedVertex *skinVerticesOut; // [esp-28C8h] [ebp-28D4h]
     const XSurface *xsurf; // [esp-28C4h] [ebp-28D0h]
-    DObjSkelMat alignas(16) boneSkelMats[DOBJ_MAX_PARTS]; // [esp-28C0h] [ebp-28CCh] BYREF
+    alignas(16) DObjSkelMat boneSkelMats[DOBJ_MAX_PARTS]; // [esp-28C0h] [ebp-28CCh] BYREF
     int j; // [esp-30h] [ebp-3Ch]
     GfxModelSkinnedSurface *skinnedSurf; // [esp-24h] [ebp-30h]
     unsigned int i; // [esp-20h] [ebp-2Ch]
@@ -509,7 +509,7 @@ void R_SkinXModelCmd(SkinXModelCmd *data)
         skinnedSurf = surfPos;
         if (surfPos->skinnedCachedOffset == -3)
         {
-            surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + 4);
+            surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + skippedModelSurfaceBytes);
             continue;
         }
 
@@ -548,7 +548,7 @@ void R_SkinXModelCmd(SkinXModelCmd *data)
 
         if (skinnedSurf->skinnedCachedOffset == -2)
         {
-            surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + 56);
+            surfPos = (GfxModelSkinnedSurface *)((char *)surfPos + sizeof(GfxModelRigidSurface));
             continue;
         }
 
@@ -558,13 +558,13 @@ void R_SkinXModelCmd(SkinXModelCmd *data)
 
         if (skinnedSurf->skinnedCachedOffset < 0)
         {
-            iassert(((reinterpret_cast<uint>(skinnedSurf->skinnedVert) & 15) == 0));
+            iassert(((reinterpret_cast<uintptr_t>(skinnedSurf->skinnedVert) & 15) == 0));
             skinVerticesOut = skinnedSurf->skinnedVert;
         }
         else
         {
             iassert(gfxBuf.skinnedCacheLockAddr);
-            iassert((reinterpret_cast<uint>(gfxBuf.skinnedCacheLockAddr) & 15) == 0);
+            iassert((reinterpret_cast<uintptr_t>(gfxBuf.skinnedCacheLockAddr) & 15) == 0);
             iassert((skinnedSurf->skinnedCachedOffset & 15) == 0);
 
             skinVerticesOut = (GfxPackedVertex *)&gfxBuf.skinnedCacheLockAddr[skinnedSurf->skinnedCachedOffset];

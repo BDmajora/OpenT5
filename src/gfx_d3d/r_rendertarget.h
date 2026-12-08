@@ -1,5 +1,5 @@
 #pragma once
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 #include "r_gfx.h"
 #include "rb_state.h"
 
@@ -28,11 +28,11 @@ enum ShadowmapRTTiling : __int32
 
 struct GfxRenderTargetSurface // sizeof=0x8
 {                                       // XREF: GfxRenderTarget/r
-    IDirect3DSurface9 *color;           // XREF: yuv_encode_frame(void)+3F/r
-    IDirect3DSurface9 *depthStencil;    // XREF: R_Resolve(GfxCmdBufContext,GfxImage *)+1C8/r
+    GfxSurfaceObj *color;           // XREF: yuv_encode_frame(void)+3F/r
+    GfxSurfaceObj *depthStencil;    // XREF: R_Resolve(GfxCmdBufContext,GfxImage *)+1C8/r
 };
 
-struct __declspec(align(4)) GfxRenderTarget // sizeof=0x14
+struct GfxRenderTarget
 {                                       // XREF: RB_SaveScreen_BlendBlurred(GfxBlendSaveScreenBlurredParam const *,GfxViewInfo const *):loc_AB807E/r
                                         // RB_SaveScreen_BlendFlashed(GfxBlendSaveScreenFlashedParam const *,GfxViewInfo const *):loc_AB8345/r ...
     GfxImage *image;                    // XREF: R_GenerateSortedDrawSurfs+689/r
@@ -43,11 +43,6 @@ struct __declspec(align(4)) GfxRenderTarget // sizeof=0x14
                                         // R_UI3D_CheckRenderTarget(void):loc_A8B0BD/r ...
     unsigned __int16 height;            // XREF: RB_StandardDrawCommandsCommon+1A3/r
                                         // RB_UI3D_RenderToTexture(void const *,GfxUI3DBackend const *,GfxCmdBufInput const *)+3F2/r ...
-    bool cleared;                       // XREF: RB_BeginFrame(void const *)+58/w
-                                        // R_ClearRenderTargetForMultiGpu(GfxCmdBufContext,uchar)+1B/r ...
-    // padding byte
-    // padding byte
-    // padding byte
 };
 
 struct ExtraCamSettings // sizeof=0x10
@@ -67,8 +62,7 @@ struct ExtraCamSettings // sizeof=0x10
 
 struct GfxImage;
 
-int __cdecl R_GetDepthStencilFormat(_D3DFORMAT renderTargetFormat);
-bool __cdecl R_IsDepthStencilFormatOk(_D3DFORMAT renderTargetFormat, _D3DFORMAT depthStencilFormat);
+GfxFormat __cdecl R_GetDepthStencilFormat();
 void __cdecl R_InitRenderTargets();
 void R_InitRenderTargets_PC();
 void __cdecl R_ShareRenderTarget(GfxRenderTargetId idFrom, GfxRenderTargetId idTo);
@@ -77,17 +71,17 @@ void __cdecl R_InitFullscreenRenderTargetImage(
                 int imageProgType,
                 FullscreenType screenType,
                 int picmip,
-                _D3DFORMAT format,
+                GfxFormat format,
                 RenderTargetUsage usage,
                 GfxRenderTarget *renderTarget);
 void __cdecl R_GetFullScreenRes(FullscreenType screenType, int *fullscreenWidth, int *fullscreenHeight);
-IDirect3DSurface9 *__cdecl R_AssignSingleSampleDepthStencilSurface();
+GfxSurfaceObj *__cdecl R_AssignSingleSampleDepthStencilSurface();
 void __cdecl R_GetFrameBufferDepthStencilRes(int *depthStencilWidth, int *depthStencilHeight);
 void __cdecl R_InitRenderTargetImage(
                 int imageProgType,
                 unsigned __int16 width,
                 unsigned __int16 height,
-                _D3DFORMAT format,
+                GfxFormat format,
                 RenderTargetUsage usage,
                 GfxRenderTarget *renderTarget);
 void __cdecl R_AssignImageToRenderTargetDepthStencil(GfxRenderTarget *renderTarget, GfxImage *image);
@@ -103,18 +97,16 @@ void __cdecl R_InitAndTrackRenderTargetImage(
                 int imageProgType,
                 unsigned __int16 width,
                 unsigned __int16 height,
-                _D3DFORMAT format,
+                GfxFormat format,
                 RenderTargetUsage usage,
                 GfxRenderTarget *renderTarget);
-_D3DFORMAT __cdecl R_InitFrameBufferRenderTarget();
-const char *__cdecl R_DescribeFormat(_D3DFORMAT format);
-void __cdecl R_InitFrameBufferRenderTarget_Win32(GfxRenderTarget *renderTarget);
+GfxFormat __cdecl R_InitFrameBufferRenderTarget();
+void __cdecl R_InitBackBufferRenderTarget(GfxRenderTarget *renderTarget);
 void R_InitSceneNullRenderTarget_PC();
 void __cdecl R_ShareRenderTarget_ReplaceColor(
                 unsigned __int8 idFrom,
                 unsigned __int8 idTo,
-                IDirect3DSurface9 *colorSurface);
-void R_InitIntZRenderTarget_PC();
+                GfxSurfaceObj *colorSurface);
 void __cdecl R_ShutdownRenderTargets();
 void __cdecl R_ShutDownSingleRenderTarget(GfxRenderTarget *rt);
 const char *__cdecl R_RenderTargetName(unsigned __int8 renderTargetId);
@@ -125,7 +117,7 @@ void __cdecl R_InitSizedRenderTargetImage(
                 int fullscreenWidth,
                 int fullscreenHeight,
                 char picmip,
-                _D3DFORMAT format,
+                GfxFormat format,
                 RenderTargetUsage usage,
                 GfxRenderTarget *renderTarget);
 void __cdecl R_ShutdownExtraCamRenderTargets();

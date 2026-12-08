@@ -28,8 +28,8 @@ const FxFlagDef s_allFlagDefs[60] =
   { "playAttached", 0, 262144, 262144 },
   { "boundingSphere", 0, 65536, 65536 },
   { "useItemClip", 1, 8192, 8192 },
-  { "isMatureContent", 1, 2147483648, 2147483648 },
-  { "disabled", 0, 2147483648, 2147483648 },
+  { "isMatureContent", 1, INT32_MIN, INT32_MIN },
+  { "disabled", 0, INT32_MIN, INT32_MIN },
   { "spawnRelative", 1, 2, 2 },
   { "spawnRelativeType0", 1, 0, 0 },
   { "spawnRelativeType1", 1, 16384, 16384 },
@@ -225,7 +225,7 @@ void __cdecl FX_UnregisterAll()
 
 unsigned __int8 *__cdecl FX_AllocMem(unsigned int size)
 {
-    return Hunk_AllocAlign(size, 4, "FX_Alloc", 8);
+    return Hunk_AllocAlign(size, alignof(FxEffectDef), "FX_Alloc", 8);
 }
 
 PhysPreset *__cdecl FX_RegisterPhysPreset(const char *name)
@@ -1131,7 +1131,7 @@ bool __cdecl FX_ParseEffectFlags(const char **parse, FxEditorEffectDef *edEffect
     int flags; // [esp+14h] [ebp-4h] BYREF
 
     flags = 0;
-    memset(&flagOutputSet, 0, 12);
+    memset(&flagOutputSet, 0, sizeof(flagOutputSet));
     flagOutputSet.flags[3] = &flags;
     ret = FX_ParseFlagsField(parse, &flagOutputSet);
     edEffectDef->flags = flags;
@@ -1401,7 +1401,7 @@ const FxEffectDef *__cdecl FX_Load(const char *name)
     const FxEffectDef *effectDef; // [esp+1Ch] [ebp-8h]
     FxEditorEffectDef *edEffectDef; // [esp+20h] [ebp-4h]
 
-    edEffectDef = (FxEditorEffectDef *)operator new(0x12EE0u);
+    edEffectDef = (FxEditorEffectDef *)operator new(sizeof(FxEditorEffectDef));
     v4 = name;
     v3 = edEffectDef;
     do
@@ -1425,78 +1425,59 @@ const FxEffectDef *__cdecl FX_Load(const char *name)
     return FX_LoadFailed(name);
 }
 
+// Pointer inside the default effect's allocation (elem sample arrays, visuals, trail data) moves with the copy.
+template <typename T>
+static void FX_RelocateInBlob(T *&pointer, const unsigned char *blobStart, const unsigned char *blobEnd, ptrdiff_t relocationDistance)
+{
+    const unsigned char *bytes = reinterpret_cast<const unsigned char *>(pointer);
+    if (bytes >= blobStart && bytes < blobEnd)
+        pointer = reinterpret_cast<T *>(const_cast<unsigned char *>(bytes) + relocationDistance);
+}
+
 const FxEffectDef *__cdecl FX_LoadFailed(const char *name)
 {
-    char v2; // [esp+3h] [ebp-55h]
-    _BYTE *v3; // [esp+8h] [ebp-50h]
-    const char *v4; // [esp+Ch] [ebp-4Ch]
-    const char *v5; // [esp+2Ch] [ebp-2Ch]
-    unsigned int *v6; // [esp+30h] [ebp-28h]
-    unsigned int *v7; // [esp+34h] [ebp-24h]
-    unsigned int baseBytesNeeded; // [esp+40h] [ebp-18h]
-    unsigned __int8 *effectDef; // [esp+48h] [ebp-10h]
-    int relocationDistance; // [esp+4Ch] [ebp-Ch]
-    int elemIndex; // [esp+54h] [ebp-4h]
-
-    if ( !fx_load.defaultEffect )
+    if (!fx_load.defaultEffect)
     {
-        if ( !I_stricmp(name, "misc/missing_fx") )
+        if (!I_stricmp(name, "misc/missing_fx"))
             Com_Error(ERR_FATAL, "Couldn't load default effect");
         FX_RegisterDefaultEffect();
-        if ( !fx_load.defaultEffect
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_load_obj.cpp",
-                        1553,
-                        1,
-                        "%s",
-                        "fx_load.defaultEffect") )
-        {
-            __debugbreak();
-        }
-        if ( !fx_load.defaultEffect->name
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_load_obj.cpp",
-                        1554,
-                        1,
-                        "%s",
-                        "fx_load.defaultEffect->name") )
-        {
-            __debugbreak();
-        }
-        if ( I_strcmp(fx_load.defaultEffect->name, "misc/missing_fx")
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\EffectsCore\\fx_load_obj.cpp",
-                        1555,
-                        1,
-                        "%s",
-                        "!I_strcmp( fx_load.defaultEffect->name, FX_DEFAULT_EFFECT_NAME )") )
-        {
-            __debugbreak();
-        }
     }
-    v5 = &fx_load.defaultEffect->name[strlen(fx_load.defaultEffect->name) + 1];
-    baseBytesNeeded = fx_load.defaultEffect->totalSize - (v5 - fx_load.defaultEffect->name);
-    effectDef = FX_AllocMem(fx_load.defaultEffect->totalSize - (v5 - (fx_load.defaultEffect->name + 1)) + strlen(name));
-    memcpy(effectDef, (unsigned __int8 *)fx_load.defaultEffect, baseBytesNeeded);
-    *(unsigned int *)effectDef = (unsigned int) & effectDef[baseBytesNeeded];
-    v4 = name;
-    v3 = *(_BYTE **)effectDef;
-    do
+    iassert(fx_load.defaultEffect);
+    iassert(fx_load.defaultEffect->name);
+    iassert(!I_strcmp(fx_load.defaultEffect->name, "misc/missing_fx"));
+    const FxEffectDef *defaultEffect = fx_load.defaultEffect;
+    // The converted effect is one allocation: header, element defs, per-element arrays, then the name last.
+    const size_t defaultNameBytes = strlen(defaultEffect->name) + 1;
+    const size_t baseBytesNeeded = (size_t)defaultEffect->totalSize - defaultNameBytes;
+    const size_t nameBytes = strlen(name) + 1;
+    const size_t totalBytes = baseBytesNeeded + nameBytes;
+
+    unsigned __int8 *copy = FX_AllocMem((unsigned int)totalBytes);
+    memcpy(copy, defaultEffect, baseBytesNeeded);
+
+    FxEffectDef *effectDef = reinterpret_cast<FxEffectDef *>(copy);
+    effectDef->totalSize = (int)totalBytes;
+    effectDef->name = (const char *)(copy + baseBytesNeeded);
+    memcpy(copy + baseBytesNeeded, name, nameBytes);
+
+    const unsigned char *blobStart = reinterpret_cast<const unsigned char *>(defaultEffect);
+    const unsigned char *blobEnd = blobStart + baseBytesNeeded;
+    const ptrdiff_t relocationDistance = copy - blobStart;
+    FX_RelocateInBlob(effectDef->elemDefsEA, blobStart, blobEnd, relocationDistance);
+
+    FxElemDef *elemDefs = const_cast<FxElemDef *>(effectDef->elemDefsEA);
+    const int elemCount = effectDef->elemDefCountLooping + effectDef->elemDefCountOneShot + effectDef->elemDefCountEmission;
+    for (int elemIndex = 0; elemIndex < elemCount; ++elemIndex)
     {
-        v2 = *v4;
-        *v3++ = *v4++;
+        FxElemDef *elemDef = &elemDefs[elemIndex];
+        FX_RelocateInBlob(elemDef->velSamples, blobStart, blobEnd, relocationDistance);
+        FX_RelocateInBlob(elemDef->visSamples, blobStart, blobEnd, relocationDistance);
+        FX_RelocateInBlob(elemDef->trailDef, blobStart, blobEnd, relocationDistance);
+        FX_RelocateInBlob(elemDef->spawnSound.spawnSound, blobStart, blobEnd, relocationDistance);
+        if (elemDef->elemType == 11 || elemDef->visualCount > 1)
+            FX_RelocateInBlob(elemDef->visuals.array, blobStart, blobEnd, relocationDistance);
     }
-    while ( v2 );
-    relocationDistance = effectDef - (unsigned __int8 *)fx_load.defaultEffect;
-    *((unsigned int *)effectDef + 7) += effectDef - (unsigned __int8 *)fx_load.defaultEffect;
-    for ( elemIndex = 0; elemIndex < *((unsigned int *)effectDef + 5) + *((unsigned int *)effectDef + 4); ++elemIndex )
-    {
-        v7 = (unsigned int *)(*((unsigned int *)effectDef + 7) + 292 * elemIndex + 188);
-        *v7 += relocationDistance;
-        v6 = (unsigned int *)(*((unsigned int *)effectDef + 7) + 292 * elemIndex + 192);
-        *v6 += relocationDistance;
-    }
-    return (const FxEffectDef *)effectDef;
+    return effectDef;
 }
 
 const FxEffectDef *__cdecl FX_Register(char *name)

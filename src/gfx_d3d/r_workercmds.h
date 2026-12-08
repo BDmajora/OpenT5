@@ -15,7 +15,6 @@ int __cdecl r_waterCallback(jqBatch *batch);
 int __cdecl R_UploadWaterPending();
 signed __int32 R_ExecWaterFailed();
 int __cdecl r_water_simCallback(jqBatch *batch);
-bool __cdecl R_EndFenceBusy();
 int __cdecl r_spot_shadow_entCallback(jqBatch *batch);
 int __cdecl fx_updateCallback(jqBatch *batch);
 int __cdecl fx_update_remainingCallback(jqBatch *batch);

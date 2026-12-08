@@ -276,6 +276,10 @@ const int msg_hData[256] =
 };
 
 
+// zombies: changeHints 1 (NEVER_CHANGES) only drives MSG_WriteDeltaField's "when we thought it never would" error;
+// the encoding does not depend on it. Rows that retail SP sends as changing fields (BlackOps.exe netfield list,
+// .rdata 0x00A5DB08) carry 0 in the tables below. Example: stoploopsound with a fade time on a player with no loop
+// sound leaves loopSoundFade negative, since only an entity with a loopSoundId counts it back to 0.
 NetField entityStateFields[69] =
 {
   { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
@@ -342,11 +346,11 @@ NetField entityStateFields[69] =
   { "lerp.u.anonymous.data[6]", 108, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "lerp.u.anonymous.data[7]", 112, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "iHeadIcon", 214, 1, 4, 1u, "HEAD_ICON_BITS", "NEVER_CHANGES" },
-  { "partBits[0]", 156, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[1]", 160, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[2]", 164, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[3]", 168, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[4]", 172, 4, 32, 1u, "32", "NEVER_CHANGES" }
+  { "partBits[0]", 156, 4, 32, 0u, "32", "0" },
+  { "partBits[1]", 160, 4, 32, 0u, "32", "0" },
+  { "partBits[2]", 164, 4, 32, 0u, "32", "0" },
+  { "partBits[3]", 168, 4, 32, 0u, "32", "0" },
+  { "partBits[4]", 172, 4, 32, 0u, "32", "0" }
 };
 
 
@@ -366,7 +370,7 @@ NetField archivedEntityFields[8] =
 const int numPlayerEntityStateFields = 74;
 NetField playerEntityStateFields[74] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   {
     "lerp.pos.trBase[0]",
     24,
@@ -522,9 +526,9 @@ NetField playerEntityStateFields[74] =
     "NEVER_CHANGES"
   },
   { "time2", 120, 4, -97, 1u, "MSG_FIELD_TIME", "NEVER_CHANGES" },
-  { "loopSoundId", 124, 4, 32, 1u, "SOUNDALIAS_BITS", "NEVER_CHANGES" },
-  { "loopSoundFade", 208, 2, -16, 1u, "FADETIME_BITS", "NEVER_CHANGES" },
-  { "attackerEntityNum", 198, 2, 10, 1u, "GENTITYNUM_BITS", "NEVER_CHANGES" },
+  { "loopSoundId", 124, 4, 32, 0u, "SOUNDALIAS_BITS", "0" },
+  { "loopSoundFade", 208, 2, -16, 0u, "FADETIME_BITS", "0" },
+  { "attackerEntityNum", 198, 2, 10, 0u, "GENTITYNUM_BITS", "0" },
   {
     "lerp.apos.trTime",
     52,
@@ -549,7 +553,7 @@ NetField playerEntityStateFields[74] =
 const int numCorpseEntityStateFields = 68;
 NetField corpseEntityStateFields[68] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   { "lerp.pos.trBase[0]", 24, 4, -66, 0u, "MSG_FIELD_ES_ORIGINX", "0" },
   { "lerp.pos.trBase[1]", 28, 4, -65, 0u, "MSG_FIELD_ES_ORIGINY", "0" },
   { "lerp.pos.trType", 12, 1, 8, 0u, "MSG_TRAJECTORY_BITS", "0" },
@@ -577,7 +581,7 @@ NetField corpseEntityStateFields[68] =
   { "partBits[2]", 164, 4, 32, 0u, "32", "0" },
   { "partBits[3]", 168, 4, 32, 0u, "32", "0" },
   { "partBits[4]", 172, 4, 32, 0u, "32", "0" },
-  { "targetname", 206, 2, 16, 1u, "16", "NEVER_CHANGES" },
+  { "targetname", 206, 2, 16, 0u, "16", "0" },
   { "enemyModel", 200, 2, 10, 1u, "SUBMODEL_BITS", "NEVER_CHANGES" },
   {
     "lerp.u.player.movementDir",
@@ -663,9 +667,9 @@ NetField corpseEntityStateFields[68] =
     "NEVER_CHANGES"
   },
   { "time2", 120, 4, -97, 1u, "MSG_FIELD_TIME", "NEVER_CHANGES" },
-  { "loopSoundId", 124, 4, 32, 1u, "SOUNDALIAS_BITS", "NEVER_CHANGES" },
-  { "loopSoundFade", 208, 2, -16, 1u, "FADETIME_BITS", "NEVER_CHANGES" },
-  { "attackerEntityNum", 198, 2, 10, 1u, "GENTITYNUM_BITS", "NEVER_CHANGES" },
+  { "loopSoundId", 124, 4, 32, 0u, "SOUNDALIAS_BITS", "0" },
+  { "loopSoundFade", 208, 2, -16, 0u, "FADETIME_BITS", "0" },
+  { "attackerEntityNum", 198, 2, 10, 0u, "GENTITYNUM_BITS", "0" },
   {
     "lerp.apos.trTime",
     52,
@@ -945,7 +949,7 @@ NetField scriptMoverStateFields[72] =
 const int numSoundBlendEntityStateFields = 68;
 NetField soundBlendEntityStateFields[68] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   { "lerp.pos.trTime", 16, 4, -68, 0u, "MSG_FIELD_POS_TRTIME", "0" },
   { "lerp.pos.trBase[0]", 24, 4, -66, 0u, "MSG_FIELD_ES_ORIGINX", "0" },
   { "lerp.pos.trBase[1]", 28, 4, -65, 0u, "MSG_FIELD_ES_ORIGINY", "0" },
@@ -1100,7 +1104,7 @@ NetField fxStateFields[68] =
 const int numLoopFxEntityStateFields = 69;
 NetField loopFxEntityStateFields[69] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   { "lerp.pos.trTime", 16, 4, -68, 0u, "MSG_FIELD_POS_TRTIME", "0" },
   { "lerp.pos.trBase[0]", 24, 4, -66, 0u, "MSG_FIELD_ES_ORIGINX", "0" },
   { "lerp.pos.trBase[1]", 28, 4, -65, 0u, "MSG_FIELD_ES_ORIGINY", "0" },
@@ -1272,7 +1276,7 @@ NetField turretEntityStateFields[69] =
 
 NetField helicopterEntityStateFields[71] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   {
     "faction.teamAndOwnerIndex",
     215,
@@ -1420,27 +1424,27 @@ NetField helicopterEntityStateFields[71] =
     76,
     4,
     -73,
-    1u,
+    0u,
     "MSG_FIELD_VEHICLE_AVEL",
-    "NEVER_CHANGES"
+    "0"
   },
   {
     "lerp.apos.trDelta[0]",
     72,
     4,
     -73,
-    1u,
+    0u,
     "MSG_FIELD_VEHICLE_AVEL",
-    "NEVER_CHANGES"
+    "0"
   },
   {
     "lerp.apos.trDelta[2]",
     80,
     4,
     -73,
-    1u,
+    0u,
     "MSG_FIELD_VEHICLE_AVEL",
-    "NEVER_CHANGES"
+    "0"
   },
   { "partBits[0]", 156, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "partBits[1]", 160, 4, 32, 1u, "32", "NEVER_CHANGES" },
@@ -1580,7 +1584,7 @@ NetField planeStateFields[66] =
 const int numVehicleEntityStateFields = 71;
 NetField vehicleEntityStateFields[71] =
 {
-  { "eType", 190, 2, -58, 1u, "MSG_FIELD_ETYPE", "NEVER_CHANGES" },
+  { "eType", 190, 2, -58, 0u, "MSG_FIELD_ETYPE", "0" },
   { "lerp.pos.trTime", 16, 4, -68, 0u, "MSG_FIELD_POS_TRTIME", "0" },
   { "lerp.apos.trBase[0]", 60, 4, -62, 0u, "MSG_FIELD_ES_ANGLE", "0" },
   { "lerp.apos.trBase[2]", 68, 4, -62, 0u, "MSG_FIELD_ES_ANGLE", "0" },
@@ -1718,11 +1722,11 @@ NetField vehicleEntityStateFields[71] =
   { "lerp.apos.trDelta[2]", 80, 4, -73, 0u, "MSG_FIELD_VEHICLE_AVEL", "0" },
   { "enemyModel", 200, 2, 10, 0u, "SUBMODEL_BITS", "0" },
   { "clientLinkInfo", 218, 4, 26, 0u, "CLIENTLINKINFO_BITS", "0" },
-  { "partBits[0]", 156, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[1]", 160, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[2]", 164, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[3]", 168, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "partBits[4]", 172, 4, 32, 1u, "32", "NEVER_CHANGES" }
+  { "partBits[0]", 156, 4, 32, 0u, "32", "0" },
+  { "partBits[1]", 160, 4, 32, 0u, "32", "0" },
+  { "partBits[2]", 164, 4, 32, 0u, "32", "0" },
+  { "partBits[3]", 168, 4, 32, 0u, "32", "0" },
+  { "partBits[4]", 172, 4, 32, 0u, "32", "0" }
 };
 
 
@@ -1903,7 +1907,7 @@ NetField eventEntityStateFields[69] =
   { "un2.anim.legsAnim", 136, 4, 11, 1u, "ANIM_BITS", "NEVER_CHANGES" },
   { "un2.anim.fWaistPitch", 148, 4, 0, 1u, "MSG_FIELD_FLOAT", "NEVER_CHANGES" },
   { "un2.anim.fTorsoPitch", 144, 4, 0, 1u, "MSG_FIELD_FLOAT", "NEVER_CHANGES" },
-  { "lerp.u.anonymous.data[3]", 96, 4, 32, 1u, "32", "NEVER_CHANGES" },
+  { "lerp.u.anonymous.data[3]", 96, 4, 32, 0u, "32", "0" },
   { "lerp.u.anonymous.data[6]", 108, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "lerp.u.anonymous.data[7]", 112, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "iHeadIcon", 214, 1, 4, 1u, "HEAD_ICON_BITS", "NEVER_CHANGES" },
@@ -1913,9 +1917,9 @@ NetField eventEntityStateFields[69] =
     56,
     4,
     -69,
-    1u,
+    0u,
     "MSG_FIELD_ANGLE_TRDURATION",
-    "NEVER_CHANGES"
+    "0"
   },
   { "partBits[0]", 156, 4, 32, 1u, "32", "NEVER_CHANGES" },
   { "partBits[1]", 160, 4, 32, 1u, "32", "NEVER_CHANGES" },
@@ -2167,8 +2171,9 @@ NetField playerStateFields[179] =
   { "perks[1]", 1260, 4, 32, 0u, "PERK1_BITS", "0" },
   { "visionSetLerpRatio", 1384, 4, -80, 0u, "MSG_FIELD_0TO1_P3", "0" },
   { "poisoned", 1388, 4, 1, 2u, "1", "ALWAYS_CHANGES" },
-  { "killCamEntity", 2940, 4, 10, 0u, "GENTITYNUM_BITS", "0" },
-  { "killCamTargetEntity", 2944, 4, 10, 0u, "GENTITYNUM_BITS", "0" },
+  // 64-bit: playerState_s members after objective[] move (objective_t holds a pointer); use offsetof for them.
+  { "killCamEntity", offsetof(playerState_s, killCamEntity), 4, 10, 0u, "GENTITYNUM_BITS", "0" },
+  { "killCamTargetEntity", offsetof(playerState_s, killCamTargetEntity), 4, 10, 0u, "GENTITYNUM_BITS", "0" },
   { "throwBackGrenadeOwner", 84, 4, 10, 0u, "GENTITYNUM_BITS", "0" },
   { "actionSlotType[2]", 1272, 4, 2, 0u, "MAX_BITS_ACTIONSLOTTYPE", "0" },
   { "delta_angles[0]", 132, 4, -100, 0u, "MSG_FIELD_ANGLE2SHORT", "0" },
@@ -2237,7 +2242,7 @@ NetField playerStateFields[179] =
   { "foliageSoundTime", 116, 4, -97, 0u, "MSG_FIELD_TIME", "0" },
   { "vLadderVec[0]", 152, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
   { "viewlocked", 1084, 4, 2, 0u, "MAX_BITS_PLAYERVIEWLOCK", "0" },
-  { "deltaTime", 2936, 4, 32, 0u, "32", "0" },
+  { "deltaTime", offsetof(playerState_s, deltaTime), 4, 32, 0u, "32", "0" },
   { "linkAngles[1]", 1112, 4, -100, 0u, "MSG_FIELD_ANGLE2SHORT", "0" },
   { "viewAngleClampRange[1]", 428, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
   { "viewAngleClampRange[0]", 424, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
@@ -2294,25 +2299,25 @@ NetField playerStateFields[179] =
   },
   { "weaponSpinLerp", 376, 4, 0, 0u, "MSG_FIELD_FLOAT", "0" },
   { "lastStandPrevWeapon", 326, 2, 11, 0u, "MAX_WEAPONS_BITS", "0" },
-  { "adsDelayTime", 364, 4, 32, 1u, "32", "NEVER_CHANGES" },
-  { "vehicleAnimBoneIndex", 1100, 4, 8, 1u, "MAX_BONE_BITS", "NEVER_CHANGES" },
+  { "adsDelayTime", 364, 4, 32, 0u, "32", "0" },
+  { "vehicleAnimBoneIndex", 1100, 4, 8, 0u, "MAX_BONE_BITS", "0" },
   {
     "vehicleAnimStage",
     1220,
     4,
     4,
-    1u,
+    0u,
     "VEHICLE_ANIM_STAGE_BITS",
-    "NEVER_CHANGES"
+    "0"
   },
   {
     "vehicleEntryPoint",
     1224,
     4,
     3,
-    1u,
+    0u,
     "VEHICLE_ENTRY_POINT_BITS",
-    "NEVER_CHANGES"
+    "0"
   }
 };
 
@@ -2462,7 +2467,7 @@ int __cdecl GetMinBitCountForNum(unsigned int num)
 {
     int v2; // eax
 
-    if (!_BitScanReverse((unsigned long *)&v2, num))
+    if (!_BitScanReverse((unsigned int *)&v2, num)) // the index is written at the pointee's width: a 32-bit int needs a 32-bit pointer
     {
         //v2 = `CountLeadingZeros'::`2': : notFound;
         v2 = 63;
@@ -2725,8 +2730,11 @@ unsigned int __cdecl MSG_CompressWithZLib(
     stream.avail_in = inSizeBytes;
     stream.next_out = to;
     stream.avail_out = outSizeBytes;
-    memset(&stream.zalloc, 0, 16);
-    err = deflateInit2_(&stream, 9, 8, -13, 1, 0, "1.2.3", 52);
+    stream.zalloc = Z_NULL;
+    stream.zfree = Z_NULL;
+    stream.opaque = Z_NULL;
+    stream.data_type = 0;
+    err = deflateInit2_(&stream, 9, 8, -13, 1, 0, "1.2.3", (int)sizeof(z_stream_s));
     if ( !err )
     {
         erra = deflate(&stream, 4u);
@@ -2815,8 +2823,11 @@ unsigned int __cdecl MSG_DecompressWithZLib(
     stream.avail_in = inSizeBytes;
     stream.next_out = to;
     stream.avail_out = outSizeBytes;
-    memset(&stream.zalloc, 0, 16);
-    err = inflateInit2_(&stream, -13, "1.2.3", 52);
+    stream.zalloc = Z_NULL;
+    stream.zfree = Z_NULL;
+    stream.opaque = Z_NULL;
+    stream.data_type = 0;
+    err = inflateInit2_(&stream, -13, "1.2.3", (int)sizeof(z_stream_s));
     if ( !err )
     {
         erra = inflate(&stream, 4);
@@ -4811,7 +4822,7 @@ void __cdecl MSG_ReadDeltaPlayerstate(
     int lc; // [esp+54h] [ebp-26CCh]
     NetField *array; // [esp+58h] [ebp-26C8h]
     float *v47; // [esp+5Ch] [ebp-26C4h]
-    unsigned __int8 dst[9896]; // [esp+60h] [ebp-26C0h] BYREF
+    alignas(16) unsigned __int8 dst[sizeof(playerState_s)]; // retail: 9896 bytes, the 32-bit sizeof(playerState_s); the native one is 10152
     int Bits; // [esp+2708h] [ebp-18h]
     float *v50; // [esp+270Ch] [ebp-14h]
     BOOL v51; // [esp+2710h] [ebp-10h]

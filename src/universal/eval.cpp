@@ -8,6 +8,13 @@
 
 #define _CxxThrowException(a, b) iassert(0);
 
+// The evaluator below addresses Eval through the 32-bit build's byte offsets (opStack 0, valStack 4096 with the value
+// union at +8, opStackPos 20480, valStackPos 20484). The layout is the same on 64-bit targets; these keep it so.
+// audit:size-ok-file every raw offset below is pinned by the static_asserts that follow; Eval and EvalValue have the same layout in both builds
+static_assert(sizeof(EvalValue) == 16 && offsetof(EvalValue, u) == 8, "EvalValue layout");
+static_assert(offsetof(Eval, valStack) == 4096 && offsetof(Eval, opStackPos) == 20480 && offsetof(Eval, valStackPos) == 20484,
+              "Eval layout");
+
 int s_consumedOperandCount[26] =
 {
   1,
@@ -324,7 +331,7 @@ bool    Eval_EvaluationStep(Eval *eval)
                 v30 - v31);
             free(*(void **)(eval + 16 * (*(_DWORD *)(eval + 20484) - 2) + 4104));
             free(*(void **)(eval + 16 * (*(_DWORD *)(eval + 20484) - 1) + 4104));
-            *(_DWORD *)(eval + 16 * (*(_DWORD *)(eval + 20484) - 2) + 4104) = (_DWORD)s;
+            *(char **)(eval + 16 * (*(_DWORD *)(eval + 20484) - 2) + 4104) = s;
         }
         else
         {
@@ -875,11 +882,9 @@ EvalValue * Eval_Solve(EvalValue *result, Eval *eval)
     unsigned int pExceptionObject[5]; // [esp+18h] [ebp-14h] BYREF
     int savedregs; // [esp+2Ch] [ebp+0h] BYREF
 
-    pExceptionObject[1] = (unsigned int)&v4;
-    pExceptionObject[4] = 0;
     if ( eval->parenCount )
     {
-        pExceptionObject[0] = (unsigned int)"missing ')'";
+        // "missing ')'" (the C++ throw is an assert in this build, see _CxxThrowException above)
         _CxxThrowException(pExceptionObject, &PA.deinit);
     }
     while ( Eval_EvaluationStep(eval) )

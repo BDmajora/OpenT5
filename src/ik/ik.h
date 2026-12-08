@@ -7,7 +7,7 @@
 enum IKBoneNames : __int32
 {                                       // XREF: IKJointBones/r
                                         // IKJointBones/r ...
-    IKBONE_NONE         = 0xFFFFFFFF,
+    IKBONE_NONE         = -1,
     IKBONE_FIRST        = 0x0,
     IKBONE_ORIGIN       = 0x0,
     IKBONE_PELVIS       = 0x1,
@@ -316,6 +316,8 @@ struct __declspec(align(16)) IKState // sizeof=0xE60
     // padding byte
 };
 
+// IKState slots handed to IK_AllocateLocalClientMemory for the server (-1) and for each local client.
+static const int IK_STATE_COUNT_PER_CLIENT = 32;
 void __cdecl IK_AllocateLocalClientMemory(void *ikStatesBuf, int localClientIndex);
 void __cdecl IK_InitSystem();
 IKState *__cdecl IK_GetIKStateForEntity(int entityNum, unsigned __int8 *model, bool bScanAll);

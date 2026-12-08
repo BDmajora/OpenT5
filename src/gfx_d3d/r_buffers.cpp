@@ -17,269 +17,116 @@ unsigned int g_skinnedCacheBytes = 0x800000; // mod (L25): r_mod_skinCacheMB (re
 GfxBuffers gfxBuf;
 
 void *__cdecl R_LockVertexBuffer(
-                IDirect3DVertexBuffer9 *handle,
+                GfxBufferObj *handle,
                 unsigned int offset,
                 unsigned int bytes,
                 unsigned int lockFlags)
 {
-    int hr; // [esp+0h] [ebp-Ch]
-    void *bufferData; // [esp+8h] [ebp-4h] BYREF
-
-    if ( !handle && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 134, 0, "%s", "handle") )
-        __debugbreak();
+    iassert(handle);
     BO1_RenderCount(BO1_RC_BUF_LOCK, 1); // p1: bo1_frameperf (measurement only)
     BO1_RenderCount(BO1_RC_BUF_LOCK_KB, (long)(bytes >> 10));
-    hr = handle->Lock(offset, bytes, &bufferData, lockFlags);
-    if ( hr < 0 )
-        R_FatalLockError(hr);
+    void *bufferData = Gfx_LockBuffer(handle, offset, bytes, lockFlags);
+    if ( !bufferData )
+        Com_Error(ERR_FATAL, "Couldn't lock %u bytes at %u of a vertex buffer", bytes, offset);
     return bufferData;
 }
 
-void __cdecl R_UnlockVertexBuffer(IDirect3DVertexBuffer9 *handle)
+void __cdecl R_UnlockVertexBuffer(GfxBufferObj *handle)
 {
-
-    if ( !handle && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 146, 0, "%s", "handle") )
-        __debugbreak();
-    handle->Unlock();
-    //((void (__thiscall *)(IDirect3DVertexBuffer9 *, IDirect3DVertexBuffer9 *))handle->Unlock)(handle, handle);
+    iassert(handle);
+    Gfx_UnlockBuffer(handle);
 }
 
 void *__cdecl R_LockIndexBuffer(
-                IDirect3DIndexBuffer9 *handle,
+                GfxBufferObj *handle,
                 unsigned int offset,
                 unsigned int bytes,
                 unsigned int lockFlags)
 {
-    int hr; // [esp+0h] [ebp-Ch]
-    void *bufferData; // [esp+8h] [ebp-4h] BYREF
-
-    if ( !handle && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 157, 0, "%s", "handle") )
-        __debugbreak();
+    iassert(handle);
     BO1_RenderCount(BO1_RC_BUF_LOCK, 1); // p1: bo1_frameperf (measurement only)
     BO1_RenderCount(BO1_RC_BUF_LOCK_KB, (long)(bytes >> 10));
-    hr = handle->Lock(offset, bytes, &bufferData, lockFlags);
-    if ( hr < 0 )
-        R_FatalLockError(hr);
+    void *bufferData = Gfx_LockBuffer(handle, offset, bytes, lockFlags);
+    if ( !bufferData )
+        Com_Error(ERR_FATAL, "Couldn't lock %u bytes at %u of an index buffer", bytes, offset);
     return bufferData;
 }
 
-void __cdecl R_UnlockIndexBuffer(IDirect3DIndexBuffer9 *handle)
+void __cdecl R_UnlockIndexBuffer(GfxBufferObj *handle)
 {
-
-    if ( !handle && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 169, 0, "%s", "handle") )
-        __debugbreak();
-    //((void (__thiscall *)(IDirect3DIndexBuffer9 *, IDirect3DIndexBuffer9 *))handle->Unlock)(handle, handle);
-    handle->Unlock();
+    iassert(handle);
+    Gfx_UnlockBuffer(handle);
 }
 
-void *__cdecl R_AllocDynamicVertexBuffer(IDirect3DVertexBuffer9 **vb, int sizeInBytes)
+void *__cdecl R_AllocDynamicVertexBuffer(GfxBufferObj **vb, int sizeInBytes)
 {
-    const char *v3; // eax
-    const char *v4; // eax
-    int hr; // [esp+0h] [ebp-8h]
-
-    if ( !vb && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 180, 0, "%s", "vb") )
-        __debugbreak();
-    if ( sizeInBytes <= 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    181,
-                    0,
-                    "%s\n\t(sizeInBytes) = %i",
-                    "(sizeInBytes > 0)",
-                    sizeInBytes) )
-    {
-        __debugbreak();
-    }
+    iassert(vb);
+    iassert(sizeInBytes > 0);
     if ( !r_loadForRenderer->current.enabled )
         return 0;
     BO1_RenderCount(BO1_RC_BUF_CREATE, 1); // p1: bo1_frameperf (measurement only)
-    hr = dx.device->CreateVertexBuffer(sizeInBytes, 520u, 0, D3DPOOL_DEFAULT, vb, 0);
-    if ( hr < 0 )
-    {
-        v3 = R_ErrorDescription(hr);
-        v4 = va("DirectX didn't create a %i-byte dynamic vertex buffer: %s\n", sizeInBytes, v3);
-        R_FatalInitError(v4);
-    }
+    *vb = Gfx_CreateVertexBuffer(sizeInBytes, GFX_USAGE_DYNAMIC);
+    if ( !*vb )
+        Com_Error(ERR_FATAL, "Couldn't create a %i byte dynamic vertex buffer", sizeInBytes);
     return 0;
 }
 
-void *__cdecl R_AllocStaticVertexBuffer(IDirect3DVertexBuffer9 **vb, int sizeInBytes)
+void *__cdecl R_AllocStaticVertexBuffer(GfxBufferObj **vb, int sizeInBytes)
 {
-    const char *v2; // eax
-    const char *v3; // eax
-    const char *v4; // eax
-    const char *v5; // eax
-    int hr; // [esp+0h] [ebp-Ch]
-    int hra; // [esp+0h] [ebp-Ch]
-    void *vertexBufferData; // [esp+4h] [ebp-8h] BYREF
-
-    if ( !vb && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 206, 0, "%s", "vb") )
-        __debugbreak();
-    if ( sizeInBytes <= 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    207,
-                    0,
-                    "%s\n\t(sizeInBytes) = %i",
-                    "(sizeInBytes > 0)",
-                    sizeInBytes) )
-    {
-        __debugbreak();
-    }
+    iassert(vb);
+    iassert(sizeInBytes > 0);
     BO1_RenderCount(BO1_RC_BUF_CREATE, 1); // p1: bo1_frameperf (measurement only)
-    hr = dx.device->CreateVertexBuffer(sizeInBytes, 8u, 0, D3DPOOL_DEFAULT, vb, 0);
-    if ( hr < 0 )
-    {
-        v2 = R_ErrorDescription(hr);
-        v3 = va("DirectX didn't create a %i-byte vertex buffer: %s\n", sizeInBytes, v2);
-        R_FatalInitError(v3);
-    }
-    hra = (*vb)->Lock(0, 0, &vertexBufferData, 0);
-    if ( hra < 0 )
-    {
-        v4 = R_ErrorDescription(hra);
-        v5 = va("DirectX didn't lock a vertex buffer: %s\n", v4);
-        R_FatalInitError(v5);
-    }
-    return vertexBufferData;
+    *vb = Gfx_CreateVertexBuffer(sizeInBytes, 0);
+    if ( !*vb )
+        Com_Error(ERR_FATAL, "Couldn't create a %i byte vertex buffer", sizeInBytes);
+    return R_LockVertexBuffer(*vb, 0, 0, 0);
 }
 
-void __cdecl R_FinishStaticVertexBuffer(IDirect3DVertexBuffer9 *vb)
+void __cdecl R_FinishStaticVertexBuffer(GfxBufferObj *vb)
 {
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-8h]
-
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("vb->Unlock()\n");
-    //hr = ((int (__thiscall *)(IDirect3DVertexBuffer9 *, IDirect3DVertexBuffer9 *))vb->Unlock)(vb, vb);
-    hr = vb->Unlock();
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp (%i) vb->Unlock() failed: %s\n",
-            229,
-            v1);
-    }
+    Gfx_UnlockBuffer(vb);
 }
 
-void __cdecl R_FreeStaticVertexBuffer(IDirect3DVertexBuffer9 *vb)
+void __cdecl R_FreeStaticVertexBuffer(GfxBufferObj *vb)
 {
-    IDirect3DVertexBuffer9 *varCopy; // [esp+0h] [ebp-4h]
-
-    do
-    {
-        if ( r_logFile )
-        {
-            if ( r_logFile->current.integer )
-                RB_LogPrint("vb->Release()\n");
-        }
-        varCopy = vb;
-        vb = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            (IDirect3DSurface9 *)varCopy,
-            "vb",
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-            235);
-    }
-    while ( alwaysfails );
+    iassert(vb);
+    Gfx_Release(vb);
 }
 
-void *__cdecl R_AllocDynamicIndexBuffer(IDirect3DIndexBuffer9 **ib, unsigned int sizeInBytes)
+void *__cdecl R_AllocDynamicIndexBuffer(GfxBufferObj **ib, unsigned int sizeInBytes)
 {
-    const char *v3; // eax
-    const char *v4; // eax
-    int hr; // [esp+0h] [ebp-8h]
-
     if ( !r_loadForRenderer->current.enabled )
         return 0;
     BO1_RenderCount(BO1_RC_BUF_CREATE, 1); // p1: bo1_frameperf (measurement only)
-    hr = dx.device->CreateIndexBuffer(sizeInBytes, 520u, D3DFMT_INDEX16, D3DPOOL_DEFAULT, ib, 0);
-    if ( hr < 0 )
-    {
-        v3 = R_ErrorDescription(hr);
-        v4 = va("Couldn't create a %i-byte dynamic index buffer: %s", sizeInBytes, v3);
-        R_FatalInitError(v4);
-    }
+    *ib = Gfx_CreateIndexBuffer(sizeInBytes, GFX_USAGE_DYNAMIC);
+    if ( !*ib )
+        Com_Error(ERR_FATAL, "Couldn't create a %u byte dynamic index buffer", sizeInBytes);
     return 0;
 }
 
-void *__cdecl R_AllocStaticIndexBuffer(IDirect3DIndexBuffer9 **ib, int sizeInBytes)
+void *__cdecl R_AllocStaticIndexBuffer(GfxBufferObj **ib, int sizeInBytes)
 {
-    HRESULT hr; // [esp+0h] [ebp-Ch]
-    void *indexBufferData; // [esp+4h] [ebp-8h] BYREF
-
-    if ( !ib && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp", 266, 0, "%s", "ib") )
-        __debugbreak();
-    if ( sizeInBytes <= 0
-        && !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    267,
-                    0,
-                    "%s\n\t(sizeInBytes) = %i",
-                    "(sizeInBytes > 0)",
-                    sizeInBytes) )
-    {
-        __debugbreak();
-    }
+    iassert(ib);
+    iassert(sizeInBytes > 0);
     BO1_RenderCount(BO1_RC_BUF_CREATE, 1); // p1: bo1_frameperf (measurement only)
-    hr = dx.device->CreateIndexBuffer(sizeInBytes, 8u, D3DFMT_INDEX16, D3DPOOL_DEFAULT, ib, 0);
-    if ( hr < 0 )
+    *ib = Gfx_CreateIndexBuffer(sizeInBytes, 0);
+    if ( !*ib )
         return 0;
-    if ( (*ib)->Lock(0, 0, &indexBufferData, 0) >= 0 )
-        return indexBufferData;
-    //(*ib)->Release(*ib);
-    (*ib)->Release();
-    return 0;
+    return R_LockIndexBuffer(*ib, 0, 0, 0);
 }
 
-void __cdecl R_FinishStaticIndexBuffer(IDirect3DIndexBuffer9 *ib)
+void __cdecl R_FinishStaticIndexBuffer(GfxBufferObj *ib)
 {
-    const char *v1; // eax
-    int hr; // [esp+4h] [ebp-8h]
-
-    if ( r_logFile && r_logFile->current.integer )
-        RB_LogPrint("ib->Unlock()\n");
-    //hr = ((int (__thiscall *)(IDirect3DIndexBuffer9 *, IDirect3DIndexBuffer9 *))ib->Unlock)(ib, ib);
-    hr = ib->Unlock();
-    if ( hr < 0 )
-    {
-        ++g_disableRendering;
-        v1 = R_ErrorDescription(hr);
-        Com_Error(
-            ERR_FATAL,
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp (%i) ib->Unlock() failed: %s\n",
-            294,
-            v1);
-    }
+    Gfx_UnlockBuffer(ib);
 }
 
-void __cdecl R_FreeStaticIndexBuffer(IDirect3DIndexBuffer9 *ib)
+void __cdecl R_FreeStaticIndexBuffer(GfxBufferObj *ib)
 {
-    IDirect3DIndexBuffer9 *varCopy; // [esp+0h] [ebp-4h]
-
-    do
-    {
-        if ( r_logFile )
-        {
-            if ( r_logFile->current.integer )
-                RB_LogPrint("ib->Release()\n");
-        }
-        varCopy = ib;
-        ib = 0;
-        R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-            (IDirect3DSurface9 *)varCopy,
-            "ib",
-            "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-            300);
-    }
-    while ( alwaysfails );
+    iassert(ib);
+    Gfx_Release(ib);
 }
 
-void __cdecl Load_VertexBuffer(IDirect3DVertexBuffer9 **vb, unsigned __int8 *bufferData, int sizeInBytes)
+void __cdecl Load_VertexBuffer(GfxBufferObj **vb, unsigned __int8 *bufferData, int sizeInBytes)
 {
     unsigned __int8 *v3; // eax
 
@@ -392,10 +239,7 @@ void __cdecl R_InitDynamicIndexBufferState(GfxIndexBufferState *ib, int indexCou
 
 void __cdecl R_DestroyDynamicBuffers()
 {
-    IDirect3DSurface9 *v0; // [esp+0h] [ebp-14h]
-    IDirect3DSurface9 *buffer; // [esp+4h] [ebp-10h]
-    IDirect3DSurface9 *var; // [esp+8h] [ebp-Ch]
-    IDirect3DIndexBuffer9 *varCopy; // [esp+Ch] [ebp-8h]
+    GfxSurfaceObj *buffer; // [esp+4h] [ebp-10h]
     int bufferIter; // [esp+10h] [ebp-4h]
     int bufferItera; // [esp+10h] [ebp-4h]
     int bufferIterb; // [esp+10h] [ebp-4h]
@@ -405,22 +249,8 @@ void __cdecl R_DestroyDynamicBuffers()
     {
         if ( gfxBuf.preTessIndexBufferPool[bufferIter].buffer )
         {
-            do
-            {
-                if ( r_logFile )
-                {
-                    if ( r_logFile->current.integer )
-                        RB_LogPrint("gfxBuf.preTessIndexBufferPool[bufferIter].buffer->Release()\n");
-                }
-                varCopy = gfxBuf.preTessIndexBufferPool[bufferIter].buffer;
-                gfxBuf.preTessIndexBufferPool[bufferIter].buffer = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    (IDirect3DSurface9 *)varCopy,
-                    "gfxBuf.preTessIndexBufferPool[bufferIter].buffer",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    693);
-            }
-            while ( alwaysfails );
+            Gfx_Release(gfxBuf.preTessIndexBufferPool[bufferIter].buffer);
+            gfxBuf.preTessIndexBufferPool[bufferIter].buffer = nullptr;
         }
         Z_VirtualFree(gfxBuf.preTessIndexBufferPool[bufferIter].indices, 19);
         gfxBuf.preTessIndexBufferPool[bufferIter].indices = 0;
@@ -429,19 +259,8 @@ void __cdecl R_DestroyDynamicBuffers()
     {
         if ( gfxBuf.dynamicIndexBufferPool[bufferItera].buffer )
         {
-            do
-            {
-                if ( r_logFile && r_logFile->current.integer )
-                    RB_LogPrint("gfxBuf.dynamicIndexBufferPool[bufferIter].buffer->Release()\n");
-                var = (IDirect3DSurface9 *)gfxBuf.dynamicIndexBufferPool[bufferItera].buffer;
-                gfxBuf.dynamicIndexBufferPool[bufferItera].buffer = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    var,
-                    "gfxBuf.dynamicIndexBufferPool[bufferIter].buffer",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    705);
-            }
-            while ( alwaysfails );
+            Gfx_Release(gfxBuf.dynamicIndexBufferPool[bufferItera].buffer);
+            gfxBuf.dynamicIndexBufferPool[bufferItera].buffer = nullptr;
         }
     }
     R_FreeWaterSimulationVertexBuffers();
@@ -449,19 +268,8 @@ void __cdecl R_DestroyDynamicBuffers()
     {
         if ( gfxBuf.skinnedCacheVbPool[bufferIterb].buffer )
         {
-            do
-            {
-                if ( r_logFile && r_logFile->current.integer )
-                    RB_LogPrint("gfxBuf.skinnedCacheVbPool[bufferIter].buffer->Release()\n");
-                buffer = (IDirect3DSurface9 *)gfxBuf.skinnedCacheVbPool[bufferIterb].buffer;
-                gfxBuf.skinnedCacheVbPool[bufferIterb].buffer = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    buffer,
-                    "gfxBuf.skinnedCacheVbPool[bufferIter].buffer",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    718);
-            }
-            while ( alwaysfails );
+            Gfx_Release(gfxBuf.skinnedCacheVbPool[bufferIterb].buffer);
+            gfxBuf.skinnedCacheVbPool[bufferIterb].buffer = nullptr;
         }
         Z_VirtualFree(gfxBuf.skinnedCacheVbPool[bufferIterb].verts, 19);
         gfxBuf.skinnedCacheVbPool[bufferIterb].verts = 0;
@@ -470,19 +278,8 @@ void __cdecl R_DestroyDynamicBuffers()
     {
         if ( gfxBuf.dynamicVertexBufferPool[bufferIterc].buffer )
         {
-            do
-            {
-                if ( r_logFile && r_logFile->current.integer )
-                    RB_LogPrint("gfxBuf.dynamicVertexBufferPool[bufferIter].buffer->Release()\n");
-                v0 = (IDirect3DSurface9 *)gfxBuf.dynamicVertexBufferPool[bufferIterc].buffer;
-                gfxBuf.dynamicVertexBufferPool[bufferIterc].buffer = 0;
-                R_ReleaseAndSetNULL<IDirect3DIndexBuffer9>(
-                    v0,
-                    "gfxBuf.dynamicVertexBufferPool[bufferIter].buffer",
-                    "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_buffers.cpp",
-                    729);
-            }
-            while ( alwaysfails );
+            Gfx_Release(gfxBuf.dynamicVertexBufferPool[bufferIterc].buffer);
+            gfxBuf.dynamicVertexBufferPool[bufferIterc].buffer = nullptr;
         }
     }
     R_ShutdownTempSkinBuf();
@@ -545,12 +342,12 @@ void __cdecl R_CreateParticleCloudBuffer()
     quadIndices[4] = 1;
     quadIndices[5] = 3;
     location = 1;
-    vertSizeInBytes = 0x10000;
+    vertSizeInBytes = 2 * 4096 * sizeof(GfxParticleCloudVertex);
     cornerStep = 0x2000;
     indexSizeInBytes = 12288;
     lfsr = 511;
     mask = 576;
-    particleVerts = (GfxParticleCloudVertex *)R_AllocStaticVertexBuffer(&gfxBuf.particleCloudVertexBuffer, 0x10000);
+    particleVerts = (GfxParticleCloudVertex *)R_AllocStaticVertexBuffer(&gfxBuf.particleCloudVertexBuffer, vertSizeInBytes);
     particleVertsIter = particleVerts;
     gaussParticleVertsIter = particleVerts + 4096;
     particleIndices = (unsigned __int16 *)R_AllocStaticIndexBuffer(&gfxBuf.particleCloudIndexBuffer, 24576);
@@ -610,10 +407,13 @@ void __cdecl R_CreateParticleCloudBuffer()
                     *(unsigned int *)particleVertsIter->xyz = *(unsigned int *)&xyz[0][0];
                     particleVertsIter->xyz[2] = xyz[0][2];
                     particleVertsIter->corner = (_WORD)cornerIter << 13;
-                    ++particleVertsIter;
                     *(unsigned int *)gaussParticleVertsIter->xyz = *(unsigned int *)&xyz[1][0];
                     gaussParticleVertsIter->xyz[2] = xyz[1][2];
-                    gaussParticleVertsIter->corner = (_WORD)cornerIter << 13;
+                    gaussParticleVertsIter->corner = particleVertsIter->corner;
+                    // WaW shaders read TEXCOORD0 directly. Native shaders decode the packed corner.
+                    particleVertsIter->texcoord[0] = gaussParticleVertsIter->texcoord[0] = (cornerIter & 1) * UINT16_MAX;
+                    particleVertsIter->texcoord[1] = gaussParticleVertsIter->texcoord[1] = (cornerIter >> 1) * UINT16_MAX;
+                    ++particleVertsIter;
                     ++gaussParticleVertsIter;
                 }
                 for ( indIter = 0; indIter != 6; ++indIter )

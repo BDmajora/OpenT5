@@ -8,6 +8,7 @@
  *
  * Tom St Denis, tomstdenis@gmail.com, http://libtom.org
  */
+#define LTC_SOURCE
 #include "tomcrypt.h"
 
 /**

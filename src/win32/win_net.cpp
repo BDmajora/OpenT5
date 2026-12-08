@@ -9,6 +9,11 @@
 #include <clientscript/cscr_debugger.h>
 #include <universal/com_memory.h>
 #include "win_main.h"
+#include <cstring>
+
+#if defined(_WIN32)
+typedef int socklen_t; // POSIX name for the address-length type (ws2tcpip.h has the same typedef)
+#endif
 
 const dvar_t *ip;
 const dvar_t *port;
@@ -51,68 +56,46 @@ NET_IPSocket
 ====================
 */
 // ADD: from kcod4. This is to replace the shitty demonware net
-unsigned int __cdecl NET_IPSocket(const char *net_interface, int port)
+static SOCKET NET_IPSocket(const char *interfaceName, uint16_t portNumber, int &error)
 {
-    const char *v2; // eax
-    const char *v4; // eax
-    const char *v5; // eax
-    const char *v6; // eax
-    sockaddr address; // [esp+0h] [ebp-24h] BYREF
-    int _true; // [esp+18h] [ebp-Ch] BYREF
-    int i; // [esp+1Ch] [ebp-8h] BYREF
-    unsigned int newsocket; // [esp+20h] [ebp-4h]
+    const char *name = interfaceName && *interfaceName ? interfaceName : "localhost";
+    Com_Printf(16, "Opening IP socket: %s:%u\n", name, static_cast<unsigned int>(portNumber));
+    const SOCKET handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (handle == INVALID_SOCKET)
+    {
+        error = WSAGetLastError();
+        if (error != WSAEAFNOSUPPORT)
+            Com_PrintWarning(16, "UDP_OpenSocket: socket: %s\n", NET_ErrorString());
+        return INVALID_SOCKET;
+    }
 
-    _true = 1;
-    i = 1;
-    if (net_interface)
-        Com_Printf(16, "Opening IP socket: %s:%i\n", net_interface, port);
-    else
-        Com_Printf(16, "Opening IP socket: localhost:%i\n", port);
-    newsocket = socket(2, 2, 17);
-    if (newsocket == -1)
+    const auto fail = [&](const char *operation) {
+        error = WSAGetLastError();
+        Com_PrintWarning(16, "UDP_OpenSocket: %s: %s\n", operation, NET_ErrorString());
+        closesocket(handle);
+        return INVALID_SOCKET;
+    };
+    DWORD nonBlocking = 1;
+    if (ioctlsocket(handle, FIONBIO, &nonBlocking) == SOCKET_ERROR)
+        return fail("ioctl FIONBIO");
+    const int broadcast = 1;
+    if (setsockopt(handle, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char *>(&broadcast), sizeof(broadcast)) == SOCKET_ERROR)
+        return fail("setsockopt SO_BROADCAST");
+
+    sockaddr_in address{};
+    if (I_stricmp(name, "localhost") && !Sys_StringToSockaddr(name, reinterpret_cast<sockaddr *>(&address)))
     {
-        if (WSAGetLastError() != 10047)
-        {
-            v2 = NET_ErrorString();
-            Com_PrintWarning(16, "WARNING: UDP_OpenSocket: socket: %s\n", v2);
-        }
-        return 0;
+        error = WSAEADDRNOTAVAIL;
+        Com_PrintWarning(16, "UDP_OpenSocket: could not resolve interface '%s'\n", name);
+        closesocket(handle);
+        return INVALID_SOCKET;
     }
-    else if (ioctlsocket(newsocket, 0x8004667E, (unsigned long *)&_true) == -1)
-    {
-        v4 = NET_ErrorString();
-        Com_PrintWarning(16, "WARNING: UDP_OpenSocket: ioctl FIONBIO: %s\n", v4);
-        return 0;
-    }
-    else if (setsockopt(newsocket, 0xFFFF, 32, (const char *)&i, 4) == -1)
-    {
-        v5 = NET_ErrorString();
-        Com_PrintWarning(16, "WARNING: UDP_OpenSocket: setsockopt SO_BROADCAST: %s\n", v5);
-        return 0;
-    }
-    else
-    {
-        if (net_interface && *net_interface && I_stricmp(net_interface, "localhost"))
-            Sys_StringToSockaddr(net_interface, &address);
-        else
-            *(_DWORD *)&address.sa_data[2] = 0;
-        if (port == -1)
-            *(_WORD *)address.sa_data = 0;
-        else
-            *(_WORD *)address.sa_data = htons(port);
-        address.sa_family = 2;
-        if (bind(newsocket, &address, 16) == -1)
-        {
-            v6 = NET_ErrorString();
-            Com_PrintWarning(16, "WARNING: UDP_OpenSocket: bind: %s\n", v6);
-            closesocket(newsocket);
-            return 0;
-        }
-        else
-        {
-            return newsocket;
-        }
-    }
+    address.sin_port = htons(portNumber);
+    address.sin_family = AF_INET;
+    if (bind(handle, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == SOCKET_ERROR)
+        return fail("bind");
+    error = 0;
+    return handle;
 }
 
 
@@ -127,6 +110,10 @@ const char *__cdecl NET_ErrorString()
     int Error; // [esp+0h] [ebp-8h]
 
     Error = WSAGetLastError();
+#if defined(BO1_POSIX)
+    if (Error > 0 && Error < 10000)
+        return std::strerror(Error);
+#endif
     if ( Error > 11001 )
     {
         switch ( Error )
@@ -222,7 +209,7 @@ const char *__cdecl NET_ErrorString()
                 result = "WSAENETRESET";
                 break;
             case 10053:
-                result = "WSWSAECONNABORTEDAEINTR";
+                result = "WSAECONNABORTED";
                 break;
             case 10054:
                 result = "WSAECONNRESET";
@@ -349,8 +336,8 @@ int __cdecl Sys_GetPacket(netadr_t *net_from, msg_t *net_message)
     int err; // [esp+1Ch] [ebp-14h]
     int ret; // [esp+20h] [ebp-10h]
     int protocol; // [esp+24h] [ebp-Ch]
-    int fromlen; // [esp+28h] [ebp-8h] BYREF
-    unsigned int net_socket; // [esp+2Ch] [ebp-4h]
+    socklen_t fromlen; // [esp+28h] [ebp-8h] BYREF
+    SOCKET net_socket; // [esp+2Ch] [ebp-4h]
 
     //for (protocol = 0; protocol < 2; ++protocol)
     {
@@ -358,7 +345,7 @@ int __cdecl Sys_GetPacket(netadr_t *net_from, msg_t *net_message)
         //    net_socket = ipx_socket;
         //else
             net_socket = ip_socket;
-        if (net_socket)
+        if (net_socket != INVALID_SOCKET)
         {
             fromlen = 16;
             ret = recvfrom(net_socket, (char *)net_message->data, net_message->maxsize, 0, &from, &fromlen);
@@ -484,9 +471,9 @@ char __cdecl Sys_SendPacket(unsigned int length, unsigned __int8 *data, netadr_t
     int err; // [esp+0h] [ebp-20h]
     sockaddr addr; // [esp+4h] [ebp-1Ch] BYREF
     int ret; // [esp+14h] [ebp-Ch]
-    unsigned int net_socket; // [esp+18h] [ebp-8h]
+    SOCKET net_socket; // [esp+18h] [ebp-8h]
 
-    net_socket = 0;
+    net_socket = INVALID_SOCKET;
     switch (to.type)
     {
     case NA_BROADCAST:
@@ -506,7 +493,7 @@ char __cdecl Sys_SendPacket(unsigned int length, unsigned __int8 *data, netadr_t
         Com_Error(ERR_FATAL, "Sys_SendPacket: bad address type");
         break;
     }
-    if (!net_socket)
+    if (net_socket == INVALID_SOCKET)
         return 1;
     NetadrToSockadr(&to, &addr);
     //if (usingSocks && to.type == NA_IP)
@@ -590,7 +577,7 @@ NET_GetLocalAddress
 int NET_GetLocalAddress()
 {
     int result; // eax
-    u_long v1; // [esp+0h] [ebp-114h]
+    uint32_t v1; // a 32-bit address (u_long is 64 bits on POSIX; HIBYTE below depends on the width) // [esp+0h] [ebp-114h]
     char hostname[256]; // [esp+4h] [ebp-110h] BYREF
     hostent *hostInfo; // [esp+108h] [ebp-Ch]
     int n; // [esp+10Ch] [ebp-8h]
@@ -637,15 +624,19 @@ void __cdecl NET_OpenIP()
     port = _Dvar_RegisterInt("net_port", 3074, 0, 0xFFFF, 0x20u, "Network port");
 
     // ADD - network augmentation to replace demonware net (cod4)
-    for (int i = 0; i < 10; ++i)
+    const int firstPort = port->current.integer;
+    for (int i = 0; i < 10 && firstPort + i <= UINT16_MAX; ++i)
     {
-        ip_socket = NET_IPSocket(ip->current.string, i + port->current.integer);
-        if (ip_socket)
+        int error = 0;
+        ip_socket = NET_IPSocket(ip->current.string, static_cast<uint16_t>(firstPort + i), error);
+        if (ip_socket != INVALID_SOCKET)
         {
-            Dvar_SetInt((dvar_s *)port, i + port->current.integer);
+            Dvar_SetInt((dvar_s *)port, firstPort + i);
             NET_GetLocalAddress();
             return;
         }
+        if (error != WSAEADDRINUSE)
+            break;
     }
     Com_PrintWarning(16, "WARNING: Couldn't allocate IP port\n");
     // END
@@ -684,7 +675,7 @@ int __cdecl dwPlatformInit(bdNetStartParams *params)
     if ( ip && I_strcmp(ip->current.string, "localhost") )
     {
         params->m_useAnyIP = 0;
-        //bdInetAddr::bdInetAddr(&forceAddr, (char *)ip->current.integer);
+        //bdInetAddr::bdInetAddr(&forceAddr, (char *)ip->current.string);
         bindAddr = forceAddr;
         //bdInetAddr::~bdInetAddr(&forceAddr);
     }
@@ -765,7 +756,7 @@ int __cdecl Sys_SocketPool_GetPacket(netadr_t *net_from, msg_t *net_message)
     sockaddr from; // [esp+4h] [ebp-20h] BYREF
     int err; // [esp+18h] [ebp-Ch]
     int ret; // [esp+1Ch] [ebp-8h]
-    int fromlen; // [esp+20h] [ebp-4h] BYREF
+    socklen_t fromlen; // [esp+20h] [ebp-4h] BYREF
 
     if ( !Sys_IsMainThread() )
         return 0;
@@ -836,10 +827,10 @@ void __cdecl NET_Config(int enableNetworking)
         }
         if ( stop )
         {
-            if ( ip_socket && ip_socket != -1 )
+            if ( ip_socket != INVALID_SOCKET )
             {
                 closesocket(ip_socket);
-                ip_socket = 0;
+                ip_socket = INVALID_SOCKET;
             }
             if ( socks_socket && socks_socket != -1 )
             {
@@ -1018,7 +1009,7 @@ unsigned int __cdecl NET_TCPIPSocket(char *net_interface, int port, int type)
     }
     else
     {
-        if ( ioctlsocket(newsocket, -2147195266, (u_long *)&_true) == -1 )
+        if ( ioctlsocket(newsocket, FIONBIO, &_true) == -1 )
         {
             v5 = NET_ErrorString();
             Com_PrintWarning(16, "WARNING: NET_TCPIPSocket: ioctl FIONBIO: %s\n", v5);
@@ -1027,7 +1018,7 @@ unsigned int __cdecl NET_TCPIPSocket(char *net_interface, int port, int type)
         if ( net_interface && *net_interface && I_stricmp(net_interface, "localhost") )
             Sys_StringToSockaddr(net_interface, (sockaddr *)&address);
         else
-            address.sin_addr.S_un.S_addr = 0;
+            address.sin_addr.s_addr = 0;
         if ( port == -1 )
             address.sin_port = 0;
         else
@@ -1072,13 +1063,13 @@ int __cdecl NET_Select(unsigned int socket)
     fd_set writefds; // [esp+110h] [ebp-110h] BYREF
     timeval time; // [esp+218h] [ebp-8h] BYREF
 
-    readfds.fd_count = 1;
-    readfds.fd_array[0] = socket;
-    writefds.fd_count = 1;
-    writefds.fd_array[0] = socket;
+    FD_ZERO(&readfds);
+    FD_SET(socket, &readfds);
+    FD_ZERO(&writefds);
+    FD_SET(socket, &writefds);
     time.tv_sec = 5;
     time.tv_usec = 0;
-    err = select(0, &readfds, &writefds, 0, &time);
+    err = select(socket + 1, &readfds, &writefds, 0, &time); // nfds is ignored by Winsock
     if ( err )
     {
         if ( err == -1 )

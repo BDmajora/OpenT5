@@ -68,6 +68,12 @@ void __cdecl StringTable_ParseFileIntoTable(const char *filename, StringTable *t
             }
         }
         valueCount = table->columnCount * rowCount;
+        if ( valueCount > 0x10000 )
+        {
+            Com_PrintWarning(10, "CSV file %s has too many elements: %i (max is %i)\n", filename, valueCount, 0x10000);
+            rowCount = 0x10000 / table->columnCount;
+            valueCount = table->columnCount * rowCount;
+        }
         if ( !valueCount )
             valueCount = 1;
         Com_EndParseSession();
@@ -81,7 +87,7 @@ void __cdecl StringTable_ParseFileIntoTable(const char *filename, StringTable *t
         {
             __debugbreak();
         }
-        table->values = (StringTableCell *)StringTable_Alloc(8 * valueCount);
+        table->values = (StringTableCell *)StringTable_Alloc(sizeof(StringTableCell) * valueCount);
         table->cellIndex = (__int16 *)StringTable_Alloc(2 * valueCount);
         for ( idx = 0; idx < valueCount; ++idx )
             table->cellIndex[idx] = idx;
@@ -97,54 +103,26 @@ void __cdecl StringTable_ParseFileIntoTable(const char *filename, StringTable *t
             {
                 if ( *token != 35 )
                 {
-                    if ( nextValue >= (unsigned int)valueCount
-                        && !Assert_MyHandler(
-                                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
-                                    138,
-                                    0,
-                                    "nextValue doesn't index valueCount\n\t%i not in [0, %i)",
-                                    nextValue,
-                                    valueCount) )
-                    {
-                        __debugbreak();
-                    }
+                    if ( table->rowCount >= rowCount )
+                        break;
                     v2 = String_Alloc(token);
                     table->values[nextValue].string = v2;
                     v3 = StringTable_HashString(token);
                     table->values[nextValue++].hash = v3;
-                    if ( table->columnCount != 1
-                        && nextValue % table->columnCount != 1
-                        && !Assert_MyHandler(
-                                    "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
-                                    143,
-                                    0,
-                                    "%s",
-                                    "table->columnCount == 1 || nextValue % table->columnCount == 1") )
-                    {
-                        __debugbreak();
-                    }
                     while ( nextValue % table->columnCount )
                     {
                         token = (const char *)Com_ParseOnLine(&parse);
                         if ( *token == 92 )
                             ++token;
-                        if ( *token == 64 )
+                        else if ( *token == 64 )
                         {
                             stringRef = token + 1;
                             token = (const char *)SE_GetString_LoadObj(token + 1);
                             if ( !token )
+                            {
                                 Com_Error(ERR_DROP, "Couldn't find localization entry for '%s' in file %s\n", stringRef, filename);
-                        }
-                        if ( nextValue >= (unsigned int)valueCount
-                            && !Assert_MyHandler(
-                                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
-                                        158,
-                                        0,
-                                        "nextValue doesn't index valueCount\n\t%i not in [0, %i)",
-                                        nextValue,
-                                        valueCount) )
-                        {
-                            __debugbreak();
+                                token = stringRef - 1;
+                            }
                         }
                         v4 = String_Alloc(token);
                         table->values[nextValue].string = v4;
@@ -155,27 +133,6 @@ void __cdecl StringTable_ParseFileIntoTable(const char *filename, StringTable *t
                 }
                 Com_SkipRestOfLine(&parse);
             }
-        }
-        if ( table->rowCount != rowCount
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
-                        169,
-                        0,
-                        "%s",
-                        "table->rowCount == rowCount") )
-        {
-            __debugbreak();
-        }
-        if ( table->rowCount * table->columnCount != valueCount
-            && valueCount != 1
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
-                        170,
-                        0,
-                        "%s",
-                        "table->columnCount * table->rowCount == valueCount || valueCount == 1") )
-        {
-            __debugbreak();
         }
         if ( table->rowCount * table->columnCount > 0x4000 )
         {
@@ -197,7 +154,7 @@ void __cdecl StringTable_ParseFileIntoTable(const char *filename, StringTable *t
             __debugbreak();
         }
         s_sortTable = table;
-        qsort(table->cellIndex, valueCount, 2u, (int (__cdecl *)(const void *, const void *))CellCompare);
+        qsort(table->cellIndex, valueCount, sizeof(*(table->cellIndex)), (int (__cdecl *)(const void *, const void *))CellCompare);
         s_sortTable = 0;
         Com_EndParseSession();
         if ( buffer )
@@ -212,11 +169,11 @@ unsigned __int8 *__cdecl StringTable_Alloc(unsigned int size)
 
 int __cdecl CellCompare(__int16 *a, __int16 *b)
 {
-    __int16 cellIndexB; // [esp+8h] [ebp-10h]
-    __int16 cellIndexA; // [esp+Ch] [ebp-Ch]
+    int cellIndexB; // [esp+8h] [ebp-10h]
+    int cellIndexA; // [esp+Ch] [ebp-Ch]
 
-    cellIndexA = *a;
-    cellIndexB = *b;
+    cellIndexA = *reinterpret_cast<const unsigned __int16 *>(a);
+    cellIndexB = *reinterpret_cast<const unsigned __int16 *>(b);
     if ( !s_sortTable
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
@@ -227,6 +184,8 @@ int __cdecl CellCompare(__int16 *a, __int16 *b)
     {
         __debugbreak();
     }
+    if ( !s_sortTable )
+        return 0;
     if ( cellIndexA >= s_sortTable->columnCount * s_sortTable->rowCount
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\universal\\com_stringtable_obj.cpp",
@@ -247,10 +206,11 @@ int __cdecl CellCompare(__int16 *a, __int16 *b)
     {
         __debugbreak();
     }
-    if ( s_sortTable->values[cellIndexA].hash == s_sortTable->values[cellIndexB].hash )
+    const int hashA = s_sortTable->values[cellIndexA].hash;
+    const int hashB = s_sortTable->values[cellIndexB].hash;
+    if ( hashA == hashB )
         return cellIndexA % s_sortTable->columnCount - cellIndexB % s_sortTable->columnCount;
-    else
-        return s_sortTable->values[cellIndexA].hash - s_sortTable->values[cellIndexB].hash;
+    return hashA < hashB ? -1 : 1;
 }
 
 void __cdecl StringTable_GetAsset_LoadObj(const char *filename, StringTable **tablePtr)
@@ -260,7 +220,7 @@ void __cdecl StringTable_GetAsset_LoadObj(const char *filename, StringTable **ta
     table = (StringTable *)Hunk_FindDataForFile(12, filename);
     if ( !table )
     {
-        table = (StringTable *)StringTable_Alloc(0x14u);
+        table = (StringTable *)StringTable_Alloc(sizeof(StringTable));
         table->name = 0;
         table->columnCount = 0;
         table->rowCount = 0;

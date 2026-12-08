@@ -200,7 +200,7 @@ void rigid_body_constraint_wheel::get_wheel_collide_segment(
     //
     //v17[0] = a2;
     //v17[1] = p1a;
-    if (((unsigned __int8)p0 & 0xF) != 0
+    if (((unsigned __int8)(uintptr_t)p0 & 0xF) != 0
         && _tlAssert(
             "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_math.h",
             444,
@@ -209,7 +209,7 @@ void rigid_body_constraint_wheel::get_wheel_collide_segment(
     {
         __debugbreak();
     }
-    if (((unsigned __int8)p1 & 0xF) != 0
+    if (((unsigned __int8)(uintptr_t)p1 & 0xF) != 0
         && _tlAssert(
             "c:\\projects_pc\\cod\\codsrc\\tl\\physics\\include\\phys_math.h",
             444,
@@ -451,8 +451,9 @@ void rigid_body_constraint_wheel::setup_constraint(pulse_sum_constraint_solver *
     this->m_ps_suspension = 0;
     this->m_ps_side_fric = 0;
     this->m_ps_fwd_fric = 0;
-    ps_wheel = (pulse_sum_wheel *)this->m_wheel_flags;
-    if (((unsigned __int8)ps_wheel & 1) != 0)
+    // the decompile kept the flags in ps_wheel's register here (the pointer is assigned later, at psw)
+    const unsigned int wheelFlags = this->m_wheel_flags;
+    if ((wheelFlags & 1) != 0)
     {
         b1 = this->b1;
         phys_multiply(&b1_suspension_dir, &this->b1->m_mat, &this->m_b1_suspension_dir_loc);
@@ -488,9 +489,9 @@ void rigid_body_constraint_wheel::setup_constraint(pulse_sum_constraint_solver *
         v13 = k_;
         k_ = this->m_hard_limit_dist - 3.400000095367432;
         if (k_ > v13)
-            v14 = (unsigned int)ps_wheel & 0xFFFFFFFD;
+            v14 = wheelFlags & ~2u;
         else
-            v14 = (unsigned int)ps_wheel | 2;
+            v14 = wheelFlags | 2;
         this->m_wheel_flags = v14;
         hitn.x = v7->m_mat.w.x + b2_r.x;
         hitn.y = y + v7->m_mat.w.y;
@@ -592,8 +593,8 @@ void rigid_body_constraint_wheel::setup_constraint(pulse_sum_constraint_solver *
         //v28 = (pulse_sum_normal *)phys_transient_allocator::allocate(
         v28 = (pulse_sum_normal *)
             psys->m_solver_memory_allocator.allocate(
-            160,
-            16,
+            sizeof(pulse_sum_normal),
+            alignof(pulse_sum_normal),
             0,
             SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
         ps_wheel->m_side = v28;
@@ -762,8 +763,8 @@ pulse_sum_normal *__thiscall pulse_sum_constraint_solver::create_pulse_sum_wheel
   result = (pulse_sum_normal *)//phys_transient_allocator::allocate(
                                  //&this->m_solver_memory_allocator,
                                  this->m_solver_memory_allocator.allocate(
-                                 160,
-                                 16,
+                                 sizeof(pulse_sum_normal),
+                                 alignof(pulse_sum_normal),
                                  0,
                                  SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
   psw->m_fwd = result;
@@ -777,8 +778,8 @@ pulse_sum_wheel *__thiscall pulse_sum_constraint_solver::create_pulse_sum_wheel(
 
   v2 = (pulse_sum_wheel **)//phys_transient_allocator::allocate(
                              this->m_solver_memory_allocator.allocate(
-                             192,
-                             16,
+                             sizeof(pulse_sum_wheel),
+                             alignof(pulse_sum_wheel),
                              0,
                              SOLVER_MEMORY_ALLOCATOR_ERROR_MSG);
   if ( !this->m_list_pulse_sum_wheel.m_last_next_ptr
@@ -793,8 +794,8 @@ pulse_sum_wheel *__thiscall pulse_sum_constraint_solver::create_pulse_sum_wheel(
   *v2 = 0;
   m_last_next_ptr = this->m_list_pulse_sum_wheel.m_last_next_ptr;
   ++this->m_list_pulse_sum_wheel.m_alloc_count;
-  *m_last_next_ptr = (pulse_sum_wheel *)v2;
+  *m_last_next_ptr = (pulse_sum_wheel *)v2; // audit:align-ok allocated with alignof(pulse_sum_wheel)
   this->m_list_pulse_sum_wheel.m_last_next_ptr = v2;
-  return (pulse_sum_wheel *)v2;
+  return (pulse_sum_wheel *)v2; // audit:align-ok allocated with alignof(pulse_sum_wheel)
 }
 

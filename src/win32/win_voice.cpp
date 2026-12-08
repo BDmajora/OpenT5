@@ -158,7 +158,7 @@ bool playing;
 void __cdecl Voice_IncomingVoiceData(unsigned __int8 talker, unsigned __int8 *data, int packetDataSize)
 {
     int v3; // [esp+0h] [ebp-201Ch]
-    _iobuf *stream; // [esp+8h] [ebp-2014h]
+    FILE *stream; // [esp+8h] [ebp-2014h]
     int v5; // [esp+10h] [ebp-200Ch]
     __int16 out[4096]; // [esp+14h] [ebp-2008h] BYREF
     unsigned int data_len; // [esp+2018h] [ebp-4h]

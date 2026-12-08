@@ -669,8 +669,8 @@ int Player_GetUseList(gentity_s *ent, useList_t *useList, int prevHintEntIndex)
             {
                 // zombies: SP Player_FindUsableEntities (SP 0x00817DB0) sends a plain trigger_radius down the touch
                 // path: only with a cursor hint set (gentity 0x98 = s.un3.item > 0, so not HINT_INHERIT or unset),
-                // bounds overlapping the player's touch box and in contact, fixed score -144, no reach / look-at /
-                // team test. MP's generic path took it only within 72 u of the bounds centre, with the look-at
+                // bounds overlapping the player's touch box and in contact, fixed score -144. MP's generic path
+                // took it only within 72 u of the bounds centre, with the look-at
                 // test and gEnt->team == the player's team (both 0 in Five). Five's hinted trigger_radius: the
                 // barrier rebuild trigger (_zombiemode_blockers) and the revive trigger (_laststand).
                 if (gEnt->s.un3.item > 0
@@ -682,6 +682,14 @@ int Player_GetUseList(gentity_s *ent, useList_t *useList, int prevHintEntIndex)
                     && touchMins[2] <= gEnt->r.absmax[2]
                     && SV_EntityContact(touchMins, touchMaxs, gEnt))
                 {
+                    if (gEnt->trigger.requireLookAt)
+                    {
+                        float direction[3];
+                        for (int axis = 0; axis < 3; ++axis)
+                            direction[axis] = (gEnt->r.absmin[axis] + gEnt->r.absmax[axis]) * 0.5f - origin[axis];
+                        if (Vec3Normalize(direction) > 0.0f && Vec3Dot(direction, forward) < v53)
+                            continue;
+                    }
                     useList[v42].score = -144.0f;
                     useList[v42++].ent = gEnt;
                 }

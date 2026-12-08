@@ -1102,7 +1102,7 @@ void CL_ConsolePrint_AddLine(
                         goto LABEL_79;
                     }
                     bcassert(con.lineOffset, sizeof(con.textTempLine));
-                    if (!IsValidMaterialHandle(*(Material *const *)(text + 3))
+                    if (!IsValidMaterialHandle(Material_FromTextIcon(text + 3))
                         && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\client\\cl_console.cpp",
                             1343,
@@ -1796,7 +1796,8 @@ unsigned int __cdecl CL_AddMessageIcon(
     {
         __debugbreak();
     }
-    *(unsigned int *)&msg[msgLenc] = (unsigned int)iconShader;
+    const unsigned int iconHandle = Material_TextIconHandle(iconShader);
+    memcpy(&msg[msgLenc], &iconHandle, sizeof(iconHandle));
     msgLend = msgLenc + 4;
     if ( msgLend - msgLen != 8
         && !Assert_MyHandler(
@@ -3437,7 +3438,7 @@ void __cdecl ConDrawInput_AutoCompleteArg(const char **stringList, int stringCou
         }
         if ( matchCount )
         {
-            qsort(matches, matchCount, 4u, (int (__cdecl *)(const void *, const void *))ConDrawInput_CompareStrings);
+            qsort(matches, matchCount, sizeof(*(matches)), (int (__cdecl *)(const void *, const void *))ConDrawInput_CompareStrings);
             consoleFont = cls.consoleFont;
             ArgChar = ConDrawInput_TextFieldFirstArgChar();
             x = (float)((float)R_TextWidth(g_consoleField.buffer, ArgChar, consoleFont) + conDrawInputGlob.leftX) - 6.0;
@@ -3902,7 +3903,7 @@ char *__cdecl Con_GetVersionString()
     int BuildNumber; // eax
 
     BuildNumber = Com_GetBuildNumber();
-    return va("Build %d %s", BuildNumber, "win-x86");
+    return va("Build %d %s", BuildNumber, CPUSTRING);
 }
 
 void __cdecl Con_PageUp()

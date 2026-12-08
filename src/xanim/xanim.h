@@ -2,7 +2,7 @@
 #include <clientscript/cscr_main.h>
 #include "dobj.h"
 
-#include <d3d9.h>
+#include <gfx_d3d/r_device.h>
 #include <flame/flame_system.h>
 #include <universal/com_pack.h>
 #include <gfx_d3d/r_gfx.h>
@@ -257,9 +257,9 @@ struct XSurface // sizeof=0x44
         unsigned __int16 *triIndices;
         XSurfaceVertexInfo vertInfo;
         GfxPackedVertex *verts0;
-        IDirect3DVertexBuffer9 *vb0;
+        GfxBufferObj *vb0;
         XRigidVertList *vertList;
-        IDirect3DIndexBuffer9 *indexBuffer;
+        GfxBufferObj *indexBuffer;
         int partBits[5];
 };
 

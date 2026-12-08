@@ -806,7 +806,7 @@ char __cdecl MT_RemoveMemoryNode(scriptInstance_t inst, int oldNode, unsigned in
 }
 char *__cdecl MT_Alloc(int numBytes, int type, scriptInstance_t inst)
 {
-    return (char *)&gScrMemTreeGlob[inst] + 16 * MT_AllocIndex(inst, numBytes, type);
+    return (char *)&gScrMemTreeGlob[inst] + 16 * MT_AllocIndex(inst, numBytes, type); // audit:size-ok the memory tree allocates in 16-byte units, not structures
 }
 
 void __cdecl MT_Free(_BYTE *p, int numBytes, scriptInstance_t inst)

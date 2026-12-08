@@ -85,6 +85,8 @@ struct GfxModelRigidSurface // sizeof=0x38
     GfxScaledPlacement placement;
 };
 
+inline constexpr size_t skippedModelSurfaceBytes = alignof(GfxModelSkinnedSurface);
+
 struct __declspec(align(8)) SkinXModelCmd // sizeof=0x30
 {
     void *modelSurfs;

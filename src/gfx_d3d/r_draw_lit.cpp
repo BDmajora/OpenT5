@@ -40,7 +40,7 @@ void    R_SetDrawLitConstants(
         CONST_SRC_CODE_SKY_TRANSITION,
         r_skyTransition->current.value,
         0.0f,
-        r_treeScale->current.value,
+        (float)r_treeScale->current.integer, // an int dvar: was its bits read as a float
         r_testScale->current.value);
 
     R_SetCodeConstant(source,
@@ -65,7 +65,7 @@ void    R_SetDrawLitConstants(
         skyColorMatrix.m[3][2]);
 }
 
-void R_DrawCloakHDR(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, CloakPhaseID phase)
+void R_DrawCloakHDR(const GfxViewInfo *viewInfo, CloakPhaseID phase)
 {
     const float *CloudArea; // [esp-1AA4h] [ebp-1AB0h]
     GfxCmdBufSourceState state; // [esp-1AA0h] [ebp-1AACh] BYREF
@@ -106,9 +106,7 @@ void R_DrawCloakHDR(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, CloakPhaseID
                 &state,
                 viewInfo,
                 &viewInfo->drawList[6],
-                &viewInfo->cullViewInfo.viewParms,
-                cmdBuf,
-                0);
+                &viewInfo->cullViewInfo.viewParms);
     }
     else
     {
@@ -118,9 +116,7 @@ void R_DrawCloakHDR(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, CloakPhaseID
             &state,
             viewInfo,
             &viewInfo->drawList[6],
-            &viewInfo->cullViewInfo.viewParms,
-            cmdBuf,
-            0);
+            &viewInfo->cullViewInfo.viewParms);
     }
 }
 
@@ -139,7 +135,6 @@ void __cdecl R_DrawCloakPrePassCallbackHDR(
     R_SetRenderTarget(context, viewInfo->sceneComposition.mainSceneMSAA);
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -148,7 +143,7 @@ void __cdecl R_DrawCloakPrePassCallbackHDR(
     info.baseTechType = 10;
     R_DrawSurfs(context, prepassContext.state, &viewInfo->drawList[6]);
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void __cdecl R_DrawCloakPostEmissiveCallbackHDR(
@@ -166,7 +161,6 @@ void __cdecl R_DrawCloakPostEmissiveCallbackHDR(
     R_SetRenderTarget(context, viewInfo->sceneComposition.mainSceneMSAA);
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
@@ -175,13 +169,11 @@ void __cdecl R_DrawCloakPostEmissiveCallbackHDR(
     info.baseTechType = 4;
     R_DrawSurfs(context, prepassContext.state, &info);
     if ( (viewInfo->sceneComposition.renderingMode & 7) == 0 )
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void    R_DrawLit(
                 const GfxViewInfo *viewInfo,
-                GfxCmdBuf *cmdBuf,
-                GfxCmdBuf *prepassCmdBuf,
                 LitPhaseID phase)
 {
     void *v5; // esp
@@ -201,9 +193,7 @@ void    R_DrawLit(
                 &v6,
                 viewInfo,
                 &viewInfo->drawList[1],
-                &viewInfo->cullViewInfo.viewParms,
-                cmdBuf,
-                prepassCmdBuf);
+                &viewInfo->cullViewInfo.viewParms);
         }
         else if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_draw_lit.cpp", 636, 0, "invalid phase") )
         {
@@ -218,9 +208,7 @@ void    R_DrawLit(
             &v6,
             viewInfo,
             viewInfo->drawList,
-            &viewInfo->cullViewInfo.viewParms,
-            cmdBuf,
-            prepassCmdBuf);
+            &viewInfo->cullViewInfo.viewParms);
     }
 }
 
@@ -233,14 +221,13 @@ void __cdecl R_DrawLitCallback(const void *userData, GfxCmdBufContext context, G
         R_SetRenderTarget(prepassContext, viewInfo->sceneComposition.mainSceneMSAA);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
             viewInfo->cullViewInfo.scissorViewport.height);
     R_DrawSurfs(context, prepassContext.state, viewInfo->drawList);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
 void __cdecl R_DrawLitPostResolveCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -252,17 +239,16 @@ void __cdecl R_DrawLitPostResolveCallback(const void *userData, GfxCmdBufContext
         R_SetRenderTarget(prepassContext, viewInfo->sceneComposition.mainSceneMSAA);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
             viewInfo->cullViewInfo.scissorViewport.height);
     R_DrawSurfs(context, prepassContext.state, &viewInfo->drawList[1]);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 
-void R_DrawDecal(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, GfxCmdBuf *prepassCmdBuf)
+void R_DrawDecal(const GfxViewInfo *viewInfo)
 {
     const float *CloudArea; // [esp-1AA4h] [ebp-1AB0h]
     GfxCmdBufSourceState v10; // [esp-1AA0h] [ebp-1AACh] BYREF
@@ -294,9 +280,7 @@ void R_DrawDecal(const GfxViewInfo *viewInfo, GfxCmdBuf *cmdBuf, GfxCmdBuf *prep
         &v10,
         viewInfo,
         &viewInfo->drawList[3],
-        &viewInfo->cullViewInfo.viewParms,
-        cmdBuf,
-        prepassCmdBuf);
+        &viewInfo->cullViewInfo.viewParms);
 }
 
 void __cdecl R_DrawDecalCallback(const void *userData, GfxCmdBufContext context, GfxCmdBufContext prepassContext)
@@ -308,13 +292,12 @@ void __cdecl R_DrawDecalCallback(const void *userData, GfxCmdBufContext context,
         R_SetRenderTarget(prepassContext, viewInfo->sceneComposition.mainSceneMSAA);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
         R_HW_EnableScissor(
-            context.state->prim.device,
             viewInfo->cullViewInfo.scissorViewport.x,
             viewInfo->cullViewInfo.scissorViewport.y,
             viewInfo->cullViewInfo.scissorViewport.width,
             viewInfo->cullViewInfo.scissorViewport.height);
     R_DrawSurfs(context, prepassContext.state, &viewInfo->drawList[3]);
     if ((viewInfo->sceneComposition.renderingMode & 7) == 0)
-        R_HW_DisableScissor(context.state->prim.device);
+        R_HW_DisableScissor();
 }
 

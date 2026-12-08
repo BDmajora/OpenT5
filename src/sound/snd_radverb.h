@@ -20,7 +20,7 @@ struct snd_radverb // sizeof=0x60
     float lateSize;
     float diffusion;
 };
-static_assert(sizeof(snd_radverb) == 96);
+LAYOUT32_ASSERT(sizeof(snd_radverb) == 96);
 
 struct snd_rv_params
 {
@@ -161,7 +161,7 @@ void __cdecl SND_RvDelayInit(snd_rv_state *state, unsigned int values);
 void __cdecl SND_RvFrame(
                 snd_rv_params *params,
                 snd_rv_state *state,
-                const float *count,
+                unsigned int count,
                 const float *inLF,
                 const float *inRF,
                 const float *inLS,

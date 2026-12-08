@@ -1,3 +1,6 @@
+#include <database/t4/t4_convert.h>
+#include <algorithm>
+#include <cmath>
 #include <sound/snd_bo1_trace.h>
 #include <game_sp/g_sp_vision.h>
 #include <game_sp/g_sp_testplan.h>
@@ -26,6 +29,7 @@
 #include <qcommon/dobj_management.h>
 #include <xanim/dobj_utils.h>
 #include <game/actor_script_cmd.h>
+#include <game/actor_corpse.h>
 #include "g_combat_mp.h"
 #include <game/g_mover.h>
 #include <server_mp/sv_init_mp.h>
@@ -266,6 +270,13 @@ int __cdecl GScr_LoadScriptAndLabel(scriptInstance_t inst, const char *filename,
     if ( !Scr_LoadScript(inst, (char*)filename) && bEnforceExists )
         Com_Error(ERR_DROP, "Could not find script '%s'", filename);
     func = Scr_GetFunctionHandle(inst, filename, label);
+    // mod (T4 maps): a script only WaW had (a traverse animscript a path node names): the compat stub
+    if ( !func && T4_ScriptCompatActive() )
+    {
+        func = Scr_GetFunctionHandle(inst, T4_SCRIPT_STUB_FILE, T4_SCRIPT_STUB_FUNC);
+        if ( func )
+            Com_PrintWarning(23, "t4 scripts: '%s::%s' is not in this game: it does nothing\n", filename, label);
+    }
     if ( !func )
     {
         if ( bEnforceExists )
@@ -288,14 +299,13 @@ void __cdecl    GScr_LoadScripts(scriptInstance_t inst)
     {
         // zombies: the SP game's scripts (SP GScr_LoadScripts 0x00580370): maps/_callbacksetup, the
         // zombie animscripts, maps/<mapname>, the aitypes and traverses; no gametype, no pregame.
+        AnimScriptList *humanAnim = Actor_SP_GetAnimScriptStorage(AI_SPECIES_HUMAN);
+        memset(humanAnim, 0, sizeof(*humanAnim));
         GScr_SP_LoadScripts(inst);
         // zombies: species table setup (SP 0x007ef090, stores at 0x007ef160).
         // Brief said human/dog pointers stay NULL; exe points at their empty lists.
         // No human or MP dog scripts are loaded in zombiemode; the SP front end's human list was just loaded
         // (GScr_SP_LoadScripts; SP's set pass 0x007eeda0 points the table at it the same way).
-        AnimScriptList *humanAnim = Actor_SP_GetAnimScriptStorage(AI_SPECIES_HUMAN);
-        if ( G_SP_IsZombieMode() )
-            memset(humanAnim, 0, sizeof(*humanAnim));
         memset(&g_scr_data.dogAnim, 0, sizeof(g_scr_data.dogAnim));
         g_animScriptTable[AI_SPECIES_HUMAN] = humanAnim;
         g_animScriptTable[AI_SPECIES_DOG] = &g_scr_data.dogAnim;
@@ -383,7 +393,7 @@ void __cdecl GScr_SetScriptsForPathNode(scriptInstance_t inst, pathnode_t *loadN
                 {
                     __debugbreak();
                 }
-                loadNode->constant.animscriptfunc = (int)Hunk_FindDataForFile(1, animscript);
+                loadNode->constant.animscriptfunc = (int)(intptr_t)Hunk_FindDataForFile(1, animscript);
                 if ( !loadNode->constant.animscriptfunc )
                 {
                     // zombies: SP's traverses are animscripts/traverse/<name> (SP 0x007EEC60)
@@ -392,7 +402,7 @@ void __cdecl GScr_SetScriptsForPathNode(scriptInstance_t inst, pathnode_t *loadN
                     Hunk_SetDataForFile(
                         1,
                         animscript,
-                        (void *)loadNode->constant.animscriptfunc,
+                        (void *)(intptr_t)loadNode->constant.animscriptfunc,
                         (void *(__cdecl *)(int))GScr_AnimscriptAlloc);
                 }
                 if ( !loadNode->constant.animscriptfunc )
@@ -1128,7 +1138,7 @@ int __cdecl Scr_GetArrayValues_Vector(
                 return 0;
             }
             v8 = &(*vector_array)[3 * vector_array_index];
-            next = (float *)entry_value->u.next;
+            next = (float *)entry_value->u.u.vectorValue;
             *v8 = *next;
             v8[1] = next[1];
             v8[2] = next[2];
@@ -1386,6 +1396,30 @@ void GScr_GetDvarFloat()
     Scr_AddFloat(dvarValue, SCRIPTINSTANCE_SERVER);
 }
 
+static void GScr_GetDvarVector()
+{
+    const dvar_t *dvar = Scr_GetType(0, SCRIPTINSTANCE_SERVER) == VAR_INTEGER
+        ? Dvar_FindVar(Scr_GetInt(0, SCRIPTINSTANCE_SERVER))
+        : Dvar_FindVar(Scr_GetString(0, SCRIPTINSTANCE_SERVER));
+    if ( !dvar || dvar->type != DVAR_TYPE_FLOAT_3 )
+    {
+        Scr_Error(SCRIPTINSTANCE_SERVER, "GetDvarVector requires a vector dvar", 0);
+        return;
+    }
+    float value[3] = {dvar->current.vector[0], dvar->current.vector[1], dvar->current.vector[2]};
+    Scr_AddVector(value, SCRIPTINSTANCE_SERVER);
+}
+
+static void GScr_ClearAllCorpses()
+{
+    G_RemoveAllActorCorpses();
+    for (const auto &corpse : g_scr_data.playerCorpseInfo)
+    {
+        if (corpse.entnum >= 0)
+            G_FreeEntity(&level.gentities[corpse.entnum]);
+    }
+}
+
 void GScr_GetDvarColorRed()
 {
     VariableUnion v0; // eax
@@ -1571,7 +1605,7 @@ void Scr_GetWeaponStowedModel()
     weapDef = BG_GetWeaponDef(iWeaponIndex);
     if ( iWeaponIndex )
     {
-        if ( *((unsigned int *)weapDef->worldModel + 1)
+        if ( weapDef->worldModel[1]
             && weapDef->weapClass != WEAPCLASS_GRENADE
             && weapDef->weapClass != WEAPCLASS_KILLSTREAK_ALT_STORED_WEAPON )
         {
@@ -1735,12 +1769,12 @@ void GScr_AnimHasNotetrack()
     const XAnim_s *Anims; // eax
     unsigned __int8 v1; // al
     unsigned __int16 name; // [esp+4h] [ebp-8h]
-    const char *anim; // [esp+8h] [ebp-4h]
+    scr_anim_s anim; // [esp+8h] [ebp-4h]
 
-    anim = Scr_GetAnim(0, 0, SCRIPTINSTANCE_SERVER).linkPointer;
+    anim = Scr_GetAnim(0, 0, SCRIPTINSTANCE_SERVER);
     name = (unsigned __int16)Scr_GetConstString(1u, SCRIPTINSTANCE_SERVER);
-    Anims = Scr_GetAnims(HIWORD(anim), SCRIPTINSTANCE_SERVER);
-    v1 = XAnimNotetrackExists(Anims, (unsigned __int16)anim, name);
+    Anims = Scr_GetAnims(anim.tree, SCRIPTINSTANCE_SERVER);
+    v1 = XAnimNotetrackExists(Anims, anim.index, name);
     Scr_AddBool(v1, SCRIPTINSTANCE_SERVER);
 }
 
@@ -1748,13 +1782,13 @@ void GScr_GetNotetrackTimes()
 {
     const XAnim_s *Anims; // eax
     VariableUnion name; // [esp+4h] [ebp-8h]
-    const char *anim; // [esp+8h] [ebp-4h]
+    scr_anim_s anim; // [esp+8h] [ebp-4h]
 
-    anim = Scr_GetAnim(0, 0, SCRIPTINSTANCE_SERVER).linkPointer;
+    anim = Scr_GetAnim(0, 0, SCRIPTINSTANCE_SERVER);
     name.intValue = Scr_GetConstString(1u, SCRIPTINSTANCE_SERVER);
     Scr_MakeArray(SCRIPTINSTANCE_SERVER);
-    Anims = Scr_GetAnims(HIWORD(anim), SCRIPTINSTANCE_SERVER);
-    XAnimAddNotetrackTimesToScriptArray(Anims, (unsigned __int16)anim, name.stringValue);
+    Anims = Scr_GetAnims(anim.tree, SCRIPTINSTANCE_SERVER);
+    XAnimAddNotetrackTimesToScriptArray(Anims, anim.index, name.stringValue);
 }
 
 void GScr_GetBrushModelCenter()
@@ -2292,6 +2326,10 @@ void __cdecl ScrCmd_detach(scr_entref_t entref)
         v6.intValue = Scr_GetConstLowercaseString(1u, SCRIPTINSTANCE_SERVER);
     if ( !G_EntDetach(ent, modelName, v6.stringValue) )
     {
+        // Imported scripts may clean up every damage variant of an attachment.
+        // An already absent variant needs no further work.
+        if (T4_ScriptCompatActive())
+            return;
         Com_Printf(24, "Current attachments:\n");
         for ( i = 0; i < 19; ++i )
         {
@@ -2906,7 +2944,11 @@ void __cdecl ScrCmd_EnableLinkTo(scr_entref_t entref)
 
     ent = GetEntity(entref);
     if ( (ent->flags & 0x1000) != 0 )
+    {
+        if (T4_ScriptCompatActive())
+            return;
         Scr_ObjectError("entity already has linkTo enabled", SCRIPTINSTANCE_SERVER);
+    }
     if ( ent->s.eType || ent->physicsObject )
     {
         v1 = SL_ConvertToString(ent->classname, SCRIPTINSTANCE_SERVER);
@@ -5100,7 +5142,13 @@ void __cdecl GScr_UseTriggerRequireLookAt(scr_entref_t entref)
     // machine (_zombiemode_perks, Spawn("trigger_radius_use")) calls it once scr_zm_extra_perk_all enables it.
     if ( zombiemode && zombiemode->current.enabled )
     {
-        if ( ent->classname != scr_const.trigger_use && ent->classname != scr_const.trigger_radius_use )
+        const bool legacy = T4_ScriptCompatActive();
+        // Some imported scripts share setup between shootable and usable
+        // switches. A damage trigger already uses its hit test to activate.
+        if (legacy && ent->classname == scr_const.trigger_damage)
+            return;
+        const bool legacyRadius = legacy && ent->classname == scr_const.trigger_radius;
+        if ( ent->classname != scr_const.trigger_use && ent->classname != scr_const.trigger_radius_use && !legacyRadius )
             Scr_Error("The UseTriggerRequireLookAt command only works on trigger_use and trigger_radius_use entities.\n", 0);
     }
     else if ( ent->classname != scr_const.trigger_use )
@@ -5282,7 +5330,22 @@ void Scr_Objective_Add()
         Scr_ParamError(1u, v2, SCRIPTINSTANCE_SERVER);
     }
     obj->state = state;
-    if ( numParam >= 3 )
+    // zombies: the single player form is index, state, [&text], [position] (Dead Ops Arcade's tutorial:
+    // objective_add( 2, "active", &"ZOMBIETRON_TUTORIAL3", trigger.origin )); the multiplayer form is
+    // index, state, [position], [icon]. A localized string as the third parameter selects the single player form.
+    if ( numParam >= 3 && Scr_GetType(2u, SCRIPTINSTANCE_SERVER) == VAR_ISTRING )
+    {
+        Scr_GetIString(2u, SCRIPTINSTANCE_SERVER); // checked; the objective text is not kept (see Scr_Objective_String)
+        if ( numParam >= 4 )
+        {
+            Scr_GetVector(3u, obj->origin, SCRIPTINSTANCE_SERVER);
+            obj->origin[0] = (float)(int)obj->origin[0];
+            obj->origin[1] = (float)(int)obj->origin[1];
+            obj->origin[2] = (float)(int)obj->origin[2];
+            obj->entNum = 1023;
+        }
+    }
+    else if ( numParam >= 3 )
     {
         Scr_GetVector(2u, obj->origin, SCRIPTINSTANCE_SERVER);
         obj->origin[0] = (float)(int)obj->origin[0];
@@ -5433,7 +5496,9 @@ void Scr_Objective_OnEntity()
     ClearObjective_OnEntity(&level.objectives[objNum]);
     Entity = Scr_GetEntity(1u);
     Entity->r.svFlags |= 0x10u;
-    level.objectivesClientMask[6 * objNum - 189][0] = Entity->s.number;
+    // was level.objectivesClientMask[6 * objNum - 189][0]: 32-bit alias of objectives[objNum].entNum (offset 24 of a
+    // 48-byte objective_t); objective_t holds a pointer, so on 64-bit that wrote inside the previous objective
+    level.objectives[objNum].entNum = Entity->s.number;
 }
 
 void Scr_Objective_Current()
@@ -5595,6 +5660,48 @@ void Scr_Objective_SetSize()
     }
 }
 
+static int Scr_ObjectiveIndexParam(unsigned int param)
+{
+    const int objNum = Scr_GetInt(param, SCRIPTINSTANCE_SERVER);
+    if ( (unsigned int)objNum >= 0x20 )
+        Scr_ParamError(param, va("index %i is an illegal objective index. Valid indexes are 0 to %i\n", objNum, 31),
+            SCRIPTINSTANCE_SERVER);
+    return objNum;
+}
+
+// zombies: single player objective builtins the zombie scripts call (Dead Ops Arcade's tutorial) that the multiplayer
+// table lacks. Objective_String( index, &text ) sets the objective's text; objective_set3d( index, show, [color],
+// [&text] ) turns the objective's 3D world marker on or off, with a color name and the marker text. The objective keeps
+// use3D and color; this client draws no objective text or 3D markers yet, so they are stored, not shown. The text is
+// type-checked but not kept: Scr_GetIString points into script string memory that does not outlive the call, and the
+// only text field (alt_3D_text) is a raw pointer.
+void Scr_Objective_String()
+{
+    Scr_ObjectiveIndexParam(0);
+    if ( Scr_GetNumParam(SCRIPTINSTANCE_SERVER) >= 2 )
+        Scr_GetIString(1u, SCRIPTINSTANCE_SERVER);
+}
+
+void Scr_Objective_Set3D()
+{
+    const int numParam = Scr_GetNumParam(SCRIPTINSTANCE_SERVER);
+    if ( numParam < 2 )
+        Scr_Error("objective_set3d needs index and show: index show [color] [string]\n", 0);
+    objective_t *obj = &level.objectives[Scr_ObjectiveIndexParam(0)];
+    obj->use3D = Scr_GetInt(1u, SCRIPTINSTANCE_SERVER) != 0;
+    if ( numParam >= 3 )
+    {
+        static const char *const colorNames[] = { "default", "red", "green", "blue", "yellow", "white", "black" };
+        const char *colorName = Scr_GetString(2u, SCRIPTINSTANCE_SERVER);
+        obj->color = 0;
+        for ( int i = 0; i < (int)(sizeof(colorNames) / sizeof(colorNames[0])); ++i )
+            if ( !I_stricmp(colorName, colorNames[i]) )
+                obj->color = i;
+    }
+    if ( numParam >= 4 )
+        Scr_GetIString(3u, SCRIPTINSTANCE_SERVER);
+}
+
 void Scr_Objective_SetColor()
 {
     const char *v0; // eax
@@ -5615,7 +5722,8 @@ void Scr_Objective_SetColor()
     color[3] = 1.0f;
     if ( Scr_GetNumParam(SCRIPTINSTANCE_SERVER) == 5 )
         color[3] = Scr_GetFloat(4u, SCRIPTINSTANCE_SERVER);
-    Byte4PackRgba(color, (unsigned __int8 *)level.objectivesClientMask[6 * objectiveIndex - 187]);
+    // was level.objectivesClientMask[6 * objectiveIndex - 187]: the 32-bit alias of objectives[i].color (offset 40)
+    Byte4PackRgba(color, (unsigned __int8 *)&level.objectives[objectiveIndex].color);
 }
 
 void GScr_Objective_Team()
@@ -8346,7 +8454,7 @@ void Scr_PrecacheModel()
 {
     char *modelName; // [esp+4h] [ebp-4h]
 
-    if (!level.initializing)
+    if (!level.initializing && !T4_ScriptCompatActive())
         Scr_Error("precacheModel must be called before any wait statements in the gametype or level script\n", 0);
     modelName = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
     if (!*modelName)
@@ -8421,6 +8529,10 @@ void Scr_PrecacheString()
 
     if (!level.initializing)
         Scr_Error("precacheString must be called before any wait statements in the gametype or level script\n", 0);
+    // Legacy wall-buy hints can be plain text. They are transmitted through
+    // SetHintString and do not require a localized-string configstring.
+    if (T4_ScriptCompatActive() && Scr_GetType(0, SCRIPTINSTANCE_SERVER) == VAR_STRING)
+        return;
     stringName = Scr_GetIString(0, SCRIPTINSTANCE_SERVER);
     if (*stringName)
         G_LocalizedStringIndex( stringName);
@@ -9059,16 +9171,16 @@ void __cdecl Scr_SetFxAngles(unsigned int givenAxisCount, float (*axis)[3], floa
     }
     else if ( givenAxisCount == 2 )
     {
-        (v4) = -((float)((float)((*axis)[0] * (*axis)[6]) + (float)((*axis)[1] * (*axis)[7])) + (float)((*axis)[2] * (*axis)[8]));
-        (*axis)[6] = (float)(v4 * (*axis)[0]) + (*axis)[6];
-        (*axis)[7] = (float)(v4 * (*axis)[1]) + (*axis)[7];
-        (*axis)[8] = (float)(v4 * (*axis)[2]) + (*axis)[8];
-        if ( Vec3Normalize(&(*axis)[6]) == 0.0 )
+        (v4) = -((float)((float)((*axis)[0] * axis[2][0]) + (float)((*axis)[1] * axis[2][1])) + (float)((*axis)[2] * axis[2][2]));
+        axis[2][0] = (float)(v4 * (*axis)[0]) + axis[2][0];
+        axis[2][1] = (float)(v4 * (*axis)[1]) + axis[2][1];
+        axis[2][2] = (float)(v4 * (*axis)[2]) + axis[2][2];
+        if ( Vec3Normalize(&axis[2][0]) == 0.0 )
         {
             v3 = va("forward and up vectors are the same direction or exact opposite directions");
             Scr_Error(v3, 0);
         }
-        Vec3Cross(&(*axis)[6], (const float *)axis, &(*axis)[3]);
+        Vec3Cross(&axis[2][0], (const float *)axis, &axis[1][0]);
         AxisToAngles(axis, angles);
     }
     else
@@ -9602,9 +9714,33 @@ void __cdecl Scr_SetFog(
     G_setfog(v21);
 }
 
+float Scr_SplitLegacyFogColor(float &red, float &green, float &blue)
+{
+    float peak = std::max(red, std::max(green, blue));
+    if (peak <= 0.0f)
+        return 0.0f;
+
+    if (T4_ScriptCompatActive() && peak > 1.0f)
+    {
+        // Byte colors are authored in display space. The scene uses linear RGB.
+        const auto byteToLinear = [](float value)
+        {
+            const float srgb = std::clamp(value / 255.0f, 0.0f, 1.0f);
+            return srgb <= 0.04045f ? srgb / 12.92f : std::pow((srgb + 0.055f) / 1.055f, 2.4f);
+        };
+        red = byteToLinear(red);
+        green = byteToLinear(green);
+        blue = byteToLinear(blue);
+        peak = std::max(red, std::max(green, blue));
+    }
+    red /= peak;
+    green /= peak;
+    blue /= peak;
+    return peak;
+}
+
 void Scr_SetVolumetricFog()
 {
-    float v0; // [esp+48h] [ebp-5Ch]
     float v1; // [esp+4Ch] [ebp-58h]
     float sunDirY; // [esp+54h] [ebp-50h]
     float green; // [esp+58h] [ebp-4Ch]
@@ -9678,17 +9814,9 @@ void Scr_SetVolumetricFog()
     }
     else
     {
-        Com_Printf(1, "setVolFog: Old syntax used. Please update script.\n");
-        if ( green <= red )
-            v0 = red;
-        else
-            v0 = green;
-        fogColorScale = v0;
-        if ( blue > v0 )
-            fogColorScale = blue;
-        red = red * (float)(1.0 / fogColorScale);
-        green = green * (float)(1.0 / fogColorScale);
-        blue = blue * (float)(1.0 / fogColorScale);
+        if (!T4_ScriptCompatActive())
+            Com_DPrintf(1, "setVolFog: Old syntax used. Please update script.\n");
+        fogColorScale = Scr_SplitLegacyFogColor(red, green, blue);
         time = Scr_GetFloat(7u, SCRIPTINSTANCE_SERVER);
     }
     if ( (density <= 0.0 || density > 1.0)
@@ -10356,6 +10484,18 @@ void __cdecl GScr_ShellShock(scr_entref_t entref)
 
     SV_CheckThread();
     ent = GetPlayerEntity(entref);
+    // mod: the front end's heartbeat (maps/frontend_amb.gsc play_heart_beat) pulses shellshock "int_escape" every beat,
+    // a blur over the menus every two seconds. Off unless bo1_frontend_heartbeat_fx is set; the sound still plays.
+    if ( Com_IsSPFrontEndRunning() && Scr_GetNumParam(SCRIPTINSTANCE_SERVER) >= 1 )
+    {
+        static const dvar_t *heartbeatFx;
+        if ( !heartbeatFx )
+            heartbeatFx = _Dvar_RegisterBool("bo1_frontend_heartbeat_fx", 0, 1,
+                "mod: the front end's heartbeat pulses a blur over the screen (retail behaviour)");
+        const char *name = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+        if ( !heartbeatFx->current.enabled && name && !I_stricmp(name, "int_escape") )
+            return;
+    }
     if ( zombiemode && zombiemode->current.enabled )
     {
         GScr_ShellShock_SP(ent);
@@ -13239,6 +13379,109 @@ void __cdecl GScr_Launch(scr_entref_t entref)
     }
 }
 
+// zombies: SP G_f_magicbullet's firing path (see GScr_MagicBullet), shared with the fire() builtin: fires `weapon`
+// from `source` along `dir` for `attacker` and returns the projectile entity, if the weapon fires one.
+static gentity_s *G_SP_FireWeaponFrom(int weapon, weaponParms *wpIn, const float *source, const float *dir,
+    gentity_s *attacker, gentity_s *targetEnt, const float *targetOffset)
+{
+    weaponParms &wp = *wpIn;
+    gentity_s *projectile = 0;
+    weapType_t weapType;
+    const char *WeaponTypeName;
+    gentity_s *tempEnt;
+    float angles[3];
+    float spread = 0.0f;
+    if ( wp.weapDef->weapClass == WEAPCLASS_SPREAD )
+    {
+        spread = wp.weapDef->fHipSpreadStandMin;
+        PerpendicularVector(wp.forward, wp.right);
+        Vec3Cross(wp.forward, wp.right, wp.up);
+    }
+    weapType = wp.weapDef->weapType;
+    if ( weapType == WEAPTYPE_BULLET )
+    {
+        Bullet_Fire(attacker, spread, &wp, attacker, level.time);
+    }
+    else if ( weapType == WEAPTYPE_GAS )
+    {
+        Weapon_Flamethrower_Fire(attacker, &wp);
+    }
+    else if ( weapType == WEAPTYPE_PROJECTILE )
+    {
+        switch ( wp.weapDef->weapClass )
+        {
+            case WEAPCLASS_GRENADE:
+                projectile = Weapon_GrenadeLauncher_Fire(attacker, weapon, 0, &wp);
+                break;
+            case WEAPCLASS_PISTOL:
+            case WEAPCLASS_ROCKETLAUNCHER:
+            case WEAPCLASS_TURRET:
+                projectile = Weapon_RocketLauncher_Fire(attacker, weapon, 0.0, &wp, vec3_origin, targetEnt, targetOffset);
+                break;
+            default:
+                Scr_Error("MagicBullet(): Unhandled projectile weapClass.\n", 0);
+                break;
+        }
+    }
+    else
+    {
+        WeaponTypeName = BG_GetWeaponTypeName(wp.weapDef->weapType);
+        Scr_Error(va("MagicBullet(): Unhandled weapType \"%s\".\n", WeaponTypeName), 0);
+    }
+    tempEnt = G_TempEntity(source, EV_FIRE_WEAPON);
+    vectoangles(dir, angles);
+    G_SetAngle(tempEnt, angles);
+    tempEnt->s.weapon = weapon;
+    tempEnt->s.eventParms[tempEnt->s.eventSequence & 3] = 0;
+    return projectile;
+}
+
+// zombies: SP's entity weapons, used by Dead Ops Arcade's "double shot" orb (_zombietron_pickups.gsc double_shot_fire):
+// setweapon( ent, weaponName ) gives a script entity a weapon, fire( ent, [owner] ) fires it from the entity's origin
+// along its facing (as MagicBullet does, with the owner as the attacker). The weapon is kept per entity number (the
+// script calls setweapon before every fire, so a reused slot never fires a stale weapon in its use).
+static int g_spEntityWeapon[MAX_GENTITIES];
+
+void __cdecl GScr_SetWeapon()
+{
+    gentity_s *ent = Scr_GetEntity(0);
+    const char *weapName = Scr_GetString(1u, SCRIPTINSTANCE_SERVER);
+    const int weapon = G_GetWeaponIndexForName((char *)weapName);
+    if ( !weapon )
+        Scr_ParamError(1u, va("unknown weapon name %s", weapName), SCRIPTINSTANCE_SERVER);
+    g_spEntityWeapon[ent->s.number] = weapon;
+}
+
+void __cdecl GScr_Fire()
+{
+    gentity_s *ent = Scr_GetEntity(0);
+    const int number = ent->s.number;
+    if ( !g_spEntityWeapon[number] )
+        Scr_Error(va("fire(): entity %i has no weapon (setweapon first)\n", number), 0);
+    const int weapon = g_spEntityWeapon[number];
+    gentity_s *attacker = ent;
+    if ( Scr_GetNumParam(SCRIPTINSTANCE_SERVER) >= 2 && Scr_GetType(1u, SCRIPTINSTANCE_SERVER) )
+        attacker = Scr_GetEntity(1u);
+    weaponParms wp;
+    Weapon_SetWeaponParamsWeapon(&wp, weapon);
+    if ( wp.weapDef->weapType == WEAPTYPE_GRENADE || wp.weapDef->weapType == WEAPTYPE_MINE )
+        Scr_Error("fire() does not work with grenade-type weapons.\n", 0);
+    float source[3] = { ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2] };
+    float dir[3];
+    AngleVectors(ent->r.currentAngles, dir, 0, 0);
+    wp.muzzleTrace[0] = source[0];
+    wp.muzzleTrace[1] = source[1];
+    wp.muzzleTrace[2] = source[2];
+    wp.forward[0] = dir[0];
+    wp.forward[1] = dir[1];
+    wp.forward[2] = dir[2];
+    memset(wp.right, 0, sizeof(wp.right));
+    memset(wp.up, 0, sizeof(wp.up));
+    const float targetOffset[3] = { 0.0f, 0.0f, 0.0f };
+    if ( gentity_s *projectile = G_SP_FireWeaponFrom(weapon, &wp, source, dir, attacker, 0, targetOffset) )
+        Scr_AddEntity(projectile, SCRIPTINSTANCE_SERVER);
+}
+
 void __cdecl GScr_MagicBullet()
 {
     const char *WeaponTypeName; // eax
@@ -13304,49 +13547,7 @@ void __cdecl GScr_MagicBullet()
     // rockets (quantum_bomb.gsc:410 MagicBullets ray_gun_zm, projectile/pistol); SP sets no eventParm = attacker.
     if ( zombiemode && zombiemode->current.enabled )
     {
-        float spread = 0.0f;
-        if ( wp.weapDef->weapClass == WEAPCLASS_SPREAD )
-        {
-            spread = wp.weapDef->fHipSpreadStandMin;
-            PerpendicularVector(wp.forward, wp.right);
-            Vec3Cross(wp.forward, wp.right, wp.up);
-        }
-        weapType = wp.weapDef->weapType;
-        if ( weapType == WEAPTYPE_BULLET )
-        {
-            Bullet_Fire(attacker, spread, &wp, attacker, level.time);
-        }
-        else if ( weapType == WEAPTYPE_GAS )
-        {
-            Weapon_Flamethrower_Fire(attacker, &wp);
-        }
-        else if ( weapType == WEAPTYPE_PROJECTILE )
-        {
-            switch ( wp.weapDef->weapClass )
-            {
-                case WEAPCLASS_GRENADE:
-                    projectile = Weapon_GrenadeLauncher_Fire(attacker, weapon, 0, &wp);
-                    break;
-                case WEAPCLASS_PISTOL:
-                case WEAPCLASS_ROCKETLAUNCHER:
-                case WEAPCLASS_TURRET:
-                    projectile = Weapon_RocketLauncher_Fire(attacker, weapon, 0.0, &wp, vec3_origin, targetEnt, targetOffset);
-                    break;
-                default:
-                    Scr_Error("MagicBullet(): Unhandled projectile weapClass.\n", 0);
-                    break;
-            }
-        }
-        else
-        {
-            WeaponTypeName = BG_GetWeaponTypeName(wp.weapDef->weapType);
-            Scr_Error(va("MagicBullet(): Unhandled weapType \"%s\".\n", WeaponTypeName), 0);
-        }
-        tempEnt = G_TempEntity(source, EV_FIRE_WEAPON);
-        vectoangles(dir, angles);
-        G_SetAngle(tempEnt, angles);
-        tempEnt->s.weapon = weapon;
-        tempEnt->s.eventParms[tempEnt->s.eventSequence & 3] = 0;
+        projectile = G_SP_FireWeaponFrom(weapon, &wp, source, dir, attacker, targetEnt, targetOffset);
         if ( projectile )
             Scr_AddEntity(projectile, SCRIPTINSTANCE_SERVER);
         return;
@@ -15563,9 +15764,9 @@ void GScr_QSortScoredSpawnPointArrayAscending()
 
 int __cdecl sort_scored_spawn_point_vectors_ascending(float *a, float *b)
 {
-    if ( a[1] > b[1] )
+    if ( a[1] > b[1] ) // audit:size-ok elements are float[3]
         return 1;
-    if ( b[1] <= a[1] )
+    if ( b[1] <= a[1] ) // audit:size-ok elements are float[3]
         return 0;
     return -1;
 }
@@ -16224,22 +16425,11 @@ void GScr_PregameStartGame()
 
 void print_0()
 {
-    const dvar_s *result; // eax
-    char *DebugString; // eax
-    int num; // [esp+0h] [ebp-8h]
-    const dvar_s *i; // [esp+4h] [ebp-4h]
-
     if (!g_NoScriptSpam->current.enabled)
     {
-        num = Scr_GetNumParam(SCRIPTINSTANCE_SERVER);
-        for (i = 0; ; i = (const dvar_s *)((char *)i + 1))
-        {
-            result = i;
-            if ((int)i >= num)
-                break;
-            DebugString = Scr_GetDebugString((unsigned int)i, SCRIPTINSTANCE_SERVER);
-            Com_Printf(level.scriptPrintChannel, "%s", DebugString);
-        }
+        const int num = Scr_GetNumParam(SCRIPTINSTANCE_SERVER);
+        for (int i = 0; i < num; ++i)
+            Com_Printf(level.scriptPrintChannel, "%s", Scr_GetDebugString((unsigned int)i, SCRIPTINSTANCE_SERVER));
     }
 }
 
@@ -16362,6 +16552,8 @@ BuiltinFunctionDef functions[] =
   { "getdvar", GScr_GetDvar, 0 },
   { "getdvarint", GScr_GetDvarInt, 0 },
   { "getdvarfloat", GScr_GetDvarFloat, 0 },
+  { "getdvarvector", GScr_GetDvarVector, 0 },
+  { "clearallcorpses", GScr_ClearAllCorpses, 0 },
   { "getdvarcolorred", GScr_GetDvarColorRed, 0 },
   { "getdvarcolorgreen", GScr_GetDvarColorGreen, 0 },
   { "getdvarcolorblue", GScr_GetDvarColorBlue, 0 },
@@ -16392,6 +16584,8 @@ BuiltinFunctionDef functions[] =
   { "objective_setinvisibletoall", Scr_Objective_SetInvisibleToAll, 0 },
   { "objective_setsize", Scr_Objective_SetSize, 0 },
   { "objective_setcolor", Scr_Objective_SetColor, 0 },
+  { "objective_string", Scr_Objective_String, 0 },
+  { "objective_set3d", Scr_Objective_Set3D, 0 },
   { "missile_createattractorent", Scr_MissileCreateAttractorEnt, 0 },
   { "missile_createattractororigin", Scr_MissileCreateAttractorOrigin, 0 },
   { "missile_createrepulsorent", Scr_MissileCreateRepulsorEnt, 0 },
@@ -16483,6 +16677,8 @@ BuiltinFunctionDef functions[] =
   { "setculldist", Scr_SetCullDist, 0 },
   { "grenadeexplosioneffect", Scr_GrenadeExplosionEffect, 0 },
   { "magicbullet", GScr_MagicBullet, 0 },
+  { "setweapon", GScr_SetWeapon, 0 },
+  { "fire", GScr_Fire, 0 },
   { "radiusdamage", GScr_RadiusDamage, 0 },
   { "setplayerignoreradiusdamage", GScr_SetPlayerIgnoreRadiusDamage, 0 },
   { "glassradiusdamage", GScr_GlassRadiusDamage, 0 },
@@ -16716,9 +16912,69 @@ BuiltinFunctionDef functions[] =
 
 
 
+static void GScr_T4HasModel()
+{
+    const char *name = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+    const auto *entry = DB_FindXAssetEntry(ASSET_TYPE_XMODEL, name);
+    Scr_AddBool(entry && entry->entry.zoneIndex && entry->entry.asset.header.model, SCRIPTINSTANCE_SERVER);
+}
+
+static void GScr_T4CopyActorModel()
+{
+    const gentity_s *source = Scr_GetEntity(0);
+    gentity_s *mover = Scr_GetEntity(1);
+    if ((source->s.eType != ET_ACTOR && source->s.eType != ET_ACTOR_CORPSE)
+        || !source->model || mover->s.eType != ET_SCRIPTMOVER || mover->model)
+    {
+        Scr_AddBool(false, SCRIPTINSTANCE_SERVER);
+        return;
+    }
+
+    // Script mover snapshots carry four attachment slots.
+    constexpr unsigned int attachmentCount = 4;
+    mover->model = source->model;
+    mover->attachIgnoreCollision = source->attachIgnoreCollision & ((1u << attachmentCount) - 1);
+    for (unsigned int i = 0; i < attachmentCount; ++i)
+    {
+        mover->attachModelNames[i] = source->attachModelNames[i];
+        Scr_SetString(&mover->attachTagNames[i], source->attachTagNames[i], SCRIPTINSTANCE_SERVER);
+    }
+    unsigned int partBits[ARRAY_COUNT(mover->s.partBits)];
+    G_EntityStateGetPartBits(source, partBits);
+    G_EntityStateSetPartBits(mover, partBits);
+    G_DObjUpdate(mover);
+    SV_LinkEntity(mover);
+    Scr_AddBool(true, SCRIPTINSTANCE_SERVER);
+}
+
 void (__cdecl *__cdecl Scr_GetFunction(const char **pName, int *type))()
 {
     unsigned int i; // [esp+18h] [ebp-4h]
+
+    if (T4_ScriptCompatActive() && !strcmp(*pName, "bo1_t4_has_blocker"))
+    {
+        *pName = "bo1_t4_has_blocker";
+        *type = 0;
+        return GScr_T4HasSpawnBlocker;
+    }
+    if (T4_ScriptCompatActive() && !strcmp(*pName, "bo1_t4_nearest_target"))
+    {
+        *pName = "bo1_t4_nearest_target";
+        *type = 0;
+        return GScr_T4NearestTarget;
+    }
+    if (T4_ScriptCompatActive() && !strcmp(*pName, "bo1_t4_has_model"))
+    {
+        *pName = "bo1_t4_has_model";
+        *type = 0;
+        return GScr_T4HasModel;
+    }
+    if (T4_ScriptCompatActive() && !strcmp(*pName, "bo1_t4_copy_actor_model"))
+    {
+        *pName = "bo1_t4_copy_actor_model";
+        *type = 0;
+        return GScr_T4CopyActorModel;
+    }
 
     // zombies: SP's game function table (Scr_CallBuiltinFunction 0x008a0270 -> 0x0052bf80) has no
     // spawn / spawnfx / playloopedfx / spawnvehicle / spawnturret: SP scripts get those from
@@ -16730,11 +16986,22 @@ void (__cdecl *__cdecl Scr_GetFunction(const char **pName, int *type))()
     // defers to a script function defined in the calling file), so in zombiemode they do not exist.
     if (G_SP_IsZombieMode())
     {
-        static const char *const spAbsent[] = { "spawn", "spawnfx", "playloopedfx", "spawnvehicle", "spawnturret" };
-        for (i = 0; i < ARRAY_COUNT(spAbsent); ++i)
+        static constexpr struct { const char *legacy; const char *native; } spSpawnBuiltins[] = {
+            { "spawn", "codespawn" },
+            { "spawnfx", "codespawnfx" },
+            { "playloopedfx", "codeplayloopedfx" },
+            { "spawnvehicle", "codespawnvehicle" },
+            { "spawnturret", "codespawnturret" },
+        };
+        for (const auto &builtin : spSpawnBuiltins)
         {
-            if (!strcmp(*pName, spAbsent[i]))
+            if (!strcmp(*pName, builtin.legacy))
+            {
+                // WaW scripts can call these operations directly, without the BO1 script wrappers.
+                if (T4_ScriptCompatActive())
+                    *pName = builtin.native;
                 return Scr_SP_GetFunction(pName, type);
+            }
         }
     }
 
@@ -17096,7 +17363,8 @@ void __cdecl G_SetAnimTree(gentity_s *ent, scr_animtree_t *animtree)
     }
     // zombies: SP G_SetAnimTree (0x00502830) first stops the entity's scripted anim (0x008084f0), even when
     // the tree does not change.
-    if ( zombiemode && zombiemode->current.enabled )
+    const bool spLevel = Com_IsSPLevel();
+    if ( spLevel )
         G_SP_StopScriptedAnim(ent);
     oldAnimTree = ent->pAnimTree;
     if ( !animtree )
@@ -17116,7 +17384,7 @@ LABEL_10:
         // zombies: SP G_SetAnimTree (0x00502830) ends by storing the tree's script anim-tree index in the entity state
         // (Scr_GetAnimsIndex 0x006976b0 of G_GetEntAnimTree's anims, 0 without a tree) for the client's
         // CG_GetAnimations (0x007766e0). Before it SP frees the entity's stored anim commands (0x004fdf30).
-        if ( zombiemode && zombiemode->current.enabled )
+        if ( spLevel )
         {
             G_SP_FreeEntityAnimCommands(ent);
             XAnimTree_s *tree = G_GetEntAnimTree(ent);
@@ -17170,6 +17438,17 @@ void (__cdecl *__cdecl Scr_GetMethod(const char **pName, int *type))(scr_entref_
     method = BuiltIn_GetMethod(pName, type);
     if (method)
         return method;
+
+    if (T4_ScriptCompatActive())
+    {
+        const char *legacySpawner = nullptr;
+        if (!I_stricmp(*pName, "dospawn"))
+            legacySpawner = "codespawnerspawn";
+        else if (!I_stricmp(*pName, "stalingradspawn"))
+            legacySpawner = "codespawnerforcespawn";
+        if (legacySpawner)
+            return Scr_SP_GetMethod(&legacySpawner, type);
+    }
 
     // BO1 SP: then the SP lane tables and the generated not-ported table (game_sp/scr_sp_tables.h)
     return Scr_SP_GetMethod(pName, type);
